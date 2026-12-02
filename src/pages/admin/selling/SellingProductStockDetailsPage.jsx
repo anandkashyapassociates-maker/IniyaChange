@@ -3,15 +3,19 @@ import { useParams, Link } from 'react-router-dom';
 import {
   ArrowLeft,
   Boxes,
+  MinusCircle,
+  PlusCircle,
   RefreshCw,
   AlertTriangle,
   Package,
+  User,
   FileText,
   TrendingDown,
   TrendingUp,
   Tag,
+  Building2,
   CheckCircle2,
-  User,
+  Lock,
   Receipt,
 } from 'lucide-react';
 import sellingProductService from '../../../services/sellingProductService';
@@ -49,10 +53,11 @@ export default function SellingProductStockDetailsPage() {
   if (isLoading) {
     return (
       <div className="w-full py-24 flex flex-col items-center justify-center gap-3">
-        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 shadow-xl flex items-center justify-center text-white animate-pulse">
-          <Boxes className="w-7 h-7" />
+        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-500 via-indigo-600 to-violet-600 shadow-xl shadow-indigo-500/25 flex items-center justify-center text-white animate-pulse">
+          <Boxes className="w-7 h-7 drop-shadow" />
         </div>
-        <p className="text-base font-bold text-slate-800 mt-2">Loading Selling Stock Passbook...</p>
+        <p className="text-base font-bold text-slate-800 font-display mt-2">Loading Selling Stock Statement...</p>
+        <p className="text-xs text-slate-400">Retrieving ledger audit logs and patient sale passbook</p>
       </div>
     );
   }
@@ -60,11 +65,13 @@ export default function SellingProductStockDetailsPage() {
   if (!product) {
     return (
       <div className="w-full py-16 text-center space-y-4">
-        <AlertTriangle className="w-10 h-10 text-rose-500 mx-auto" />
-        <h3 className="text-lg font-bold text-slate-800">Selling Product Not Found</h3>
+        <div className="w-16 h-16 rounded-3xl bg-rose-50 border border-rose-100 text-rose-500 flex items-center justify-center mx-auto shadow-sm">
+          <AlertTriangle className="w-8 h-8" />
+        </div>
+        <h3 className="text-lg font-bold text-slate-800 font-display">Selling Product Not Found</h3>
         <Link
           to="/admin/selling-products/stocks"
-          className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-600 text-white rounded-2xl text-xs font-semibold"
+          className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl text-xs font-semibold shadow-md transition-all"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back to Selling Stock Ledger</span>
@@ -114,215 +121,448 @@ export default function SellingProductStockDetailsPage() {
   const displayLogs = [...enrichedLogs].reverse();
 
   return (
-    <div className="w-full space-y-6 pb-12">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="flex items-center gap-3.5">
+    <div className="w-full space-y-6 pb-16 animate-in fade-in duration-300">
+      {/* Top Header & Breadcrumbs */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2">
+        <div className="flex items-center gap-3.5 sm:gap-4">
           <Link
             to="/admin/selling-products/stocks"
-            className="p-2.5 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-xs"
+            className="p-2.5 rounded-2xl border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 shadow-xs hover:shadow transition-all cursor-pointer shrink-0"
+            title="Back to Selling Stock Ledger"
           >
-            <ArrowLeft className="w-5 h-5" />
+            <ArrowLeft className="w-5 h-5 text-slate-600" />
           </Link>
           <div>
-            <div className="flex items-center gap-2 text-xs">
-              <Link to="/admin/selling-products/stocks" className="font-semibold text-slate-500 hover:text-emerald-600">
+            <div className="flex items-center gap-2 flex-wrap">
+              <Link
+                to="/admin/selling-products/stocks"
+                className="text-xs font-semibold text-slate-500 hover:text-blue-600 transition-colors"
+              >
                 Selling Stock Ledger
               </Link>
               <span className="text-slate-300">/</span>
-              <span className="font-mono font-bold text-emerald-700">
+              <span className="text-xs font-bold text-emerald-700 font-mono">
                 {product.sku || `SELL-${String(product.id).padStart(4, '0')}`}
               </span>
             </div>
-            <h1 className="text-xl sm:text-2xl font-bold font-display text-slate-900 mt-0.5">
+            <h1 className="text-xl sm:text-2xl font-bold font-display text-slate-900 tracking-tight mt-0.5">
               {product.product_name}
             </h1>
           </div>
         </div>
 
-        <button
-          onClick={() => fetchDetails(true)}
-          disabled={isRefreshing}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-          <span>Refresh Statement</span>
-        </button>
+        <div className="flex items-center gap-2.5 self-start sm:self-center">
+          <button
+            onClick={() => fetchDetails(true)}
+            disabled={isRefreshing}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl border border-slate-200/90 bg-white hover:bg-slate-50 text-xs sm:text-sm font-semibold text-slate-700 transition-all shadow-xs hover:shadow cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${isRefreshing ? 'animate-spin text-blue-600' : ''}`} />
+            <span>Refresh Statement</span>
+          </button>
+        </div>
       </div>
 
-      {/* Product Summary */}
-      <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {/* Product Hero Overview Card (Matching Inventory Management Stock Details) */}
+      <div className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-7 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.03)] flex flex-col md:flex-row md:items-center justify-between gap-5 relative overflow-hidden">
         <div className="flex items-start gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shrink-0">
-            <Boxes className="w-7 h-7" />
+          <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-emerald-500 via-teal-600 to-cyan-600 shadow-xl shadow-emerald-500/25 ring-4 ring-emerald-50 flex items-center justify-center text-white shrink-0">
+            <Boxes className="w-7 h-7 sm:w-8 sm:h-8 drop-shadow-md" />
           </div>
+
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 flex-wrap">
+              {product.clinic && (
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200/70">
+                  <Lock className="w-3 h-3 text-indigo-500" />
+                  <span className="font-mono text-[11px] font-bold">
+                    {product.clinic.clinic_code || (product.clinic.id ? `CLN-${String(product.clinic.id).padStart(4, '0')}` : 'CLN-0001')}
+                  </span>
+                  <span>{product.clinic.name}</span>
+                  {product.clinic.branch_name && (
+                    <span className="text-indigo-400 font-normal">({product.clinic.branch_name})</span>
+                  )}
+                </span>
+              )}
+
+              <span className="text-xs font-bold font-mono px-3 py-1 rounded-xl bg-slate-100 text-slate-800 border border-slate-200">
+                {product.sku || `SELL-${String(product.id).padStart(4, '0')}`}
+              </span>
+
               {product.category?.name && (
-                <span className="px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold">
+                <span className="text-xs font-semibold px-3 py-1 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200/60">
                   {product.category.name}
                   {(product.sub_category?.name || product.subCategory?.name)
                     ? ` › ${product.sub_category?.name || product.subCategory?.name}`
                     : ''}
                 </span>
               )}
+
               {product.brand?.name && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-50 text-slate-700 border border-slate-200 text-xs">
-                  <Tag className="w-3 h-3" />
-                  {product.brand.name}
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 bg-slate-50 px-2.5 py-1 rounded-xl border border-slate-200/70">
+                  <Tag className="w-3 h-3 text-slate-400" />
+                  <span>{product.brand.name}</span>
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-500">
-              Unit: <strong className="text-slate-800">{unit}</strong> • Selling Price:{' '}
-              <strong className="font-mono text-emerald-700">
-                {product.selling_price ?? product.mrp ? `₹${Number(product.selling_price ?? product.mrp).toFixed(2)}` : '—'}
-              </strong>
-            </p>
+
+            <div className="flex items-center gap-2 text-xs text-slate-500 flex-wrap">
+              <span>Unit: <strong className="text-slate-800">{unit}</strong></span>
+              {(product.selling_price ?? product.mrp) && (
+                <>
+                  <span className="text-slate-300">•</span>
+                  <span>
+                    Sell Price:{' '}
+                    <strong className="text-emerald-700 font-mono">
+                      ₹{Number(product.selling_price ?? product.mrp).toFixed(2)}
+                    </strong>
+                  </span>
+                </>
+              )}
+              {product.vendor?.vendor_name && (
+                <>
+                  <span className="text-slate-300">•</span>
+                  <span className="inline-flex items-center gap-1">
+                    <Building2 className="w-3 h-3 text-slate-400" />
+                    <span>Vendor: <strong className="text-slate-800">{product.vendor.vendor_name}</strong></span>
+                  </span>
+                </>
+              )}
+            </div>
           </div>
         </div>
 
-        <div>
-          {isOutOfStock ? (
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
-              Out of Stock
+        <div className="flex items-center gap-4 self-start md:self-center shrink-0 border-t md:border-t-0 pt-3 md:pt-0 border-slate-100">
+          <div className="text-left md:text-right">
+            <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider mb-1">
+              Inventory Health
             </span>
-          ) : isLowStock ? (
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
-              Low Stock Alert
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              Healthy In Stock
-            </span>
-          )}
+            {isOutOfStock ? (
+              <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200 shadow-2xs">
+                <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+                Out of Stock
+              </span>
+            ) : isLowStock ? (
+              <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 shadow-2xs">
+                <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+                Low Stock Alert
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                Healthy In Stock
+              </span>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white rounded-3xl border border-slate-200/80 p-5 flex items-center justify-between">
+      {/* KPI 4-Card Summary Grid (Matching Inventory Management Stock Details) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+        <div className="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-xs hover:shadow-md transition-all flex items-center justify-between">
           <div>
-            <span className="text-xs font-semibold text-slate-500 uppercase">Current Available</span>
-            <p className="text-2xl font-extrabold font-mono text-slate-900 mt-1">
-              {currentStock} <span className="text-xs font-semibold text-slate-500">{unit}</span>
-            </p>
+            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block">
+              Current Available
+            </span>
+            <div className="flex items-baseline gap-1.5 mt-1">
+              <span
+                className={`text-2xl sm:text-3xl font-extrabold font-mono tracking-tight ${
+                  isOutOfStock ? 'text-rose-600' : isLowStock ? 'text-amber-600' : 'text-slate-900'
+                }`}
+              >
+                {currentStock}
+              </span>
+              <span className="text-xs font-semibold text-slate-500">{unit}</span>
+            </div>
+            <span className="text-[11px] text-slate-400 mt-1 block">Live closing balance</span>
           </div>
-          <Boxes className="w-8 h-8 text-blue-500" />
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 shadow-lg shadow-blue-500/25 flex items-center justify-center text-white shrink-0">
+            <Boxes className="w-6 h-6 drop-shadow" />
+          </div>
         </div>
-        <div className="bg-white rounded-3xl border border-slate-200/80 p-5 flex items-center justify-between">
+
+        <div className="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-xs hover:shadow-md transition-all flex items-center justify-between">
           <div>
-            <span className="text-xs font-semibold text-emerald-600 uppercase">Total Added (+ In)</span>
-            <p className="text-2xl font-extrabold font-mono text-emerald-700 mt-1">
-              +{totalAdded} <span className="text-xs font-semibold">{unit}</span>
-            </p>
+            <span className="text-xs font-semibold text-amber-600 uppercase tracking-wider block">
+              Alert Threshold
+            </span>
+            <div className="flex items-baseline gap-1.5 mt-1">
+              <span className="text-2xl sm:text-3xl font-extrabold text-amber-700 font-mono tracking-tight">
+                {product.low_stock_threshold || 10}
+              </span>
+              <span className="text-xs font-semibold text-amber-600">{unit}</span>
+            </div>
+            <span className="text-[11px] text-slate-400 mt-1 block">Reorder trigger quantity</span>
           </div>
-          <TrendingUp className="w-8 h-8 text-emerald-500" />
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 shadow-lg shadow-amber-500/25 flex items-center justify-center text-white shrink-0">
+            <AlertTriangle className="w-6 h-6 drop-shadow" />
+          </div>
         </div>
-        <div className="bg-white rounded-3xl border border-slate-200/80 p-5 flex items-center justify-between">
+
+        <div className="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-xs hover:shadow-md transition-all flex items-center justify-between">
           <div>
-            <span className="text-xs font-semibold text-rose-600 uppercase">Auto Sold (- Out)</span>
-            <p className="text-2xl font-extrabold font-mono text-rose-700 mt-1">
-              -{totalSold} <span className="text-xs font-semibold">{unit}</span>
-            </p>
+            <span className="text-xs font-semibold text-emerald-600 uppercase tracking-wider block">
+              Total Credit (+ In)
+            </span>
+            <div className="flex items-baseline gap-1.5 mt-1">
+              <span className="text-2xl sm:text-3xl font-extrabold font-mono text-emerald-700 tracking-tight">
+                +{totalAdded}
+              </span>
+              <span className="text-xs font-semibold text-emerald-600">{unit}</span>
+            </div>
+            <span className="text-[11px] text-slate-400 mt-1 block">Cumulative stock received</span>
           </div>
-          <TrendingDown className="w-8 h-8 text-rose-500" />
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 shadow-lg shadow-emerald-500/25 flex items-center justify-center text-white shrink-0">
+            <TrendingUp className="w-6 h-6 drop-shadow" />
+          </div>
+        </div>
+
+        <div className="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-xs hover:shadow-md transition-all flex items-center justify-between">
+          <div>
+            <span className="text-xs font-semibold text-rose-600 uppercase tracking-wider block">
+              Auto Sold (- Out)
+            </span>
+            <div className="flex items-baseline gap-1.5 mt-1">
+              <span className="text-2xl sm:text-3xl font-extrabold font-mono text-rose-700 tracking-tight">
+                -{totalSold}
+              </span>
+              <span className="text-xs font-semibold text-rose-600">{unit}</span>
+            </div>
+            <span className="text-[11px] text-slate-400 mt-1 block">Auto-less on sell receipts</span>
+          </div>
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-rose-500 to-pink-600 shadow-lg shadow-rose-500/25 flex items-center justify-center text-white shrink-0">
+            <TrendingDown className="w-6 h-6 drop-shadow" />
+          </div>
         </div>
       </div>
 
-      {/* Passbook Table */}
-      <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-          <div className="flex items-center gap-2.5">
-            <FileText className="w-5 h-5 text-indigo-600" />
+      {/* Stock Passbook Statement Table (Matching Inventory Management Stock Details) */}
+      <div className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-7 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.03)] space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-100">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-blue-600 shadow-md shadow-indigo-500/20 text-white flex items-center justify-center shrink-0">
+              <FileText className="w-5 h-5 drop-shadow" />
+            </div>
             <div>
-              <h2 className="text-base font-bold text-slate-900">Selling Stock Passbook Statement</h2>
-              <p className="text-xs text-slate-500">
-                Credits from manual Add Inventory &amp; Auto-Debits from Patient Product Sell receipts.
+              <h2 className="text-base font-bold font-display text-slate-900">
+                Stock Passbook Statement
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Audit passbook of all stock additions (Credits), auto patient sale deductions (Debits), and real-time running balance.
               </p>
             </div>
           </div>
-          <span className="px-3 py-1 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono font-semibold">
-            {displayLogs.length} Transactions
-          </span>
+
+          <div className="flex items-center gap-2 self-start sm:self-center">
+            <span className="px-3.5 py-1.5 rounded-xl bg-slate-50 text-slate-700 text-xs font-mono font-semibold border border-slate-200/80 shadow-2xs">
+              {displayLogs.length} {displayLogs.length === 1 ? 'Transaction' : 'Transactions'}
+            </span>
+          </div>
         </div>
 
-        {displayLogs.length === 0 ? (
-          <div className="py-12 text-center text-xs text-slate-500">
-            <Package className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-            No stock transactions recorded yet.
+        {displayLogs.length === 0 && initialOpeningBalance === 0 ? (
+          <div className="py-14 px-4 rounded-3xl bg-slate-50/60 border border-dashed border-slate-200 text-center space-y-3">
+            <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400 mx-auto">
+              <Package className="w-6 h-6" />
+            </div>
+            <h3 className="text-sm font-bold text-slate-800">No Transaction Records Found</h3>
+            <p className="text-xs text-slate-500 max-w-sm mx-auto">
+              Transactions from Add Inventory and automatic deductions on Patient Product Sell receipts will appear here in real-time.
+            </p>
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-2xl border border-slate-200">
-            <table className="w-full text-left border-collapse text-xs min-w-[850px]">
+          <div className="overflow-x-auto rounded-2xl border border-slate-200/90 shadow-2xs">
+            <table className="w-full text-left border-collapse min-w-[920px]">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-500">
-                  <th className="py-3 px-4">Date &amp; Time</th>
-                  <th className="py-3 px-4">Type</th>
-                  <th className="py-3 px-4">Party (Vendor / Patient &amp; Receipt)</th>
-                  <th className="py-3 px-4 text-right">Credit (+ In)</th>
-                  <th className="py-3 px-4 text-right">Debit (- Out)</th>
-                  <th className="py-3 px-4 text-right">Balance</th>
-                  <th className="py-3 px-4">Rate / Notes</th>
+                <tr className="border-b border-slate-200/90 bg-slate-50/70 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                  <th className="py-3.5 px-3 w-12 text-center font-bold text-slate-400 whitespace-nowrap">SR.</th>
+                  <th className="py-3.5 px-4 w-[14%] whitespace-nowrap">Date &amp; Time</th>
+                  <th className="py-3.5 px-4 w-[32%] min-w-[300px]">Transaction &amp; Performer</th>
+                  <th className="py-3.5 px-4 w-[12%] whitespace-nowrap">Rate (₹)</th>
+                  <th className="py-3.5 px-4 w-[14%] text-right font-bold text-emerald-700 whitespace-nowrap">
+                    Credit (+ In)
+                  </th>
+                  <th className="py-3.5 px-4 w-[14%] text-right font-bold text-rose-600 whitespace-nowrap">
+                    Debit (- Out)
+                  </th>
+                  <th className="py-3.5 px-5 w-[14%] text-right font-bold text-slate-900 whitespace-nowrap">
+                    Balance
+                  </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
-                {displayLogs.map((l) => (
-                  <tr key={l.id} className="hover:bg-slate-50/70">
-                    <td className="py-3 px-4 font-mono text-[11px] text-slate-600">
-                      {l.created_at ? new Date(l.created_at).toLocaleString() : '—'}
-                    </td>
-                    <td className="py-3 px-4">
-                      {l.type === 'sale' ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">
-                          <Receipt className="w-3 h-3" /> Auto Sale Less
+              <tbody className="divide-y divide-slate-100 text-xs">
+                {displayLogs.map((log, index) => {
+                  const isDebit = log.isDebit;
+                  const adminName = log.admin?.name || 'Administrator';
+                  const adminEmail = log.admin?.email || '';
+                  const dateStr = log.created_at ? new Date(log.created_at).toLocaleDateString() : '—';
+                  const timeStr = log.created_at
+                    ? new Date(log.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+                    : '';
+                  const vendorName = !isDebit
+                    ? (log.vendor?.vendor_name || (log.vendor?.company_name ? `${log.vendor.vendor_name} (${log.vendor.company_name})` : null))
+                    : null;
+                  const receiptNo = log.product_sale?.receipt_number || log.productSale?.receipt_number || null;
+                  const srNo = index + 1;
+
+                  return (
+                    <tr key={log.id} className="transition-colors hover:bg-slate-50/70">
+                      <td className="py-4 px-3 text-center align-top">
+                        <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-100 text-slate-600 font-mono text-[11px] font-bold tabular-nums">
+                          {srNo < 10 ? `0${srNo}` : srNo}
                         </span>
-                      ) : l.isDebit ? (
-                        <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold">
-                          Issued
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
-                          Stock Added
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-3 px-4">
-                      {l.customer ? (
-                        <div>
-                          <span className="font-bold text-slate-900 inline-flex items-center gap-1">
-                            <User className="w-3 h-3 text-blue-600" />
-                            {l.customer.name}
-                          </span>
-                          <span className="block text-[10px] font-mono text-indigo-600">
-                            {l.product_sale?.receipt_number || l.productSale?.receipt_number || ''}
-                          </span>
+                      </td>
+
+                      <td className="py-4 px-4 align-top">
+                        <div className="font-mono text-slate-800 font-bold">{dateStr}</div>
+                        {timeStr && <div className="text-[11px] font-mono text-slate-400 mt-0.5">{timeStr}</div>}
+                      </td>
+
+                      <td className="py-4 px-4 align-top">
+                        <div className="flex items-start gap-3">
+                          <div
+                            className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 shadow-xs mt-0.5 ${
+                              isDebit
+                                ? 'bg-gradient-to-br from-rose-500 to-pink-600 text-white shadow-rose-500/20'
+                                : 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-emerald-500/20'
+                            }`}
+                          >
+                            {isDebit ? <MinusCircle className="w-4 h-4 drop-shadow" /> : <PlusCircle className="w-4 h-4 drop-shadow" />}
+                          </div>
+
+                          <div className="space-y-1.5 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span
+                                className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-lg whitespace-nowrap ${
+                                  isDebit
+                                    ? 'bg-rose-50 text-rose-700 border border-rose-200/80'
+                                    : 'bg-emerald-50 text-emerald-700 border border-emerald-200/80'
+                                }`}
+                              >
+                                {log.type === 'sale' ? 'Auto Less (Patient Sell)' : isDebit ? 'Stock Deducted' : 'Stock Added'}
+                              </span>
+
+                              {log.customer && (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-800 bg-blue-50 px-2 py-0.5 rounded-lg border border-blue-200/70 whitespace-nowrap">
+                                  <User className="w-3 h-3 text-blue-600 shrink-0" />
+                                  <span>Patient: <strong>{log.customer.name}</strong></span>
+                                  {receiptNo && (
+                                    <span className="inline-flex items-center gap-0.5 font-mono text-[10px] text-indigo-700 ml-1">
+                                      <Receipt className="w-2.5 h-2.5" /> {receiptNo}
+                                    </span>
+                                  )}
+                                </span>
+                              )}
+
+                              {!isDebit && vendorName && (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 bg-slate-100 px-2 py-0.5 rounded-lg border border-slate-200/70 whitespace-nowrap">
+                                  <Building2 className="w-3 h-3 text-slate-400 shrink-0" />
+                                  <span>Supplier: <strong className="text-slate-900 font-semibold">{vendorName}</strong></span>
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-1.5 text-xs text-slate-600 whitespace-nowrap">
+                              <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                              <span className="font-semibold text-slate-800 whitespace-nowrap">{adminName}</span>
+                              {adminEmail && (
+                                <span className="text-slate-400 font-normal text-[11px] whitespace-nowrap">({adminEmail})</span>
+                              )}
+                            </div>
+
+                            {log.notes && (
+                              <p className="text-[11px] text-slate-500 italic bg-slate-50 border border-slate-200/60 rounded-lg px-2.5 py-1 mt-1 max-w-sm">
+                                &ldquo;{log.notes}&rdquo;
+                              </p>
+                            )}
+                          </div>
                         </div>
-                      ) : l.vendor ? (
-                        <span className="font-semibold text-slate-700">{l.vendor.vendor_name}</span>
-                      ) : (
-                        <span className="text-slate-400">Admin: {l.admin?.name || '—'}</span>
-                      )}
+                      </td>
+
+                      <td className="py-4 px-4 align-top">
+                        {isDebit ? (
+                          log.mrp && Number(log.mrp) > 0 ? (
+                            <div className="font-mono text-emerald-700 font-bold">
+                              Sell: ₹{Number(log.mrp).toFixed(2)}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400 italic text-[11px]">—</span>
+                          )
+                        ) : log.buy_price && Number(log.buy_price) > 0 ? (
+                          <div className="font-mono text-slate-800 font-bold">
+                            ₹{Number(log.buy_price).toFixed(2)}
+                            {log.mrp && Number(log.mrp) > 0 && (
+                              <div className="text-[10px] text-slate-400 font-normal">
+                                MRP: ₹{Number(log.mrp).toFixed(2)}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-slate-400 italic text-[11px]">—</span>
+                        )}
+                      </td>
+
+                      <td className="py-4 px-4 text-right align-top font-mono whitespace-nowrap">
+                        {log.credit > 0 ? (
+                          <span className="inline-flex items-center justify-end font-mono font-bold text-emerald-700 text-sm whitespace-nowrap">
+                            +{log.credit}{' '}
+                            <span className="text-xs font-semibold text-emerald-600 ml-1">{unit}</span>
+                          </span>
+                        ) : (
+                          <span className="text-slate-300 font-mono text-xs">—</span>
+                        )}
+                      </td>
+
+                      <td className="py-4 px-4 text-right align-top font-mono whitespace-nowrap">
+                        {log.debit > 0 ? (
+                          <span className="inline-flex items-center justify-end font-mono font-bold text-rose-600 text-sm whitespace-nowrap">
+                            -{log.debit}{' '}
+                            <span className="text-xs font-semibold text-rose-500 ml-1">{unit}</span>
+                          </span>
+                        ) : (
+                          <span className="text-slate-300 font-mono text-xs">—</span>
+                        )}
+                      </td>
+
+                      <td className="py-4 px-5 text-right align-top font-mono whitespace-nowrap">
+                        <div className="font-mono font-extrabold text-slate-900 text-sm whitespace-nowrap">
+                          {log.balance}{' '}
+                          <span className="text-xs font-semibold text-slate-500 ml-0.5">{unit}</span>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+
+                {initialOpeningBalance > 0 && (
+                  <tr className="bg-slate-50/50 transition-colors">
+                    <td className="py-3.5 px-3 text-center">
+                      <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-100 text-slate-600 font-mono text-[11px] font-bold tabular-nums">
+                        {displayLogs.length + 1 < 10 ? `0${displayLogs.length + 1}` : displayLogs.length + 1}
+                      </span>
                     </td>
-                    <td className="py-3 px-4 text-right font-mono font-bold text-emerald-700">
-                      {l.credit > 0 ? `+${l.credit}` : '—'}
+                    <td className="py-3.5 px-4 text-slate-500 font-mono text-[11px]">
+                      {product.inventory_updated_at
+                        ? new Date(product.inventory_updated_at).toLocaleDateString()
+                        : 'Initial Record'}
                     </td>
-                    <td className="py-3 px-4 text-right font-mono font-bold text-rose-700">
-                      {l.debit > 0 ? `-${l.debit}` : '—'}
+                    <td className="py-3.5 px-4">
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-700 border border-slate-200">
+                        Opening / Baseline Stock
+                      </span>
                     </td>
-                    <td className="py-3 px-4 text-right font-mono font-black text-slate-900">
-                      {l.balance} {unit}
+                    <td className="py-3.5 px-4 font-mono text-slate-700">
+                      {product.buy_price ? `₹${Number(product.buy_price).toFixed(2)}` : '—'}
                     </td>
-                    <td className="py-3 px-4 text-slate-600">
-                      <div className="font-mono text-[11px]">
-                        {l.isDebit
-                          ? (l.mrp ? `Sell: ₹${Number(l.mrp).toFixed(2)}` : '')
-                          : (l.buy_price ? `Buy: ₹${Number(l.buy_price).toFixed(2)}` : '')}
-                      </div>
-                      {l.notes && <p className="text-[11px] text-slate-500 mt-0.5">{l.notes}</p>}
+                    <td className="py-3.5 px-4 text-right font-mono text-emerald-700 font-bold">
+                      +{initialOpeningBalance} <span className="text-xs font-normal text-emerald-600 ml-1">{unit}</span>
+                    </td>
+                    <td className="py-3.5 px-4 text-right font-mono text-slate-300 text-xs">—</td>
+                    <td className="py-3.5 px-5 text-right font-mono text-slate-900 font-extrabold text-sm">
+                      {initialOpeningBalance} <span className="text-xs font-normal text-slate-500 ml-0.5">{unit}</span>
                     </td>
                   </tr>
-                ))}
+                )}
               </tbody>
             </table>
           </div>
