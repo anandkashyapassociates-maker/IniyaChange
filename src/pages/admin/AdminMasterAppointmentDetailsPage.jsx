@@ -711,8 +711,34 @@ export default function AdminMasterAppointmentDetailsPage() {
                     </td>
 
                     {/* Commission */}
-                    <td className="py-3 px-4 text-xs font-bold text-slate-800">
-                      ₹{Number(ses.staff_commission || 0).toFixed(2)}
+                    <td className="py-3 px-4 text-xs font-bold text-slate-800 whitespace-nowrap">
+                      {(() => {
+                        const partnerComms = Array.isArray(appointment?.payments)
+                          ? appointment.payments.flatMap((p) =>
+                              Array.isArray(p.sales_partner_commissions) ? p.sales_partner_commissions : []
+                            )
+                          : [];
+
+                        if (partnerComms.length > 0) {
+                          return (
+                            <div className="space-y-1">
+                              {partnerComms.map((c, cIdx) => (
+                                <div key={cIdx} className="flex items-center gap-1.5 text-[11px]">
+                                  <span className="font-semibold text-slate-700">{c.name || 'Partner'}</span>
+                                  <span className="text-emerald-700 font-bold">
+                                    ₹{Number(c.commission_amount || 0).toFixed(2)}
+                                  </span>
+                                  {c.percentage !== undefined && (
+                                    <span className="text-[10px] text-slate-400 font-normal">({c.percentage}%)</span>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          );
+                        }
+
+                        return `₹${Number(ses.staff_commission || 0).toFixed(2)}`;
+                      })()}
                     </td>
 
                     {/* Inventory Product */}

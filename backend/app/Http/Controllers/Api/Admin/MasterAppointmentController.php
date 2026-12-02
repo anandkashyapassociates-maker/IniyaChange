@@ -719,6 +719,12 @@ class MasterAppointmentController extends Controller
             'payment_date' => ['nullable', 'date'],
             'payment_mode' => ['required', 'string', 'max:50'],
             'payment_notes' => ['nullable', 'string', 'max:1000'],
+            'sales_partners' => ['nullable', 'array'],
+            'sales_partners.*.partner_type' => ['required_with:sales_partners', 'string', 'in:sales_team,staff'],
+            'sales_partners.*.partner_id' => ['required_with:sales_partners', 'integer', 'min:1'],
+            'sales_partners.*.name' => ['nullable', 'string', 'max:255'],
+            'sales_partners.*.code' => ['nullable', 'string', 'max:100'],
+            'sales_partners.*.percentage' => ['required_with:sales_partners', 'numeric', 'min:0', 'max:100'],
         ]);
 
         $master = MasterAppointment::with([
@@ -759,6 +765,21 @@ class MasterAppointmentController extends Controller
         $paymentMode = $validated['payment_mode'];
         $paymentNotes = $validated['payment_notes'] ?? null;
 
+        $salesPartnerCommissions = collect($validated['sales_partners'] ?? [])
+            ->map(function (array $sp) use ($amount) {
+                $percentage = round((float) $sp['percentage'], 2);
+                return [
+                    'partner_type' => $sp['partner_type'],
+                    'partner_id' => (int) $sp['partner_id'],
+                    'name' => $sp['name'] ?? null,
+                    'code' => $sp['code'] ?? null,
+                    'percentage' => $percentage,
+                    'commission_amount' => round(($amount * $percentage) / 100, 2),
+                ];
+            })
+            ->values()
+            ->all();
+
         $payment = DB::transaction(function () use (
             $master,
             $admin,
@@ -767,7 +788,8 @@ class MasterAppointmentController extends Controller
             $paymentMode,
             $paymentNotes,
             $totalFees,
-            $previousPaid
+            $previousPaid,
+            $salesPartnerCommissions
         ) {
             $newCumulativePaid = $previousPaid + $amount;
             $balanceRemaining = max(0.0, $totalFees - $newCumulativePaid);
@@ -818,6 +840,7 @@ class MasterAppointmentController extends Controller
                 'previous_paid_amount' => $previousPaid,
                 'current_paid_amount' => $newCumulativePaid,
                 'balance_remaining' => $balanceRemaining,
+                'sales_partner_commissions' => ! empty($salesPartnerCommissions) ? $salesPartnerCommissions : null,
                 'session_allocations' => $allocations,
             ]);
         });

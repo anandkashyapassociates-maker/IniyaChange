@@ -114,12 +114,6 @@ export default function AdminCustomerCreatePage() {
       return;
     }
 
-    if (!formData.address || !formData.address.trim()) {
-      setErrors({ address: 'Address is required.' });
-      setIsLoading(false);
-      return;
-    }
-
     try {
       const data = new FormData();
       data.append('name', formData.name.trim());
@@ -129,7 +123,9 @@ export default function AdminCustomerCreatePage() {
       }
       data.append('gender', formData.gender);
       data.append('age', formData.age);
-      data.append('address', formData.address.trim());
+      if (formData.address?.trim()) {
+        data.append('address', formData.address.trim());
+      }
       data.append('is_active', formData.is_active ? '1' : '0');
       if (imageFile) {
         data.append('image', imageFile);
@@ -602,7 +598,7 @@ export default function AdminCustomerCreatePage() {
 
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                    Full Address &amp; Location <span className="text-rose-500">*</span>
+                    Full Address &amp; Location <span className="text-slate-400 font-normal lowercase">(optional)</span>
                   </label>
                   <div className="relative">
                     <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
@@ -613,7 +609,6 @@ export default function AdminCustomerCreatePage() {
                       onChange={handleChange}
                       placeholder="House/Plot No., Street/Colony, Landmark, City, District, PIN code..."
                       disabled={isLoading}
-                      required
                       className={`w-full pl-10 pr-4 py-2.5 text-xs bg-slate-50/80 hover:bg-slate-50 border rounded-2xl focus:outline-none focus:ring-2 transition-all font-normal leading-relaxed ${
                         errors.address
                           ? 'border-rose-400 focus:ring-rose-500/20 text-slate-900'
