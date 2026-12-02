@@ -421,8 +421,8 @@ export default function AdminMasterAppointmentDetailsPage() {
         </div>
       </div>
 
-      {/* Master Info Cards Grid (Compact 3-Column Layout without vertical stretch) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {/* Master Info Cards Grid (Compact 2-Column Layout without vertical stretch) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Customer Card */}
         <div className="p-5 bg-white rounded-2xl border border-slate-100 shadow-xs">
           <div className="flex items-center justify-between mb-2">
@@ -434,19 +434,6 @@ export default function AdminMasterAppointmentDetailsPage() {
           <h3 className="font-bold text-slate-900 text-base">{appointment.customer?.name || 'N/A'}</h3>
           <p className="text-xs text-slate-600 font-mono mt-0.5">{appointment.customer?.mobile || ''}</p>
           <p className="text-xs text-slate-400 truncate">{appointment.customer?.email || 'No email registered'}</p>
-        </div>
-
-        {/* Sales Team Card */}
-        <div className="p-5 bg-white rounded-2xl border border-slate-100 shadow-xs">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Sales Attribution</span>
-            <div className="p-1.5 bg-emerald-50 text-emerald-600 rounded-lg">
-              <ShieldCheck className="w-4 h-4" />
-            </div>
-          </div>
-          <h3 className="font-bold text-slate-900 text-base">{appointment.sales_team?.name || 'N/A'}</h3>
-          <p className="text-xs text-slate-600 mt-0.5">{appointment.sales_team?.department || 'Direct OPD'}</p>
-          <p className="text-xs text-slate-400 font-mono">{appointment.sales_team?.sales_code || ''}</p>
         </div>
 
         {/* Fees & Collection Card */}
@@ -563,8 +550,6 @@ export default function AdminMasterAppointmentDetailsPage() {
                 <th className="py-3 px-4 min-w-[140px]">Executed By</th>
                 <th className="py-3 px-4 min-w-[160px]">Clinic Branch</th>
                 <th className="py-3 px-4 whitespace-nowrap">Commission</th>
-                <th className="py-3 px-4 min-w-[140px]">Product Used</th>
-                <th className="py-3 px-3 text-center whitespace-nowrap">Service Photo</th>
                 <th className="py-3 px-4 whitespace-nowrap">Status</th>
                 <th className="py-3 px-4 text-center whitespace-nowrap">Reassign Staff</th>
                 <th className="py-3 px-4 text-center whitespace-nowrap">Reschedule</th>
@@ -742,62 +727,6 @@ export default function AdminMasterAppointmentDetailsPage() {
 
                         return `₹${Number(ses.staff_commission || 0).toFixed(2)}`;
                       })()}
-                    </td>
-
-                    {/* Inventory Product */}
-                    <td className="py-3 px-4 text-xs whitespace-nowrap">
-                      {(() => {
-                        const productsList = ses.selected_products && ses.selected_products.length > 0
-                          ? ses.selected_products
-                          : (ses.inventory_product ? [ses.inventory_product] : []);
-
-                        if (productsList.length === 0) {
-                          return <span className="text-slate-300 font-mono text-xs">—</span>;
-                        }
-
-                        const firstProduct = productsList[0];
-                        const remainingCount = productsList.length - 1;
-
-                        return (
-                          <button
-                            type="button"
-                            onClick={() => setViewProductsSession(ses)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 text-slate-700 hover:text-indigo-700 font-medium text-xs transition-all cursor-pointer group shadow-2xs"
-                            title="Click to view all allocated products"
-                          >
-                            <Package className="w-3.5 h-3.5 text-indigo-500 shrink-0 group-hover:scale-110 transition-transform" />
-                            <span className="truncate max-w-[130px] font-semibold text-slate-800 group-hover:text-indigo-700">
-                              {firstProduct.product_name}
-                            </span>
-                            {remainingCount > 0 && (
-                              <span className="px-1.5 py-0.5 rounded-md bg-indigo-600 text-white font-bold text-[10px] font-mono shrink-0 shadow-2xs">
-                                +{remainingCount}
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })()}
-                    </td>
-
-                    {/* Session Photo */}
-                    <td className="py-3 px-4 text-center">
-                      {ses.image_url ? (
-                        <a
-                          href={getImageUrl(ses.image_url || ses.image)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-block relative w-10 h-10 rounded-xl overflow-hidden border border-slate-200 hover:border-purple-500 bg-slate-50 shadow-xs transition-all group align-middle"
-                          title="Click to view session photo full size"
-                        >
-                          <img
-                            src={getImageUrl(ses.image_url || ses.image)}
-                            alt={`Session #${ses.session_number}`}
-                            className="w-full h-full object-cover group-hover:scale-110 transition-transform"
-                          />
-                        </a>
-                      ) : (
-                        <span className="text-slate-900 font-bold text-sm font-mono select-none">—</span>
-                      )}
                     </td>
 
                     {/* Status Badge (Read-Only for Admin - power given to Staff) */}
