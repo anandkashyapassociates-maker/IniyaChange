@@ -21,6 +21,8 @@ class InventoryStockLog extends Model
         'product_id',
         'vendor_id',
         'admin_id',
+        'product_sale_id',
+        'customer_id',
         'quantity',
         'business_unit',
         'buy_price',
@@ -64,5 +66,21 @@ class InventoryStockLog extends Model
     public function admin(): BelongsTo
     {
         return $this->belongsTo(Admin::class, 'admin_id');
+    }
+
+    /**
+     * Linked patient product sale (if auto-deducted by sale receipt).
+     */
+    public function productSale(): BelongsTo
+    {
+        return $this->belongsTo(ProductSale::class, 'product_sale_id');
+    }
+
+    /**
+     * Linked patient (if auto-deducted by sale receipt).
+     */
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class, 'customer_id');
     }
 }

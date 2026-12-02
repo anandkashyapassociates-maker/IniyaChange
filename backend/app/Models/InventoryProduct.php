@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class InventoryProduct extends Model
@@ -22,9 +23,12 @@ class InventoryProduct extends Model
     protected $fillable = [
         'clinic_id',
         'category_id',
+        'sub_category_id',
         'brand_id',
         'product_image',
         'product_name',
+        'sku',
+        'description',
         'business_unit',
         'product_unit',
         'quantity',
@@ -32,6 +36,7 @@ class InventoryProduct extends Model
         'last_issued_quantity',
         'buy_price',
         'mrp',
+        'selling_price',
         'average_price',
         'vendor_id',
         'low_stock_threshold',
@@ -58,6 +63,7 @@ class InventoryProduct extends Model
         'last_issued_quantity' => 'integer',
         'buy_price' => 'decimal:2',
         'mrp' => 'decimal:2',
+        'selling_price' => 'decimal:2',
         'average_price' => 'decimal:2',
         'low_stock_threshold' => 'integer',
         'inventory_updated_at' => 'datetime',
@@ -162,6 +168,14 @@ class InventoryProduct extends Model
     }
 
     /**
+     * Sub-category relation.
+     */
+    public function subCategory(): BelongsTo
+    {
+        return $this->belongsTo(InventoryCategory::class, 'sub_category_id');
+    }
+
+    /**
      * Brand relation.
      */
     public function brand(): BelongsTo
@@ -242,5 +256,32 @@ class InventoryProduct extends Model
     public function appointmentSessions(): HasMany
     {
         return $this->hasMany(AppointmentSession::class, 'inventory_product_id');
+    }
+
+    /**
+     * Patient sale items for this product.
+     */
+    public function saleItems(): HasMany
+    {
+        return $this->hasMany(ProductSaleItem::class, 'product_id');
+    }
+
+    /**
+     * Scope to only Selling products.
+     */
+    public function scopeSelling($query)
+    {
+        return $query->where('product_type', 'Selling');
+    }
+
+    /**
+     * Scope to Consumable / Inventory Management products (excluding Selling).
+     */
+    public function scopeConsumableInventory($query)
+    {
+        return $query->where(function ($q) {
+            $q->whereNull('product_type')
+                ->orWhere('product_type', '!=', 'Selling');
+        });
     }
 }

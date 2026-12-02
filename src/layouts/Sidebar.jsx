@@ -29,6 +29,8 @@ import {
   Lock,
   UserCheck,
   TrendingUp,
+  ShoppingBag,
+  Receipt,
 } from 'lucide-react';
 
 import { getImageUrl } from '../utils/imageUrl';
@@ -51,7 +53,9 @@ export default function Sidebar({
 
   const isInReports = location.pathname.startsWith('/admin/inventory/reports') || location.pathname.startsWith('/admin/reports');
   const isInInventory = location.pathname.startsWith('/admin/inventory') && !isInReports;
+  const isInSelling = location.pathname.startsWith('/admin/selling-products');
   const [inventoryOpen, setInventoryOpen] = useState(isInInventory);
+  const [sellingOpen, setSellingOpen] = useState(isInSelling);
   const [reportsOpen, setReportsOpen] = useState(isInReports);
 
   useEffect(() => {
@@ -59,24 +63,34 @@ export default function Sidebar({
       setClinicManagementOpen(true);
       setAppointmentsOpen(false);
       setInventoryOpen(false);
+      setSellingOpen(false);
       setReportsOpen(false);
     } else if (isAppointmentsActive) {
       setAppointmentsOpen(true);
       setClinicManagementOpen(false);
       setInventoryOpen(false);
+      setSellingOpen(false);
       setReportsOpen(false);
     } else if (isInReports) {
       setReportsOpen(true);
       setInventoryOpen(false);
+      setSellingOpen(false);
+      setAppointmentsOpen(false);
+      setClinicManagementOpen(false);
+    } else if (isInSelling) {
+      setSellingOpen(true);
+      setInventoryOpen(false);
+      setReportsOpen(false);
       setAppointmentsOpen(false);
       setClinicManagementOpen(false);
     } else if (isInInventory) {
       setInventoryOpen(true);
+      setSellingOpen(false);
       setReportsOpen(false);
       setAppointmentsOpen(false);
       setClinicManagementOpen(false);
     }
-  }, [isInClinicManagement, isAppointmentsActive, isInReports, isInInventory]);
+  }, [isInClinicManagement, isAppointmentsActive, isInReports, isInSelling, isInInventory]);
 
   const superAdminNavItems = [
     {
@@ -241,6 +255,29 @@ export default function Sidebar({
       to: '/admin/inventory/brands',
       label: 'Brands',
       icon: Layers,
+    },
+  ];
+
+  const sellingProductSubItems = [
+    {
+      to: '/admin/selling-products/create',
+      label: 'Create Product',
+      icon: PlusCircle,
+    },
+    {
+      to: '/admin/selling-products/products',
+      label: 'Product Details',
+      icon: Package,
+    },
+    {
+      to: '/admin/selling-products/stocks',
+      label: 'Stock Ledger',
+      icon: Boxes,
+    },
+    {
+      to: '/admin/selling-products/sell',
+      label: 'Product Sell',
+      icon: Receipt,
     },
   ];
 
@@ -417,6 +454,57 @@ export default function Sidebar({
                               `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
                                 isActive
                                   ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-xs'
+                                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                              }`
+                            }
+                          >
+                            <SubIcon className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">{sub.label}</span>
+                          </NavLink>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* SELLING PRODUCT ACCORDION SECTION */}
+                <div className="pt-1 pb-1">
+                  <button
+                    type="button"
+                    onClick={() => setSellingOpen((prev) => !prev)}
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-2xl text-xs font-semibold transition-all cursor-pointer group ${
+                      isInSelling
+                        ? 'bg-emerald-600/15 text-emerald-300 border border-emerald-500/30'
+                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-400 via-teal-500 to-cyan-600 text-white flex items-center justify-center shrink-0 icon-3d shadow-md group-hover:scale-110 group-hover:-translate-y-0.5 transition-all duration-300">
+                        <ShoppingBag className="w-4 h-4 drop-shadow-sm" />
+                      </div>
+                      <span className="truncate group-hover:translate-x-0.5 transition-transform">Selling Product</span>
+                    </div>
+                    <ChevronDown
+                      className={`w-4 h-4 transition-transform duration-200 ${
+                        sellingOpen ? 'rotate-0' : '-rotate-90'
+                      }`}
+                    />
+                  </button>
+
+                  {sellingOpen && (
+                    <div className="pl-4 pr-1 pt-1.5 space-y-1">
+                      {sellingProductSubItems.map((sub) => {
+                        const SubIcon = sub.icon;
+                        return (
+                          <NavLink
+                            key={sub.to}
+                            to={sub.to}
+                            end={sub.to !== '/admin/selling-products/stocks'}
+                            onClick={onClose}
+                            className={({ isActive }) =>
+                              `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
+                                isActive
+                                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-xs'
                                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
                               }`
                             }

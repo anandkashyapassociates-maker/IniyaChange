@@ -17,7 +17,7 @@ class ProductController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $query = InventoryProduct::with([
+        $query = InventoryProduct::consumableInventory()->with([
             'clinic:id,clinic_code,name,branch_name,location,city',
             'category:id,name,slug',
             'brand:id,name,slug',
@@ -114,7 +114,7 @@ class ProductController extends Controller
                 'business_unit' => $validated['business_unit'],
                 'product_unit' => isset($validated['product_unit']) ? (int) $validated['product_unit'] : 1,
                 'low_stock_threshold' => isset($validated['low_stock_threshold']) ? (int) $validated['low_stock_threshold'] : 10,
-                'product_type' => ! empty($validated['product_type']) ? $validated['product_type'] : 'Standard',
+                'product_type' => ! empty($validated['product_type']) && $validated['product_type'] !== 'Selling' ? $validated['product_type'] : 'Consumable',
                 'custom_product_type' => ($validated['product_type'] ?? null) === 'Other' ? ($validated['custom_product_type'] ?? null) : null,
                 'status' => $validated['status'] ?? 'active',
                 'created_by_admin_id' => $admin->id,
