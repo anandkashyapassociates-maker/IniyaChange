@@ -207,7 +207,7 @@ export default function Sidebar({
               },
               {
                 to: '/admin/appointments/calendar',
-                label: 'Session Calendar',
+                label: 'Service Calendar',
                 icon: CalendarDays,
               },
             ],

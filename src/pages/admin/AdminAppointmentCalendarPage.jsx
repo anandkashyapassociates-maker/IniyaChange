@@ -32,6 +32,18 @@ const formatLocalDate = (d) => {
   return `${year}-${month}-${day}`;
 };
 
+// Format 24h time string (e.g. "13:00" or "13:00:00") into 12h AM/PM format
+const formatTime12h = (timeStr) => {
+  if (!timeStr) return '';
+  const match = String(timeStr).trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (!match) return timeStr;
+  let hours = parseInt(match[1], 10);
+  const minutes = match[2];
+  const period = hours >= 12 ? 'PM' : 'AM';
+  hours = hours % 12 || 12;
+  return `${String(hours).padStart(2, '0')}:${minutes} ${period}`;
+};
+
 export default function AdminAppointmentCalendarPage() {
   const navigate = useNavigate();
   const toast = useToast();
@@ -233,7 +245,7 @@ export default function AdminAppointmentCalendarPage() {
             <span>{isStaff ? 'Back to My Appointments' : 'Back to Appointments Directory'}</span>
           </button>
           <h1 className="text-2xl font-bold text-slate-900 flex items-center space-x-2">
-            <span>Session Calendar</span>
+            <span>Service Calendar</span>
             <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-100">
               Session Timeline View
             </span>
@@ -424,10 +436,10 @@ export default function AdminAppointmentCalendarPage() {
                             key={ses.id}
                             onClick={() => setDetailSession(ses)}
                             className={`p-1.5 rounded-lg border text-[11px] cursor-pointer transition-all shadow-2xs ${statusColors}`}
-                            title={`${ses.session_time} - ${ses.treatment_details} (${ses.staff?.name || 'Unassigned'})`}
+                            title={`${formatTime12h(ses.session_time)} - ${ses.treatment_details} (${ses.staff?.name || 'Unassigned'})`}
                           >
                             <div className="flex items-center justify-between font-bold leading-tight">
-                              <span>{ses.session_time}</span>
+                              <span>{formatTime12h(ses.session_time)}</span>
                               <span className="text-[9px] uppercase tracking-wider font-extrabold opacity-80">
                                 #{ses.session_number}
                               </span>
@@ -507,7 +519,7 @@ export default function AdminAppointmentCalendarPage() {
                             <div className="text-xs text-slate-600 flex items-center justify-between">
                               <span className="flex items-center space-x-1">
                                 <Clock className="w-3.5 h-3.5 text-slate-400" />
-                                <span>{ses.session_time}</span>
+                                <span>{formatTime12h(ses.session_time)}</span>
                               </span>
                               <span className="flex items-center space-x-1.5 font-medium truncate">
                                 {ses.staff?.image_url || ses.staff?.profile_photo || ses.staff?.image ? (
