@@ -196,7 +196,7 @@ export default function StaffMyAppointmentsPage() {
               )}
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Personal session-wise clinical appointments &amp; schedules assigned to you.
+              Personal service-wise clinical appointments &amp; schedules assigned to you.
             </p>
           </div>
         </div>
@@ -218,27 +218,27 @@ export default function StaffMyAppointmentsPage() {
           <div className="bg-white rounded-2xl border border-blue-200/80 p-4 sm:p-5 shadow-xs overflow-hidden">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md">
-                Total Assigned Sessions
+                Total Assigned Services
               </span>
               <Calendar className="w-4 h-4 text-blue-600" />
             </div>
             <p className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 mt-2">
               {summary.total_sessions}
             </p>
-            <p className="text-xs text-slate-500 mt-0.5">Clinical treatment sessions assigned to your name</p>
+            <p className="text-xs text-slate-500 mt-0.5">Clinical treatment services assigned to your name</p>
           </div>
 
           <div className="bg-white rounded-2xl border border-emerald-200/80 p-4 sm:p-5 shadow-xs overflow-hidden">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
-                Today's Sessions
+                Today's Services
               </span>
               <Clock className="w-4 h-4 text-emerald-600" />
             </div>
             <p className="text-2xl sm:text-3xl font-bold tracking-tight text-emerald-600 mt-2">
               {summary.today_sessions}
             </p>
-            <p className="text-xs text-emerald-600 mt-0.5">Treatment sessions scheduled for today</p>
+            <p className="text-xs text-emerald-600 mt-0.5">Treatment services scheduled for today</p>
           </div>
         </div>
 
@@ -247,7 +247,7 @@ export default function StaffMyAppointmentsPage() {
           <div className="bg-white rounded-2xl border border-amber-200/80 p-4 shadow-xs overflow-hidden">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md">
-                Pending Sessions
+                Pending Services
               </span>
               <AlertCircle className="w-4 h-4 text-amber-600" />
             </div>
@@ -260,7 +260,7 @@ export default function StaffMyAppointmentsPage() {
           <div className="bg-white rounded-2xl border border-teal-200/80 p-4 shadow-xs overflow-hidden">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase tracking-wider text-teal-800 bg-teal-50 px-2 py-0.5 rounded-md">
-                Completed Sessions
+                Completed Services
               </span>
               <CheckCircle2 className="w-4 h-4 text-teal-600" />
             </div>
@@ -280,7 +280,7 @@ export default function StaffMyAppointmentsPage() {
             <p className="text-xl sm:text-2xl font-bold tracking-tight text-purple-700 mt-2">
               {formatCurrency(summary.total_commission_earned)}
             </p>
-            <p className="text-xs text-slate-500 mt-0.5">From your assigned sessions</p>
+            <p className="text-xs text-slate-500 mt-0.5">From your assigned services</p>
           </div>
         </div>
       </div>
@@ -312,7 +312,7 @@ export default function StaffMyAppointmentsPage() {
         {/* Date Presets */}
         <div className="flex items-center gap-1.5 flex-wrap">
           <span className="text-[11px] font-medium text-slate-500 mr-1 flex items-center gap-1">
-            <Calendar className="w-3 h-3 text-slate-400" /> Session Date:
+            <Calendar className="w-3 h-3 text-slate-400" /> Service Date:
           </span>
           {[
             { id: 'all', label: 'All Dates' },
@@ -375,7 +375,7 @@ export default function StaffMyAppointmentsPage() {
               }}
               className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-slate-700 font-medium"
             >
-              <option value="all">All Session Statuses</option>
+              <option value="all">All Service Statuses</option>
               <option value="pending">Pending</option>
               <option value="in_progress">In Progress</option>
               <option value="completed">Completed</option>
@@ -390,9 +390,9 @@ export default function StaffMyAppointmentsPage() {
         <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <h2 className="text-sm font-bold text-slate-900">Assigned Appointment Sessions</h2>
+            <h2 className="text-sm font-bold text-slate-900">Assigned Appointment Services</h2>
             <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-              {pagination.total} sessions
+              {pagination.total} services
             </span>
           </div>
 
@@ -407,7 +407,7 @@ export default function StaffMyAppointmentsPage() {
             <thead>
               <tr className="bg-slate-50/80 text-slate-600 border-b border-slate-200/80 uppercase font-semibold text-[10px] tracking-wider">
                 <th className="py-3 px-3 w-10 text-center">Sr.</th>
-                <th className="py-3 px-3">Session Date &amp; Time</th>
+                <th className="py-3 px-3">Service Date &amp; Time</th>
                 <th className="py-3 px-4">Session # &amp; Service</th>
                 <th className="py-3 px-3">Appointment #</th>
                 <th className="py-3 px-4">Clinic Branch</th>
@@ -425,7 +425,7 @@ export default function StaffMyAppointmentsPage() {
                   <td colSpan="12" className="py-12 text-center text-slate-500">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <RefreshCw className="w-6 h-6 animate-spin text-emerald-600" />
-                      <p className="text-xs font-medium">Loading your assigned sessions...</p>
+                      <p className="text-xs font-medium">Loading your assigned services...</p>
                     </div>
                   </td>
                 </tr>
@@ -434,8 +434,8 @@ export default function StaffMyAppointmentsPage() {
                   <td colSpan="12" className="py-12 text-center text-slate-500">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <Stethoscope className="w-8 h-8 text-slate-300" />
-                      <p className="text-xs font-semibold text-slate-700">No appointment sessions found</p>
-                      <p className="text-xs text-slate-400">There are no sessions assigned to you for the selected filters.</p>
+                      <p className="text-xs font-semibold text-slate-700">No appointment services found</p>
+                      <p className="text-xs text-slate-400">There are no services assigned to you for the selected filters.</p>
                     </div>
                   </td>
                 </tr>

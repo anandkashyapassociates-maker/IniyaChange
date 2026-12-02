@@ -44,6 +44,7 @@ class AppointmentPayment extends Model
         'current_paid_amount',
         'balance_remaining',
         'session_allocations',
+        'sales_partner_commissions',
     ];
 
     protected function casts(): array
@@ -56,6 +57,7 @@ class AppointmentPayment extends Model
             'current_paid_amount' => 'decimal:2',
             'balance_remaining' => 'decimal:2',
             'session_allocations' => 'array',
+            'sales_partner_commissions' => 'array',
         ];
     }
 
