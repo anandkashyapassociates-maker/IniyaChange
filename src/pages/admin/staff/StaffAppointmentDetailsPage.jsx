@@ -230,7 +230,7 @@ export default function StaffAppointmentDetailsPage() {
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <span className="px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-mono text-xs font-bold border border-emerald-200">
-                Session #{session.session_number}
+                Service #{session.session_number}
               </span>
               <h1 className="text-base sm:text-lg font-bold text-slate-900">
                 {session.service?.name || session.treatment_details || 'Clinical Session Details'}
@@ -276,7 +276,7 @@ export default function StaffAppointmentDetailsPage() {
               className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 rounded-xl transition-all shadow-sm cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>Update Status / Close Session</span>
+              <span>Update Status / Close Service</span>
             </button>
           )}
 
@@ -306,7 +306,7 @@ export default function StaffAppointmentDetailsPage() {
 
           <div className="space-y-1">
             <p className="text-base font-bold text-slate-900">{customer.name || 'Walk-in Patient'}</p>
-            {customer.age && (
+            {customer.age !== null && customer.age !== undefined && customer.age !== '' && (
               <p className="text-xs text-slate-500">
                 Age: <span className="font-semibold text-slate-700">{customer.age} Years</span>
               </p>
@@ -342,10 +342,10 @@ export default function StaffAppointmentDetailsPage() {
           <div className="flex items-center justify-between pb-2 border-b border-slate-100">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5 text-blue-600" />
-              Session Schedule
+              Service Schedule
             </span>
             <span className="px-2 py-0.5 rounded-md font-mono text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-              Session #{session.session_number}
+              Service #{session.session_number}
             </span>
           </div>
 
@@ -551,7 +551,7 @@ export default function StaffAppointmentDetailsPage() {
                 <ImageIcon className="w-4 h-4 text-emerald-600" />
                 <div>
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                    Session Clinical Photo
+                    Service Clinical Photo
                   </h4>
                 </div>
               </div>
@@ -680,7 +680,7 @@ export default function StaffAppointmentDetailsPage() {
           </div>
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900">
-              Session Action Center
+              Service Action Center
             </h4>
             <p className="text-xs text-slate-500">
               Current Status:{' '}
@@ -727,10 +727,10 @@ export default function StaffAppointmentDetailsPage() {
                 </div>
                 <div>
                   <h3 className="font-bold text-sm tracking-wide">
-                    Update Session Status
+                    Update Service Status
                   </h3>
                   <p className="text-[11px] text-slate-400">
-                    Session #{session.session_number} • {master.appointment_number} • {customer.name || 'Patient'}
+                    Service #{session.session_number} • {master.appointment_number} • {customer.name || 'Patient'}
                   </p>
                 </div>
               </div>
@@ -748,7 +748,7 @@ export default function StaffAppointmentDetailsPage() {
               {/* 1. Status Selection */}
               <div className="space-y-2">
                 <label className="text-[11px] font-bold uppercase tracking-wider text-slate-700 block">
-                  Select Session Status *
+                  Select Service Status *
                 </label>
                 <div className="grid grid-cols-2 gap-2.5">
                   {/* Pending */}

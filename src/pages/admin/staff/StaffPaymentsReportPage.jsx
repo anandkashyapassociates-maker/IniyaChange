@@ -246,7 +246,7 @@ export default function StaffPaymentsReportPage() {
             Payments Report &amp; Payout Vouchers
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Review your disbursed payouts from Super Administration, official vouchers, and clinical session commissions.
+            Review your disbursed payouts from Super Administration, official vouchers, and clinical service commissions.
           </p>
         </div>
 
@@ -325,10 +325,10 @@ export default function StaffPaymentsReportPage() {
           <div className="text-2xl sm:text-3xl font-black text-blue-700 tracking-tight">
             ₹{Number(summary.total_session_commission || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </div>
-          <p className="text-xs font-semibold text-slate-500 mt-1">Clinical Sessions Earnings</p>
+          <p className="text-xs font-semibold text-slate-500 mt-1">Clinical Services Earnings</p>
           <div className="mt-2 text-[11px] text-blue-600 font-medium flex items-center gap-1.5">
             <Stethoscope className="w-3 h-3 text-blue-500" />
-            <span>From {summary.completed_sessions_count || 0} completed OPD sessions</span>
+            <span>From {summary.completed_sessions_count || 0} completed OPD services</span>
           </div>
         </div>
 
@@ -385,7 +385,7 @@ export default function StaffPaymentsReportPage() {
           }`}
         >
           <Stethoscope className="w-4 h-4" />
-          <span>Clinical Session Earnings</span>
+          <span>Clinical Service Earnings</span>
           <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${
             activeTab === 'sessions' ? 'bg-blue-700 text-white' : 'bg-slate-200 text-slate-700'
           }`}>
@@ -702,7 +702,7 @@ export default function StaffPaymentsReportPage() {
                 className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-colors"
               >
                 <option value="all">All Dates</option>
-                <option value="today">Today's Sessions</option>
+                <option value="today">Today's Services</option>
                 <option value="this_month">This Month</option>
               </select>
 
@@ -740,12 +740,12 @@ export default function StaffPaymentsReportPage() {
               <thead>
                 <tr className="bg-slate-50/80 text-slate-600 border-b border-slate-200 uppercase font-semibold text-[10px] tracking-wider">
                   <th className="py-3 px-3.5 w-12 text-center">Sr.</th>
-                  <th className="py-3 px-4">Session Date &amp; Time</th>
+                  <th className="py-3 px-4">Service Date &amp; Time</th>
                   <th className="py-3 px-4">Master Appt #</th>
                   <th className="py-3 px-4">Patient</th>
                   <th className="py-3 px-4">Service / Treatment</th>
                   <th className="py-3 px-4 text-right">Commission Fee (₹)</th>
-                  <th className="py-3 px-4 text-center">Session Status</th>
+                  <th className="py-3 px-4 text-center">Service Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -754,7 +754,7 @@ export default function StaffPaymentsReportPage() {
                     <td colSpan="7" className="py-12 text-center text-slate-400">
                       <div className="flex flex-col items-center justify-center gap-2">
                         <RefreshCw className="w-6 h-6 animate-spin text-blue-500" />
-                        <span className="text-xs font-medium">Loading session commissions...</span>
+                        <span className="text-xs font-medium">Loading service commissions...</span>
                       </div>
                     </td>
                   </tr>
@@ -763,11 +763,11 @@ export default function StaffPaymentsReportPage() {
                     <td colSpan="7" className="py-12 text-center text-slate-400">
                       <div className="flex flex-col items-center justify-center gap-2">
                         <Stethoscope className="w-8 h-8 text-slate-300 stroke-[1.5]" />
-                        <span className="font-semibold text-slate-600">No clinical session earnings found</span>
+                        <span className="font-semibold text-slate-600">No clinical service earnings found</span>
                         <span className="text-xs text-slate-400">
                           {hasSessionFilters
                             ? 'Try clearing your filters.'
-                            : 'Assigned sessions will appear here as you perform OPD consultations.'}
+                            : 'Assigned services will appear here as you perform OPD consultations.'}
                         </span>
                       </div>
                     </td>
@@ -839,7 +839,7 @@ export default function StaffPaymentsReportPage() {
               <div>
                 Showing {(sessionsPagination.current_page - 1) * sessionsPagination.per_page + 1} to{' '}
                 {Math.min(sessionsPagination.current_page * sessionsPagination.per_page, sessionsPagination.total)} of{' '}
-                {sessionsPagination.total} clinical sessions
+                {sessionsPagination.total} clinical services
               </div>
               <div className="flex items-center space-x-1">
                 <button

@@ -277,8 +277,11 @@ export default function AdminMasterAppointmentDetailsPage() {
       if (newSessionData.service_price !== undefined && newSessionData.service_price !== '') {
         formData.append('consultation_fee', String(Number(newSessionData.service_price)));
       }
+      const appointmentDateStr = appointment?.appointment_date
+        ? String(appointment.appointment_date).split('T')[0]
+        : todayStr;
       formData.append('treatment_details', newSessionData.treatment_details.trim());
-      formData.append('session_date', newSessionData.session_date);
+      formData.append('session_date', appointmentDateStr);
       formData.append('session_time', newSessionData.session_time);
       formData.append('staff_id', String(Number(newSessionData.staff_id)));
       formData.append('staff_commission', String(Number(newSessionData.staff_commission || 0)));
@@ -413,7 +416,7 @@ export default function AdminMasterAppointmentDetailsPage() {
             className="flex-1 md:flex-initial inline-flex items-center justify-center space-x-2 px-4 py-2.5 text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition-all shadow-xs cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
-            <span>Add Extra Session</span>
+            <span>Add Extra Service</span>
           </button>
         </div>
       </div>
@@ -711,8 +714,34 @@ export default function AdminMasterAppointmentDetailsPage() {
                     </td>
 
                     {/* Commission */}
-                    <td className="py-3 px-4 text-xs font-bold text-slate-800">
-                      ₹{Number(ses.staff_commission || 0).toFixed(2)}
+                    <td className="py-3 px-4 text-xs font-bold text-slate-800 whitespace-nowrap">
+                      {(() => {
+                        const partnerComms = Array.isArray(appointment?.payments)
+                          ? appointment.payments.flatMap((p) =>
+                              Array.isArray(p.sales_partner_commissions) ? p.sales_partner_commissions : []
+                            )
+                          : [];
+
+                        if (partnerComms.length > 0) {
+                          return (
+                            <div className="space-y-1">
+                              {partnerComms.map((c, cIdx) => (
+                                <div key={cIdx} className="flex items-center gap-1.5 text-[11px]">
+                                  <span className="font-semibold text-slate-700">{c.name || 'Partner'}</span>
+                                  <span className="text-emerald-700 font-bold">
+                                    ₹{Number(c.commission_amount || 0).toFixed(2)}
+                                  </span>
+                                  {c.percentage !== undefined && (
+                                    <span className="text-[10px] text-slate-400 font-normal">({c.percentage}%)</span>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          );
+                        }
+
+                        return `₹${Number(ses.staff_commission || 0).toFixed(2)}`;
+                      })()}
                     </td>
 
                     {/* Inventory Product */}
@@ -888,7 +917,7 @@ export default function AdminMasterAppointmentDetailsPage() {
                   <Plus className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-base font-display leading-tight">Add Extra Session</h3>
+                  <h3 className="font-bold text-base font-display leading-tight">Add Extra Service</h3>
                   <p className="text-[11px] text-blue-100 font-normal">
                     Complete procedure, doctor, schedule & supplies details
                   </p>
@@ -1061,36 +1090,19 @@ export default function AdminMasterAppointmentDetailsPage() {
                   Schedule &amp; Medical Supplies
                 </div>
                 <div className="space-y-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Date <span className="text-rose-500">*</span>
-                      </label>
-                      <input
-                        type="date"
-                        min={todayStr}
-                        required
-                        value={newSessionData.session_date}
-                        onChange={(e) =>
-                          setNewSessionData({ ...newSessionData, session_date: e.target.value })
-                        }
-                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 font-mono focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all cursor-pointer"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Time <span className="text-rose-500">*</span>
-                      </label>
-                      <input
-                        type="time"
-                        required
-                        value={newSessionData.session_time}
-                        onChange={(e) =>
-                          setNewSessionData({ ...newSessionData, session_time: e.target.value })
-                        }
-                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 font-mono focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all cursor-pointer"
-                      />
-                    </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Time <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="time"
+                      required
+                      value={newSessionData.session_time}
+                      onChange={(e) =>
+                        setNewSessionData({ ...newSessionData, session_time: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 font-mono focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all cursor-pointer"
+                    />
                   </div>
 
                   {/* Inventory Products */}
@@ -1118,10 +1130,10 @@ export default function AdminMasterAppointmentDetailsPage() {
                 </div>
               </div>
 
-              {/* SECTION: SESSION IMAGE (OPTIONAL) */}
+              {/* SECTION: SERVICE IMAGE (OPTIONAL) */}
               <div className="pt-2 border-t border-slate-100">
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Session Image (Optional)
+                  Service Image (Optional)
                 </label>
 
                 <input
@@ -1143,7 +1155,7 @@ export default function AdminMasterAppointmentDetailsPage() {
                       </div>
                       <div>
                         <span className="text-xs font-semibold text-slate-700 group-hover:text-indigo-600 transition-colors">
-                          Click to upload session image (Optional)
+                          Click to upload service image (Optional)
                         </span>
                         <span className="text-[10px] text-slate-400 block">
                           Supported: PNG, JPG, JPEG, WEBP (Max 10MB)
@@ -1166,10 +1178,10 @@ export default function AdminMasterAppointmentDetailsPage() {
                       </div>
                       <div className="min-w-0">
                         <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-100 text-emerald-800">
-                          <Check className="w-2.5 h-2.5" /> Session Image Attached
+                          <Check className="w-2.5 h-2.5" /> Service Image Attached
                         </span>
                         <p className="text-xs font-medium text-slate-800 truncate mt-0.5">
-                          {newSessionData.image_file?.name || 'Session Image'}
+                          {newSessionData.image_file?.name || 'Service Image'}
                         </p>
                       </div>
                     </div>
@@ -1208,7 +1220,7 @@ export default function AdminMasterAppointmentDetailsPage() {
                   className="inline-flex items-center gap-2 px-5 py-2 text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl disabled:opacity-50 transition-all cursor-pointer shadow-md shadow-indigo-600/20"
                 >
                   {addingSession && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>{addingSession ? 'Attaching Session...' : 'Attach Session'}</span>
+                  <span>{addingSession ? 'Adding Service...' : 'Add Service'}</span>
                 </button>
               </div>
             </form>

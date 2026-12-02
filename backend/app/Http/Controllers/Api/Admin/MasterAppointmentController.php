@@ -313,8 +313,8 @@ class MasterAppointmentController extends Controller
         $validated = $request->validate([
             'customer_id' => ['required', 'exists:customers,id'],
             'appointment_date' => ['required', 'date', 'after_or_equal:today'],
-            'sales_team_id' => ['required', 'exists:sales_members,id'],
-            'sales_commission' => ['required', 'numeric', 'min:0'],
+            'sales_team_id' => ['nullable', 'exists:sales_members,id'],
+            'sales_commission' => ['nullable', 'numeric', 'min:0'],
             'appointment_fees' => ['required', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:5000'],
             'sessions' => ['required', 'array', 'min:1'],
@@ -325,7 +325,7 @@ class MasterAppointmentController extends Controller
             'sessions.*.session_time' => ['required', 'string', 'max:20'],
             'sessions.*.staff_id' => ['required', 'exists:staff,id'],
             'sessions.*.executed_by_staff_id' => ['nullable', 'exists:staff,id'],
-            'sessions.*.staff_commission' => ['required', 'numeric', 'min:0'],
+            'sessions.*.staff_commission' => ['nullable', 'numeric', 'min:0'],
             'sessions.*.inventory_product_id' => ['nullable'],
             'sessions.*.inventory_product_ids' => ['nullable', 'array'],
             'sessions.*.inventory_product_ids.*' => ['integer', 'exists:inventory_products,id'],
@@ -397,13 +397,15 @@ class MasterAppointmentController extends Controller
 
         // Enforce clinic integrity: sales member, staff, and inventory products must belong to the clinic
         if ($clinicId) {
-            $salesValid = SalesMember::where('id', $validated['sales_team_id'])
-                ->where('clinic_id', $clinicId)
-                ->exists();
-            if (! $salesValid) {
-                throw ValidationException::withMessages([
-                    'sales_team_id' => ['Selected sales member does not belong to your assigned clinic.'],
-                ]);
+            if (! empty($validated['sales_team_id'])) {
+                $salesValid = SalesMember::where('id', $validated['sales_team_id'])
+                    ->where('clinic_id', $clinicId)
+                    ->exists();
+                if (! $salesValid) {
+                    throw ValidationException::withMessages([
+                        'sales_team_id' => ['Selected sales member does not belong to your assigned clinic.'],
+                    ]);
+                }
             }
 
             foreach ($validated['sessions'] as $idx => $sData) {
@@ -426,7 +428,7 @@ class MasterAppointmentController extends Controller
                 'appointment_number' => $appointmentNumber,
                 'customer_id' => $validated['customer_id'],
                 'appointment_date' => $validated['appointment_date'],
-                'sales_team_id' => $validated['sales_team_id'],
+                'sales_team_id' => $validated['sales_team_id'] ?? null,
                 'sales_commission' => $validated['sales_commission'] ?? 0.00,
                 'appointment_fees' => $validated['appointment_fees'],
                 'notes' => $validated['notes'] ?? null,
@@ -470,7 +472,7 @@ class MasterAppointmentController extends Controller
                     'session_time' => $sData['session_time'],
                     'staff_id' => $sData['staff_id'],
                     'executed_by_staff_id' => ! empty($sData['executed_by_staff_id']) ? $sData['executed_by_staff_id'] : null,
-                    'staff_commission' => $sData['staff_commission'],
+                    'staff_commission' => $sData['staff_commission'] ?? 0,
                     'inventory_product_id' => ! empty($productIds) ? $productIds[0] : null,
                     'inventory_product_ids' => ! empty($productIds) ? $productIds : null,
                     'status' => AppointmentSession::STATUS_PENDING,
@@ -720,6 +722,12 @@ class MasterAppointmentController extends Controller
             'payment_date' => ['nullable', 'date'],
             'payment_mode' => ['required', 'string', 'max:50'],
             'payment_notes' => ['nullable', 'string', 'max:1000'],
+            'sales_partners' => ['nullable', 'array'],
+            'sales_partners.*.partner_type' => ['required_with:sales_partners', 'string', 'in:sales_team,staff'],
+            'sales_partners.*.partner_id' => ['required_with:sales_partners', 'integer', 'min:1'],
+            'sales_partners.*.name' => ['nullable', 'string', 'max:255'],
+            'sales_partners.*.code' => ['nullable', 'string', 'max:100'],
+            'sales_partners.*.percentage' => ['required_with:sales_partners', 'numeric', 'min:0', 'max:100'],
         ]);
 
         $master = MasterAppointment::with([
@@ -760,6 +768,21 @@ class MasterAppointmentController extends Controller
         $paymentMode = $validated['payment_mode'];
         $paymentNotes = $validated['payment_notes'] ?? null;
 
+        $salesPartnerCommissions = collect($validated['sales_partners'] ?? [])
+            ->map(function (array $sp) use ($amount) {
+                $percentage = round((float) $sp['percentage'], 2);
+                return [
+                    'partner_type' => $sp['partner_type'],
+                    'partner_id' => (int) $sp['partner_id'],
+                    'name' => $sp['name'] ?? null,
+                    'code' => $sp['code'] ?? null,
+                    'percentage' => $percentage,
+                    'commission_amount' => round(($amount * $percentage) / 100, 2),
+                ];
+            })
+            ->values()
+            ->all();
+
         $payment = DB::transaction(function () use (
             $master,
             $admin,
@@ -768,7 +791,8 @@ class MasterAppointmentController extends Controller
             $paymentMode,
             $paymentNotes,
             $totalFees,
-            $previousPaid
+            $previousPaid,
+            $salesPartnerCommissions
         ) {
             $newCumulativePaid = $previousPaid + $amount;
             $balanceRemaining = max(0.0, $totalFees - $newCumulativePaid);
@@ -819,6 +843,7 @@ class MasterAppointmentController extends Controller
                 'previous_paid_amount' => $previousPaid,
                 'current_paid_amount' => $newCumulativePaid,
                 'balance_remaining' => $balanceRemaining,
+                'sales_partner_commissions' => ! empty($salesPartnerCommissions) ? $salesPartnerCommissions : null,
                 'session_allocations' => $allocations,
             ]);
         });

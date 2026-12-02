@@ -4,7 +4,6 @@ import {
   Calendar,
   Clock,
   User,
-  Users,
   Plus,
   Trash2,
   ArrowLeft,
@@ -70,7 +69,6 @@ export default function AdminMasterAppointmentCreatePage() {
   // Options loaded from backend
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [customers, setCustomers] = useState([]);
-  const [salesTeams, setSalesTeams] = useState([]);
   const [staffList, setStaffList] = useState([]);
   const [inventoryProducts, setInventoryProducts] = useState([]);
   const [servicesTree, setServicesTree] = useState([]);
@@ -78,8 +76,6 @@ export default function AdminMasterAppointmentCreatePage() {
   // Master form state
   const [customerId, setCustomerId] = useState('');
   const [appointmentDate, setAppointmentDate] = useState(todayStr);
-  const [salesTeamId, setSalesTeamId] = useState('');
-  const [salesCommission, setSalesCommission] = useState('0');
   const [notes, setNotes] = useState('');
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);
@@ -118,12 +114,7 @@ export default function AdminMasterAppointmentCreatePage() {
     return customers.find((c) => String(c.id) === String(customerId)) || null;
   }, [customers, customerId]);
 
-  // Selected sales partner preview
-  const selectedSalesPartner = useMemo(() => {
-    return salesTeams.find((st) => String(st.id) === String(salesTeamId)) || null;
-  }, [salesTeams, salesTeamId]);
-
-  // Dynamic Sessions state
+  // Clinical Services state (each item represents one Service card)
   const [sessions, setSessions] = useState([
     {
       category_id: '',
@@ -131,10 +122,8 @@ export default function AdminMasterAppointmentCreatePage() {
       service_id: '',
       service_price: '0',
       treatment_details: '',
-      session_date: todayStr,
       session_time: getDefaultTime(1),
       staff_id: '',
-      staff_commission: '0',
       inventory_product_ids: [],
       inventory_product_id: '',
       image_file: null,
@@ -153,19 +142,16 @@ export default function AdminMasterAppointmentCreatePage() {
         if (!isMounted) return;
         if (res.success && res.data) {
           const custs = res.data.customers || [];
-          const teams = res.data.sales_teams || [];
           const stfs = res.data.staff || [];
           const prods = res.data.inventory_products || [];
           const tree = res.data.services_tree || [];
 
           setCustomers(custs);
-          setSalesTeams(teams);
           setStaffList(stfs);
           setInventoryProducts(prods);
           setServicesTree(tree);
 
           if (custs.length > 0) setCustomerId(String(custs[0].id));
-          if (teams.length > 0) setSalesTeamId(String(teams[0].id));
 
           // Auto pre-fill staff_id for initial session if not already chosen
           if (stfs.length > 0) {
@@ -227,35 +213,22 @@ export default function AdminMasterAppointmentCreatePage() {
     };
   }, [preServiceId, preCategoryId, preSubCategoryId]);
 
-  // Consultation Date change handler: ensures sessions do not hold dates before consultation date
+  // Consultation Date change handler
   const handleAppointmentDateChange = (newDate) => {
     setAppointmentDate(newDate);
-    if (newDate) {
-      setSessions((prev) =>
-        prev.map((s) => ({
-          ...s,
-          session_date: s.session_date && s.session_date < newDate ? newDate : (s.session_date || newDate),
-        }))
-      );
-    }
   };
 
-  // Session handler methods
-  const handleAddSession = () => {
-    const lastSession = sessions[sessions.length - 1];
+  // Service card handler methods
+  const handleAddService = () => {
+    const lastService = sessions[sessions.length - 1];
     let nextTime = '11:00';
-    if (lastSession?.session_time) {
-      const [h, m] = lastSession.session_time.split(':').map(Number);
+    if (lastService?.session_time) {
+      const [h, m] = lastService.session_time.split(':').map(Number);
       const nextH = (h + 1) % 24;
       nextTime = `${String(nextH).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
     } else {
       nextTime = getDefaultTime(sessions.length + 1);
     }
-
-    const defaultSessionDate =
-      lastSession?.session_date && lastSession.session_date >= (appointmentDate || todayStr)
-        ? lastSession.session_date
-        : (appointmentDate || todayStr);
 
     setSessions((prev) => [
       ...prev,
@@ -264,17 +237,23 @@ export default function AdminMasterAppointmentCreatePage() {
         sub_category_id: '',
         service_id: '',
         service_price: '0',
-        treatment_details: lastSession?.treatment_details || '',
-        session_date: defaultSessionDate,
+        treatment_details: '',
         session_time: nextTime,
         staff_id: staffList[0]?.id ? String(staffList[0].id) : '',
-        staff_commission: '0',
         inventory_product_ids: [],
         inventory_product_id: '',
         image_file: null,
         image_preview: null,
       },
     ]);
+  };
+
+  const handleRemoveService = (index) => {
+    if (sessions.length <= 1) {
+      toast.warning('At least one service is required.');
+      return;
+    }
+    setSessions((prev) => prev.filter((_, idx) => idx !== index));
   };
 
   const handleSessionImageChange = (index, e) => {
@@ -318,7 +297,7 @@ export default function AdminMasterAppointmentCreatePage() {
     });
   };
 
-  const handleSessionCategoryChange = (index, catId) => {
+  const handleServiceCategoryChange = (index, catId) => {
     setSessions((prev) => {
       const copy = [...prev];
       copy[index] = {
@@ -332,7 +311,7 @@ export default function AdminMasterAppointmentCreatePage() {
     });
   };
 
-  const handleSessionSubCategoryChange = (index, subId) => {
+  const handleServiceSubCategoryChange = (index, subId) => {
     setSessions((prev) => {
       const copy = [...prev];
       copy[index] = {
@@ -345,7 +324,7 @@ export default function AdminMasterAppointmentCreatePage() {
     });
   };
 
-  const handleSessionServiceChange = (index, serviceId) => {
+  const handleServiceSelectChange = (index, serviceId) => {
     setSessions((prev) => {
       const copy = [...prev];
       const s = copy[index];
@@ -370,24 +349,7 @@ export default function AdminMasterAppointmentCreatePage() {
     });
   };
 
-  const handleRemoveSession = (index) => {
-    if (sessions.length <= 1) {
-      toast.warning('At least one session is required.');
-      return;
-    }
-    setSessions((prev) => prev.filter((_, idx) => idx !== index));
-  };
-
   const handleSessionChange = (index, field, value) => {
-    if (field === 'session_date' && appointmentDate && value && value < appointmentDate) {
-      toast.error(`Session date cannot be earlier than Consultation Date (${appointmentDate}).`);
-      setSessions((prev) => {
-        const copy = [...prev];
-        copy[index] = { ...copy[index], session_date: appointmentDate };
-        return copy;
-      });
-      return;
-    }
     setSessions((prev) => {
       const copy = [...prev];
       copy[index] = { ...copy[index], [field]: value };
@@ -416,16 +378,6 @@ export default function AdminMasterAppointmentCreatePage() {
       return;
     }
 
-    if (!salesTeamId) {
-      setError('Please select a Sales Team member.');
-      return;
-    }
-
-    if (salesCommission === '' || salesCommission === null || salesCommission === undefined || isNaN(salesCommission) || Number(salesCommission) < 0) {
-      setError('Please enter Sales Partner Commission (enter 0 if no commission).');
-      return;
-    }
-
     if (sessions.length === 0) {
       setError('Please add at least one session.');
       return;
@@ -436,50 +388,38 @@ export default function AdminMasterAppointmentCreatePage() {
       return;
     }
 
-    // Validate sessions
+    // Validate service cards
     const now = new Date();
     for (let i = 0; i < sessions.length; i++) {
       const s = sessions[i];
       if (!s.category_id || !s.sub_category_id || !s.service_id) {
-        setError(`Session #${i + 1}: Please select Category, Sub-Category, and Service.`);
+        setError(`Service #${i + 1}: Please select Category, Sub-Category, and Service.`);
         return;
       }
       if (s.service_price === '' || s.service_price === null || s.service_price === undefined || isNaN(s.service_price) || Number(s.service_price) < 0) {
-        setError(`Session #${i + 1}: Please enter Consultation Fee.`);
+        setError(`Service #${i + 1}: Please enter Consultation Fee.`);
         return;
       }
       if (!s.treatment_details?.trim()) {
-        setError(`Session #${i + 1}: Treatment details are required.`);
-        return;
-      }
-      if (!s.session_date) {
-        setError(`Session #${i + 1}: Please choose a date.`);
-        return;
-      }
-      if (s.session_date < appointmentDate) {
-        setError(`Session #${i + 1}: Session date (${s.session_date}) cannot be earlier than Consultation Date (${appointmentDate}).`);
+        setError(`Service #${i + 1}: Treatment details are required.`);
         return;
       }
       if (!s.session_time) {
-        setError(`Session #${i + 1}: Please choose a time.`);
+        setError(`Service #${i + 1}: Please choose a time.`);
         return;
       }
       if (!s.staff_id) {
-        setError(`Session #${i + 1}: Please assign a doctor or staff member.`);
-        return;
-      }
-      if (s.staff_commission === '' || Number(s.staff_commission) < 0) {
-        setError(`Session #${i + 1}: Commission must be 0 or a positive amount.`);
+        setError(`Service #${i + 1}: Please assign a doctor or staff member.`);
         return;
       }
 
       // Check past time for today
-      if (s.session_date === todayStr) {
+      if (appointmentDate === todayStr) {
         const [h, m] = s.session_time.split(':').map(Number);
         const sessionTimeObj = new Date();
         sessionTimeObj.setHours(h, m, 0, 0);
         if (sessionTimeObj < now) {
-          setError(`Session #${i + 1}: Time (${s.session_time}) cannot be in the past for today.`);
+          setError(`Service #${i + 1}: Time (${s.session_time}) cannot be in the past for today.`);
           return;
         }
       }
@@ -492,10 +432,10 @@ export default function AdminMasterAppointmentCreatePage() {
         service_id: s.service_id ? Number(s.service_id) : null,
         consultation_fee: s.service_price !== undefined && s.service_price !== '' ? Number(s.service_price) : null,
         treatment_details: (s.treatment_details || '').trim(),
-        session_date: s.session_date,
+        session_date: appointmentDate,
         session_time: s.session_time,
         staff_id: Number(s.staff_id),
-        staff_commission: Number(s.staff_commission || 0),
+        staff_commission: 0,
         inventory_product_ids: (s.inventory_product_ids || []).map(Number),
         inventory_product_id: (s.inventory_product_ids && s.inventory_product_ids.length > 0)
           ? Number(s.inventory_product_ids[0])
@@ -505,8 +445,6 @@ export default function AdminMasterAppointmentCreatePage() {
       const formData = new FormData();
       formData.append('customer_id', String(Number(customerId)));
       formData.append('appointment_date', appointmentDate);
-      formData.append('sales_team_id', String(Number(salesTeamId)));
-      formData.append('sales_commission', String(Number(salesCommission || 0)));
       formData.append('appointment_fees', String(totalAppointmentFees));
       if (imageFile) {
         formData.append('image', imageFile);
@@ -772,86 +710,7 @@ export default function AdminMasterAppointmentCreatePage() {
           </div>
         </div>
 
-        {/* SECTION 2: SALES TEAMS DETAILS */}
-        <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-7 lg:p-8 border border-slate-200/80 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.03)] space-y-4 sm:space-y-6">
-          {/* Card Header */}
-          <div className="flex items-center justify-between pb-4 sm:pb-5 border-b border-slate-100">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-gradient-to-br from-emerald-500 via-teal-600 to-cyan-600 shadow-md shadow-teal-500/25 ring-2 ring-teal-50 flex items-center justify-center text-white shrink-0">
-                <Users className="w-4 h-4 sm:w-5 sm:h-5 drop-shadow-sm" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <h2 className="text-sm sm:text-base font-bold text-slate-900 font-display">
-                  2. Sales Teams Details
-                </h2>
-                <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
-                  Select sales partner and set sales commission
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Form Fields: Sales Partner & Commission (2 columns) */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-            {/* Sales Partner Dropdown */}
-            <div>
-              <label className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5 sm:mb-2">
-                Sales Partner <span className="text-rose-500">*</span>
-              </label>
-              <select
-                value={salesTeamId}
-                onChange={(e) => setSalesTeamId(e.target.value)}
-                required
-                className="w-full px-3.5 py-2.5 sm:px-4 sm:py-3 bg-slate-50/70 hover:bg-slate-50 border border-slate-200/90 rounded-xl sm:rounded-2xl text-xs sm:text-sm text-slate-800 font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all cursor-pointer shadow-xs"
-              >
-                <option value="">-- Select Sales Partner --</option>
-                {salesTeams.map((st) => (
-                  <option key={st.id} value={st.id}>
-                    {st.name} ({st.sales_code}) {st.department ? `• ${st.department}` : ''}
-                  </option>
-                ))}
-              </select>
-
-              {/* Selected Sales Partner Compact Info */}
-              {selectedSalesPartner && (
-                <div className="mt-2 flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs text-slate-600 bg-emerald-50/60 border border-emerald-100 rounded-xl px-2.5 py-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-                  <span className="font-semibold text-emerald-950 truncate max-w-[140px] sm:max-w-none">{selectedSalesPartner.name}</span>
-                  <span className="text-slate-500 font-mono">({selectedSalesPartner.sales_code})</span>
-                  {selectedSalesPartner.department && <span className="text-slate-500">• {selectedSalesPartner.department}</span>}
-                  {selectedSalesPartner.mobile && <span className="text-slate-400">• {selectedSalesPartner.mobile}</span>}
-                </div>
-              )}
-            </div>
-
-            {/* Sales Partner Commission */}
-            <div>
-              <label className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5 sm:mb-2">
-                Sales Partner Commission <span className="text-rose-500">*</span>
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 sm:pl-4 flex items-center pointer-events-none text-slate-400 font-bold text-xs sm:text-sm font-mono">
-                  ₹
-                </div>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  required
-                  value={salesCommission}
-                  onChange={(e) => setSalesCommission(e.target.value)}
-                  placeholder="0.00"
-                  className="w-full pl-8 sm:pl-9 pr-3.5 py-2.5 sm:pr-4 sm:py-3 bg-slate-50/70 hover:bg-slate-50 border border-slate-200/90 rounded-xl sm:rounded-2xl text-xs sm:text-sm text-slate-800 font-medium font-mono focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all shadow-xs"
-                />
-              </div>
-              <p className="text-[11px] text-slate-400 mt-1.5">
-                Commission amount for the referring sales team member on this booking.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* SECTION 3: INDIVIDUAL CLINICAL SESSIONS */}
+        {/* SECTION 2: INDIVIDUAL CLINICAL SESSIONS */}
         <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-7 lg:p-8 border border-slate-200/80 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.03)] space-y-4 sm:space-y-6">
           {/* Section Header */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 sm:pb-5 border-b border-slate-100 gap-3">
@@ -861,7 +720,7 @@ export default function AdminMasterAppointmentCreatePage() {
               </div>
               <div className="min-w-0 flex-1">
                 <h2 className="text-sm sm:text-base font-bold text-slate-900 font-display">
-                  3. Clinical Sessions
+                  2. Clinical Services
                 </h2>
                 <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
                   Procedures, doctor assignment, and schedules
@@ -871,31 +730,31 @@ export default function AdminMasterAppointmentCreatePage() {
 
             <button
               type="button"
-              onClick={handleAddSession}
+              onClick={handleAddService}
               className="inline-flex items-center justify-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white text-xs sm:text-sm font-semibold shadow-md shadow-indigo-500/20 transition-all cursor-pointer w-full sm:w-auto"
             >
               <Plus className="w-4 h-4" />
-              <span>Add Session</span>
+              <span>Add Service</span>
             </button>
           </div>
 
-          {/* List of Session Cards */}
+          {/* List of Service Cards */}
           <div className="space-y-4 sm:space-y-6">
             {sessions.map((session, index) => (
               <div
                 key={index}
                 className="p-3.5 sm:p-6 lg:p-7 rounded-2xl sm:rounded-3xl border border-slate-200/90 bg-white hover:border-indigo-300 shadow-xs sm:shadow-sm transition-all duration-200 space-y-4 sm:space-y-6"
               >
-                {/* Session Card Header Bar */}
+                {/* Service Card Header Bar */}
                 <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 sm:pb-4 border-b border-slate-100">
                   <div className="flex items-center gap-2.5 sm:gap-3">
-                    {/* 3D Session Number Badge */}
+                    {/* 3D Service Number Badge */}
                     <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-indigo-500 via-blue-600 to-cyan-500 shadow-md shadow-indigo-500/25 ring-2 ring-indigo-50 flex items-center justify-center text-white font-bold text-xs sm:text-sm shrink-0">
                       #{index + 1}
                     </div>
                     <div>
                       <h3 className="font-bold text-sm sm:text-base text-slate-900 font-display">
-                        Session {index + 1}
+                        Service {index + 1}
                       </h3>
                       <span className="text-[11px] sm:text-xs text-amber-600 font-medium">Pending Confirmation</span>
                     </div>
@@ -911,9 +770,9 @@ export default function AdminMasterAppointmentCreatePage() {
                     {sessions.length > 1 && (
                       <button
                         type="button"
-                        onClick={() => handleRemoveSession(index)}
+                        onClick={() => handleRemoveService(index)}
                         className="p-1.5 sm:p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-all cursor-pointer"
-                        title="Remove session"
+                        title="Remove service"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -934,7 +793,7 @@ export default function AdminMasterAppointmentCreatePage() {
                       </label>
                       <select
                         value={session.category_id || ''}
-                        onChange={(e) => handleSessionCategoryChange(index, e.target.value)}
+                        onChange={(e) => handleServiceCategoryChange(index, e.target.value)}
                         className="w-full px-3 py-2 sm:px-3.5 sm:py-2.5 bg-slate-50/80 hover:bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all cursor-pointer"
                       >
                         <option value="">-- Select Category --</option>
@@ -953,7 +812,7 @@ export default function AdminMasterAppointmentCreatePage() {
                       </label>
                       <select
                         value={session.sub_category_id || ''}
-                        onChange={(e) => handleSessionSubCategoryChange(index, e.target.value)}
+                        onChange={(e) => handleServiceSubCategoryChange(index, e.target.value)}
                         disabled={!session.category_id}
                         className="w-full px-3 py-2 sm:px-3.5 sm:py-2.5 bg-slate-50/80 hover:bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 disabled:opacity-50 disabled:bg-slate-100 transition-all cursor-pointer"
                       >
@@ -975,7 +834,7 @@ export default function AdminMasterAppointmentCreatePage() {
                       </label>
                       <select
                         value={session.service_id || ''}
-                        onChange={(e) => handleSessionServiceChange(index, e.target.value)}
+                        onChange={(e) => handleServiceSelectChange(index, e.target.value)}
                         disabled={!session.sub_category_id}
                         className="w-full px-3 py-2 sm:px-3.5 sm:py-2.5 bg-slate-50/80 hover:bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-semibold text-emerald-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 disabled:opacity-50 disabled:bg-slate-100 transition-all cursor-pointer"
                       >
@@ -1020,7 +879,7 @@ export default function AdminMasterAppointmentCreatePage() {
                   <div className="text-[11px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 sm:mb-3">
                     Doctor &amp; Procedure
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
                     {/* Treatment Details */}
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -1055,53 +914,16 @@ export default function AdminMasterAppointmentCreatePage() {
                         ))}
                       </select>
                     </div>
-
-                    {/* Staff Commission */}
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                        Staff Commission (₹) <span className="text-rose-500">*</span>
-                      </label>
-                      <div className="relative">
-                        <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-500 font-bold text-xs sm:text-sm pointer-events-none select-none">
-                          ₹
-                        </span>
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={session.staff_commission}
-                          onChange={(e) => handleSessionChange(index, 'staff_commission', e.target.value)}
-                          placeholder="0.00"
-                          required
-                          className="w-full pl-8 pr-3 py-2 sm:pl-9 sm:pr-3.5 sm:py-2.5 bg-slate-50/80 hover:bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 font-mono font-bold focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
-                        />
-                      </div>
-                    </div>
                   </div>
                 </div>
 
-                {/* Date, Time & Supplies */}
+                {/* Time & Supplies */}
                 <div>
                   <div className="text-[11px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 sm:mb-3">
                     Schedule &amp; Medical Supplies
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                    {/* Session Date */}
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                        Date <span className="text-rose-500">*</span>
-                      </label>
-                      <input
-                        type="date"
-                        min={appointmentDate || todayStr}
-                        value={session.session_date}
-                        onChange={(e) => handleSessionChange(index, 'session_date', e.target.value)}
-                        required
-                        className="w-full px-3 py-2 sm:px-3.5 sm:py-2.5 bg-slate-50/80 hover:bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 font-mono focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all cursor-pointer"
-                      />
-                    </div>
-
-                    {/* Session Time */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
+                    {/* Service Time */}
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                         Time <span className="text-rose-500">*</span>
@@ -1215,15 +1037,15 @@ export default function AdminMasterAppointmentCreatePage() {
             ))}
           </div>
 
-          {/* Add Another Session Link */}
+          {/* Add Another Service Link */}
           <div className="pt-2 flex justify-center">
             <button
               type="button"
-              onClick={handleAddSession}
+              onClick={handleAddService}
               className="inline-flex items-center justify-center gap-2 px-5 py-2.5 sm:px-6 sm:py-3 rounded-xl sm:rounded-2xl border border-indigo-200 bg-indigo-50/60 hover:bg-indigo-100 text-indigo-700 text-xs sm:text-sm font-semibold transition-all cursor-pointer w-full sm:w-auto"
             >
               <Plus className="w-4 h-4" />
-              <span>+ Add Another Session</span>
+              <span>Add Another Service</span>
             </button>
           </div>
         </div>
@@ -1240,7 +1062,7 @@ export default function AdminMasterAppointmentCreatePage() {
                 <div className="text-base sm:text-xl font-bold text-slate-900 font-mono">
                   ₹{totalAppointmentFees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   <span className="text-[11px] sm:text-xs font-normal text-slate-500 ml-1.5">
-                    ({sessions.length} {sessions.length === 1 ? 'session' : 'sessions'})
+                    ({sessions.length} {sessions.length === 1 ? 'service' : 'services'})
                   </span>
                 </div>
               </div>

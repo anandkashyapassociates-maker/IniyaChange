@@ -649,7 +649,7 @@ export default function AppointmentReceiptModal({
                                 : 'bg-amber-50 text-amber-700 border border-amber-200'
                             }`}
                           >
-                            {session.status || 'Pending'}
+                            {(session.status || 'Pending').replace(/_/g, ' ')}
                           </span>
                         </td>
                         <td className="py-2 px-3 text-right font-bold text-slate-900 font-mono">
@@ -713,7 +713,7 @@ export default function AppointmentReceiptModal({
                                     : 'bg-amber-50 text-amber-700 border border-amber-200'
                                 }`}
                               >
-                                {ses.status || 'Pending'}
+                                {(ses.status || 'Pending').replace(/_/g, ' ')}
                               </span>
                             </td>
                             <td className="py-2 px-3 text-right font-medium text-slate-700 font-mono">
