@@ -564,7 +564,7 @@ export default function AdminMasterAppointmentDetailsPage() {
                 <th className="py-3 px-4 min-w-[160px]">Clinic Branch</th>
                 <th className="py-3 px-4 whitespace-nowrap">Commission</th>
                 <th className="py-3 px-4 min-w-[140px]">Product Used</th>
-                <th className="py-3 px-3 text-center whitespace-nowrap">Session Photo</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap">Service Photo</th>
                 <th className="py-3 px-4 whitespace-nowrap">Status</th>
                 <th className="py-3 px-4 text-center whitespace-nowrap">Reassign Staff</th>
                 <th className="py-3 px-4 text-center whitespace-nowrap">Reschedule</th>
