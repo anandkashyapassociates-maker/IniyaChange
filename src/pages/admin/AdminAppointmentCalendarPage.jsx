@@ -44,6 +44,32 @@ const formatTime12h = (timeStr) => {
   return `${String(hours).padStart(2, '0')}:${minutes} ${period}`;
 };
 
+const getSessionStatusStyles = (status) => {
+  const s = String(status || '').toLowerCase();
+  if (s === 'completed') {
+    return {
+      card: 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100',
+      badge: 'bg-emerald-100 text-emerald-800 border border-emerald-200',
+    };
+  }
+  if (s === 'cancelled') {
+    return {
+      card: 'bg-rose-50 text-rose-900 border-rose-300 hover:bg-rose-100',
+      badge: 'bg-rose-100 text-rose-800 border border-rose-200',
+    };
+  }
+  if (s === 'in_progress') {
+    return {
+      card: 'bg-purple-50 text-purple-900 border-purple-300 hover:bg-purple-100',
+      badge: 'bg-purple-100 text-purple-800 border border-purple-200',
+    };
+  }
+  return {
+    card: 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100',
+    badge: 'bg-amber-100 text-amber-800 border border-amber-200',
+  };
+};
+
 export default function AdminAppointmentCalendarPage() {
   const navigate = useNavigate();
   const toast = useToast();
@@ -422,14 +448,7 @@ export default function AdminAppointmentCalendarPage() {
                     {/* Session Cards list */}
                     <div className="flex-1 space-y-1.5 overflow-y-auto max-h-[100px]">
                       {daySessions.map((ses) => {
-                        const statusColors =
-                          ses.status === 'pending'
-                            ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
-                            : ses.status === 'in_progress'
-                            ? 'bg-purple-50 text-purple-800 border-purple-200 hover:bg-purple-100'
-                            : ses.status === 'completed'
-                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
-                            : 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100';
+                        const { card: statusColors } = getSessionStatusStyles(ses.status);
 
                         return (
                           <div
@@ -492,23 +511,19 @@ export default function AdminAppointmentCalendarPage() {
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                        {sList.map((ses) => (
+                        {sList.map((ses) => {
+                          const { card: cardStyle, badge: badgeStyle } = getSessionStatusStyles(ses.status);
+                          return (
                           <div
                             key={ses.id}
-                            className="p-3 bg-white rounded-xl border border-slate-200 shadow-xs space-y-2 hover:border-indigo-300 transition-colors"
+                            className={`p-3 rounded-xl border shadow-xs space-y-2 transition-colors ${cardStyle}`}
                           >
                             <div className="flex items-center justify-between">
-                              <span className="font-bold text-xs text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md">
-                                Session #{ses.session_number}
+                              <span className="font-bold text-xs text-indigo-700 bg-white/80 px-2 py-0.5 rounded-md border border-indigo-100">
+                                Service #{ses.session_number}
                               </span>
                               <span
-                                className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
-                                  ses.status === 'pending'
-                                    ? 'bg-amber-50 text-amber-700'
-                                    : ses.status === 'completed'
-                                    ? 'bg-emerald-50 text-emerald-700'
-                                    : 'bg-slate-100 text-slate-700'
-                                }`}
+                                className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${badgeStyle}`}
                               >
                                 {ses.status}
                               </span>
@@ -570,7 +585,8 @@ export default function AdminAppointmentCalendarPage() {
                               )}
                             </div>
                           </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   );
