@@ -85,6 +85,14 @@ import StaffPaymentsReportPage from '../pages/admin/staff/StaffPaymentsReportPag
 import AdminClinicStaffPage from '../pages/admin/clinic/AdminClinicStaffPage';
 import AdminClinicSalesPage from '../pages/admin/clinic/AdminClinicSalesPage';
 
+// Admin Selling Product Module (Separate from Consumable Inventory)
+import SellingProductCreatePage from '../pages/admin/selling/SellingProductCreatePage';
+import SellingProductEditPage from '../pages/admin/selling/SellingProductEditPage';
+import SellingProductsPage from '../pages/admin/selling/SellingProductsPage';
+import SellingProductStocksPage from '../pages/admin/selling/SellingProductStocksPage';
+import SellingProductStockDetailsPage from '../pages/admin/selling/SellingProductStockDetailsPage';
+import SellingProductSellPage from '../pages/admin/selling/SellingProductSellPage';
+
 // Portal Root
 import LandingPage from '../pages/LandingPage';
 
@@ -265,6 +273,15 @@ export default function AppRoutes() {
             <Route path="/admin/inventory/brands" element={<AdminBrandsPage />} />
             <Route path="/admin/inventory/brands/create" element={<AdminBrandCreatePage />} />
             <Route path="/admin/inventory/brands/:id/edit" element={<AdminBrandEditPage />} />
+
+            {/* Selling Product Module (Separate from Consumable Inventory) */}
+            <Route path="/admin/selling-products" element={<Navigate to="/admin/selling-products/products" replace />} />
+            <Route path="/admin/selling-products/create" element={<SellingProductCreatePage />} />
+            <Route path="/admin/selling-products/products" element={<SellingProductsPage />} />
+            <Route path="/admin/selling-products/:id/edit" element={<SellingProductEditPage />} />
+            <Route path="/admin/selling-products/stocks" element={<SellingProductStocksPage />} />
+            <Route path="/admin/selling-products/stocks/:id" element={<SellingProductStockDetailsPage />} />
+            <Route path="/admin/selling-products/sell" element={<SellingProductSellPage />} />
 
             {/* Reports Module */}
             <Route path="/admin/reports/appointments" element={<AppointmentReportsPage role="admin" defaultTab="appointments" />} />

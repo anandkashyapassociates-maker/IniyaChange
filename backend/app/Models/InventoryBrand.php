@@ -20,6 +20,7 @@ class InventoryBrand extends Model
      * @var list<string>
      */
     protected $fillable = [
+        'product_type',
         'name',
         'slug',
         'description',

@@ -13,6 +13,8 @@ use App\Http\Controllers\Api\Admin\InventoryCategoryController;
 use App\Http\Controllers\Api\Admin\InventoryStockController;
 use App\Http\Controllers\Api\Admin\MasterAppointmentController;
 use App\Http\Controllers\Api\Admin\ProductController;
+use App\Http\Controllers\Api\Admin\ProductSaleController;
+use App\Http\Controllers\Api\Admin\SellingProductController;
 use App\Http\Controllers\Api\Admin\ServiceManagementController;
 use App\Http\Controllers\Api\Admin\SessionRescheduleController;
 use App\Http\Controllers\Api\Admin\StaffAppointmentController;
@@ -371,6 +373,34 @@ Route::prefix('admin')
                 Route::get('/brands/{id}', [InventoryBrandController::class, 'show']);
                 Route::match(['put', 'post'], '/brands/{id}', [InventoryBrandController::class, 'update']);
                 Route::delete('/brands/{id}', [InventoryBrandController::class, 'destroy']);
+            });
+
+            // ==========================================
+            // SELLING PRODUCT MODULE (Separate from Consumable Inventory)
+            // ==========================================
+            Route::prefix('selling-products')->group(function () {
+                Route::get('/options', [SellingProductController::class, 'dropdownOptions']);
+                Route::post('/categories', [SellingProductController::class, 'storeCategory']);
+                Route::post('/sub-categories', [SellingProductController::class, 'storeSubCategory']);
+                Route::post('/brands', [SellingProductController::class, 'storeBrand']);
+
+                // Selling Product Stock Ledger (Manual Add, Auto Less on Patient Sale)
+                Route::get('/stocks', [SellingProductController::class, 'stocks']);
+                Route::post('/stocks/{id}/add', [SellingProductController::class, 'addStock']);
+                Route::get('/stocks/{id}/logs', [SellingProductController::class, 'stockLogs']);
+
+                // Patient-Wise Product Sell & Receipts
+                Route::get('/sales/options', [ProductSaleController::class, 'options']);
+                Route::get('/sales', [ProductSaleController::class, 'index']);
+                Route::post('/sales', [ProductSaleController::class, 'store']);
+                Route::get('/sales/{id}', [ProductSaleController::class, 'show']);
+
+                // Selling Products CRUD
+                Route::get('/', [SellingProductController::class, 'index']);
+                Route::post('/', [SellingProductController::class, 'store']);
+                Route::get('/{id}', [SellingProductController::class, 'show']);
+                Route::match(['put', 'post'], '/{id}', [SellingProductController::class, 'update']);
+                Route::delete('/{id}', [SellingProductController::class, 'destroy']);
             });
 
             // ==========================================

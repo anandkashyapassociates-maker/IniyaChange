@@ -185,11 +185,15 @@ class AdminDashboardController extends Controller
             'bank' => (float) (clone $paymentModesQuery)->where('payment_mode', 'bank')->sum('payment_amount'),
         ];
 
-        // 3. Inventory & Medical Supplies Metrics
+        // 3. Inventory Metrics: Strictly separated between Consumable Products & Selling Products
         $lowStockCount = 0;
         $lowStockProducts = collect();
+        $sellingLowStockCount = 0;
+        $sellingLowStockProducts = collect();
+
         if (Schema::hasColumn('inventory_products', 'quantity')) {
-            $lowStockQuery = InventoryProduct::where(function ($q) {
+            // 3A. Consumable Inventory Alerts
+            $lowStockQuery = InventoryProduct::consumableInventory()->where(function ($q) {
                 $q->whereColumn('quantity', '<=', 'low_stock_threshold')
                     ->orWhere('quantity', '<=', 0);
             });
@@ -197,26 +201,41 @@ class AdminDashboardController extends Controller
                 $lowStockQuery->where('clinic_id', $clinicId);
             }
 
-            $lowStockProducts = $lowStockQuery
+            $lowStockProducts = (clone $lowStockQuery)
                 ->orderBy('quantity', 'asc')
                 ->take(5)
-                ->get(['id', 'product_name', 'quantity', 'low_stock_threshold', 'business_unit', 'clinic_id']);
+                ->get(['id', 'product_name', 'quantity', 'low_stock_threshold', 'business_unit', 'clinic_id', 'product_type']);
 
-            $lowStockCountQuery = InventoryProduct::where(function ($q) {
+            $lowStockCount = (clone $lowStockQuery)->count();
+
+            // 3B. Selling Products Alerts
+            $sellingLowQuery = InventoryProduct::selling()->where(function ($q) {
                 $q->whereColumn('quantity', '<=', 'low_stock_threshold')
                     ->orWhere('quantity', '<=', 0);
             });
             if ($clinicId) {
-                $lowStockCountQuery->where('clinic_id', $clinicId);
+                $sellingLowQuery->where('clinic_id', $clinicId);
             }
-            $lowStockCount = $lowStockCountQuery->count();
+
+            $sellingLowStockProducts = (clone $sellingLowQuery)
+                ->orderBy('quantity', 'asc')
+                ->take(5)
+                ->get(['id', 'product_name', 'quantity', 'low_stock_threshold', 'business_unit', 'clinic_id', 'product_type']);
+
+            $sellingLowStockCount = (clone $sellingLowQuery)->count();
         }
 
-        $invProductsQuery = InventoryProduct::query();
+        $invProductsQuery = InventoryProduct::consumableInventory();
         if ($clinicId) {
             $invProductsQuery->where('clinic_id', $clinicId);
         }
         $totalInventoryProducts = $invProductsQuery->count();
+
+        $sellingProductsQuery = InventoryProduct::selling();
+        if ($clinicId) {
+            $sellingProductsQuery->where('clinic_id', $clinicId);
+        }
+        $totalSellingProducts = $sellingProductsQuery->count();
 
         // 4. Clinical Staff & Doctors on Duty Today (Hidden for staff members; strictly scoped to this admin's clinic)
         if ($isStaffUser) {
@@ -370,6 +389,8 @@ class AdminDashboardController extends Controller
                 'active_staff_count' => $activeStaffCount,
                 'low_stock_count' => $lowStockCount,
                 'total_inventory_products' => $totalInventoryProducts,
+                'selling_low_stock_count' => $sellingLowStockCount,
+                'total_selling_products' => $totalSellingProducts,
                 'activity_count' => $myActivityCount,
                 'account_status' => ($admin && $admin->is_active) ? 'Active' : 'Inactive',
                 'last_login' => ($admin && $admin->last_login_at) ? Carbon::parse($admin->last_login_at)->diffForHumans() : 'Active session',
@@ -396,6 +417,7 @@ class AdminDashboardController extends Controller
             'doctors_on_duty' => $doctorsOnDuty,
             'top_services' => $topServices,
             'low_stock_products' => $lowStockProducts,
+            'selling_low_stock_products' => $sellingLowStockProducts,
             'recent_patients' => $recentPatients,
             'recent_activity' => $recentActivity,
             'schedule_sessions' => $scheduleSessions,

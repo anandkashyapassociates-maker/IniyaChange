@@ -255,8 +255,9 @@ class MasterAppointmentController extends Controller
             ->orderBy('name')
             ->get();
 
-        // Inventory products remain global across clinics for session consumables selection
-        $inventoryProducts = InventoryProduct::where('status', 'active')
+        // Inventory consumable products remain global across clinics for session consumables selection
+        $inventoryProducts = InventoryProduct::consumableInventory()
+            ->where('status', 'active')
             ->select('id', 'clinic_id', 'product_name', 'business_unit', 'product_type')
             ->orderBy('product_name')
             ->get();

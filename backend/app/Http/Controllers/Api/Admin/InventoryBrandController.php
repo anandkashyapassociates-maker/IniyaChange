@@ -18,7 +18,10 @@ class InventoryBrandController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $query = InventoryBrand::with('creator:id,name,email')
+        $query = InventoryBrand::where(function ($q) {
+            $q->whereNull('product_type')->orWhere('product_type', '!=', 'Selling');
+        })
+            ->with('creator:id,name,email')
             ->withCount('products')
             ->withExists(['products as has_used_products' => fn ($q) => $q->where('is_used', true)]);
 
@@ -46,6 +49,9 @@ class InventoryBrandController extends Controller
     public function dropdown(): JsonResponse
     {
         $brands = InventoryBrand::active()
+            ->where(function ($q) {
+                $q->whereNull('product_type')->orWhere('product_type', '!=', 'Selling');
+            })
             ->orderBy('name', 'asc')
             ->get(['id', 'name', 'slug']);
 
@@ -58,7 +64,17 @@ class InventoryBrandController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255', 'unique:inventory_brands,name'],
+            'name' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('inventory_brands', 'name')->where(function ($q) {
+                    $q->whereNull('deleted_at')
+                        ->where(function ($tq) {
+                            $tq->whereNull('product_type')->orWhere('product_type', '!=', 'Selling');
+                        });
+                }),
+            ],
             'description' => ['nullable', 'string', 'max:2000'],
             'status' => ['nullable', 'in:active,inactive'],
             'logo' => ['nullable', 'file', 'mimes:jpeg,png,jpg,webp', 'max:5120'],
@@ -83,6 +99,7 @@ class InventoryBrandController extends Controller
         $admin = $request->user();
 
         $brand = InventoryBrand::create([
+            'product_type' => 'Consumable',
             'name' => $validated['name'],
             'slug' => $slug,
             'description' => $validated['description'] ?? null,
@@ -133,7 +150,19 @@ class InventoryBrandController extends Controller
         }
 
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255', Rule::unique('inventory_brands', 'name')->ignore($brand->id)],
+            'name' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('inventory_brands', 'name')
+                    ->ignore($brand->id)
+                    ->where(function ($q) {
+                        $q->whereNull('deleted_at')
+                            ->where(function ($tq) {
+                                $tq->whereNull('product_type')->orWhere('product_type', '!=', 'Selling');
+                            });
+                    }),
+            ],
             'description' => ['nullable', 'string', 'max:2000'],
             'status' => ['nullable', 'in:active,inactive'],
             'logo' => ['nullable', 'file', 'mimes:jpeg,png,jpg,webp', 'max:5120'],
