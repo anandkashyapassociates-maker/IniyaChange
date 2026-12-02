@@ -312,8 +312,8 @@ class MasterAppointmentController extends Controller
         $validated = $request->validate([
             'customer_id' => ['required', 'exists:customers,id'],
             'appointment_date' => ['required', 'date', 'after_or_equal:today'],
-            'sales_team_id' => ['required', 'exists:sales_members,id'],
-            'sales_commission' => ['required', 'numeric', 'min:0'],
+            'sales_team_id' => ['nullable', 'exists:sales_members,id'],
+            'sales_commission' => ['nullable', 'numeric', 'min:0'],
             'appointment_fees' => ['required', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:5000'],
             'sessions' => ['required', 'array', 'min:1'],
@@ -324,7 +324,7 @@ class MasterAppointmentController extends Controller
             'sessions.*.session_time' => ['required', 'string', 'max:20'],
             'sessions.*.staff_id' => ['required', 'exists:staff,id'],
             'sessions.*.executed_by_staff_id' => ['nullable', 'exists:staff,id'],
-            'sessions.*.staff_commission' => ['required', 'numeric', 'min:0'],
+            'sessions.*.staff_commission' => ['nullable', 'numeric', 'min:0'],
             'sessions.*.inventory_product_id' => ['nullable'],
             'sessions.*.inventory_product_ids' => ['nullable', 'array'],
             'sessions.*.inventory_product_ids.*' => ['integer', 'exists:inventory_products,id'],
@@ -396,13 +396,15 @@ class MasterAppointmentController extends Controller
 
         // Enforce clinic integrity: sales member, staff, and inventory products must belong to the clinic
         if ($clinicId) {
-            $salesValid = SalesMember::where('id', $validated['sales_team_id'])
-                ->where('clinic_id', $clinicId)
-                ->exists();
-            if (! $salesValid) {
-                throw ValidationException::withMessages([
-                    'sales_team_id' => ['Selected sales member does not belong to your assigned clinic.'],
-                ]);
+            if (! empty($validated['sales_team_id'])) {
+                $salesValid = SalesMember::where('id', $validated['sales_team_id'])
+                    ->where('clinic_id', $clinicId)
+                    ->exists();
+                if (! $salesValid) {
+                    throw ValidationException::withMessages([
+                        'sales_team_id' => ['Selected sales member does not belong to your assigned clinic.'],
+                    ]);
+                }
             }
 
             foreach ($validated['sessions'] as $idx => $sData) {
@@ -425,7 +427,7 @@ class MasterAppointmentController extends Controller
                 'appointment_number' => $appointmentNumber,
                 'customer_id' => $validated['customer_id'],
                 'appointment_date' => $validated['appointment_date'],
-                'sales_team_id' => $validated['sales_team_id'],
+                'sales_team_id' => $validated['sales_team_id'] ?? null,
                 'sales_commission' => $validated['sales_commission'] ?? 0.00,
                 'appointment_fees' => $validated['appointment_fees'],
                 'notes' => $validated['notes'] ?? null,
@@ -469,7 +471,7 @@ class MasterAppointmentController extends Controller
                     'session_time' => $sData['session_time'],
                     'staff_id' => $sData['staff_id'],
                     'executed_by_staff_id' => ! empty($sData['executed_by_staff_id']) ? $sData['executed_by_staff_id'] : null,
-                    'staff_commission' => $sData['staff_commission'],
+                    'staff_commission' => $sData['staff_commission'] ?? 0,
                     'inventory_product_id' => ! empty($productIds) ? $productIds[0] : null,
                     'inventory_product_ids' => ! empty($productIds) ? $productIds : null,
                     'status' => AppointmentSession::STATUS_PENDING,

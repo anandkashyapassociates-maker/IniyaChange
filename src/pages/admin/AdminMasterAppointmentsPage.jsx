@@ -254,26 +254,6 @@ export default function AdminMasterAppointmentsPage() {
       ),
     },
     {
-      header: 'SALES TEAM',
-      render: (row) => (
-        <div className="text-xs">
-          <span className="font-medium text-slate-800">{row.sales_team?.name || 'N/A'}</span>
-          {row.sales_team?.sales_code && (
-            <span className="text-slate-400 block font-mono text-[11px]">{row.sales_team.sales_code}</span>
-          )}
-        </div>
-      ),
-    },
-    {
-      header: 'SALES TEAM COMMISSION',
-      className: 'text-right whitespace-nowrap',
-      render: (row) => (
-        <span className="font-bold text-slate-900 text-sm font-mono">
-          ₹{Number(row.sales_commission || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-        </span>
-      ),
-    },
-    {
       header: 'FEES (₹)',
       className: 'text-right',
       render: (row) => {
