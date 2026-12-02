@@ -365,7 +365,7 @@ export default function AdminMasterAppointmentsPage() {
       },
     },
     {
-      header: 'SESSIONS BREAKDOWN',
+      header: 'SERVICE BREAKDOWN',
       render: (row) => {
         const total = row.total_sessions_count || 0;
         const pending = row.pending_sessions_count || 0;
@@ -377,7 +377,7 @@ export default function AdminMasterAppointmentsPage() {
           <div className="space-y-1">
             <div className="flex items-center space-x-1.5 text-xs font-semibold text-slate-700">
               <Layers className="w-3.5 h-3.5 text-indigo-500" />
-              <span>{total} Total {total === 1 ? 'Session' : 'Sessions'}</span>
+              <span>{total} Total {total === 1 ? 'Service' : 'Services'}</span>
             </div>
             <div className="flex flex-wrap gap-1">
               {pending > 0 && (

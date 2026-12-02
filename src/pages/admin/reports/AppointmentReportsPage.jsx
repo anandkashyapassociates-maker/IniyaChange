@@ -473,7 +473,7 @@ export default function AppointmentReportsPage({
 
           <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
             <FileText className="w-6 h-6 text-purple-600" />
-            <span>Appointments &amp; Session Reports</span>
+            <span>Appointments &amp; Service Reports</span>
           </h1>
 
           <p className="text-xs text-slate-500 max-w-2xl leading-relaxed">
@@ -535,9 +535,9 @@ export default function AppointmentReportsPage({
           }`}
         >
           <Clock className="w-4 h-4 text-emerald-600" />
-          <span>Session-Wise Report</span>
+          <span>Service-Wise Report</span>
           <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-            Sessions
+            Services
           </span>
         </button>
       </div>
@@ -550,7 +550,7 @@ export default function AppointmentReportsPage({
         <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs relative overflow-hidden group">
           <div className="flex items-center justify-between pb-2">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              {activeTab === 'appointments' ? 'Total Appointments' : 'Total Sessions'}
+              {activeTab === 'appointments' ? 'Total Appointments' : 'Total Services'}
             </span>
             <div className="w-9 h-9 rounded-2xl bg-purple-50 border border-purple-200/60 flex items-center justify-center text-purple-600">
               {activeTab === 'appointments' ? <Calendar className="w-4 h-4" /> : <Clock className="w-4 h-4" />}
@@ -561,7 +561,7 @@ export default function AppointmentReportsPage({
           </p>
           <p className="text-[11px] text-slate-500 mt-1">
             {activeTab === 'appointments'
-              ? `${summary.total_sessions} sessions across records`
+              ? `${summary.total_sessions} services across records`
               : `${summary.completed_sessions} successfully completed`}
           </p>
         </div>
@@ -570,7 +570,7 @@ export default function AppointmentReportsPage({
         <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs relative overflow-hidden group">
           <div className="flex items-center justify-between pb-2">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              {activeTab === 'appointments' ? 'Consultation Fees' : 'Completed Sessions'}
+              {activeTab === 'appointments' ? 'Consultation Fees' : 'Completed Services'}
             </span>
             <div className="w-9 h-9 rounded-2xl bg-blue-50 border border-blue-200/60 flex items-center justify-center text-blue-600">
               {activeTab === 'appointments' ? <IndianRupee className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
@@ -598,7 +598,7 @@ export default function AppointmentReportsPage({
             {formatCurrency(summary.total_patient_paid)}
           </p>
           <p className="text-[11px] text-slate-500 mt-1">
-            Paid directly at desk / sessions
+            Paid directly at desk / services
           </p>
         </div>
 
@@ -670,7 +670,7 @@ export default function AppointmentReportsPage({
               placeholder={
                 activeTab === 'appointments'
                   ? 'Search Appt #, patient, mobile...'
-                  : 'Search session, Appt #, patient...'
+                  : 'Search service, Appt #, patient...'
               }
               className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-purple-500/20 focus:bg-white transition-all text-slate-800"
             />
@@ -858,7 +858,7 @@ export default function AppointmentReportsPage({
           <div className="py-20 flex flex-col items-center justify-center gap-3">
             <RefreshCw className="w-8 h-8 animate-spin text-purple-600" />
             <p className="text-xs font-semibold text-slate-500">
-              Loading {activeTab === 'appointments' ? 'Master Appointments' : 'Treatment Sessions'} Report...
+              Loading {activeTab === 'appointments' ? 'Master Appointments' : 'Clinical Services'} Report...
             </p>
           </div>
         ) : reportData.length === 0 ? (
@@ -893,7 +893,7 @@ export default function AppointmentReportsPage({
                   <th className="py-3.5 px-4">Referral Sales Member</th>
                   <th className="py-3.5 px-4 text-right whitespace-nowrap">Sales Team Commission</th>
                   <th className="py-3.5 px-4 text-right">Consultation Fees</th>
-                  <th className="py-3.5 px-4 text-center">Sessions Execution</th>
+                  <th className="py-3.5 px-4 text-center">Services Execution</th>
                   <th className="py-3.5 px-4 text-right">Patient Paid</th>
                   <th className="py-3.5 px-4 text-right">Staff Commission</th>
                   <th className="py-3.5 px-4 text-center">Overall Status</th>
@@ -997,7 +997,7 @@ export default function AppointmentReportsPage({
                               : 'bg-amber-50 text-amber-700 border border-amber-200'
                           }`}
                         >
-                          {stats.completed} / {stats.total} Sessions
+                          {stats.completed} / {stats.total} Services
                         </span>
                       </td>
 
@@ -1053,7 +1053,7 @@ export default function AppointmentReportsPage({
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="bg-slate-50/90 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                  <th className="py-3.5 px-4">Session Info</th>
+                  <th className="py-3.5 px-4">Service Info</th>
                   <th className="py-3.5 px-4">Schedule Date &amp; Time</th>
                   <th className="py-3.5 px-4">Clinic &amp; Branch</th>
                   <th className="py-3.5 px-4">Patient Profile</th>
@@ -1076,7 +1076,7 @@ export default function AppointmentReportsPage({
                       <td className="py-3.5 px-4">
                         <div className="space-y-0.5">
                           <span className="font-bold text-slate-900 font-mono">
-                            Session #{s.session_number}
+                            Service #{s.session_number}
                           </span>
                           <p className="text-[10px] text-slate-400 font-mono">
                             {master.appointment_number}
@@ -1129,7 +1129,7 @@ export default function AppointmentReportsPage({
                       {/* Service */}
                       <td className="py-3.5 px-4">
                         <p className="font-semibold text-slate-800">
-                          {s.service?.name || s.treatment_details || 'Treatment Session'}
+                          {s.service?.name || s.treatment_details || 'Clinical Service'}
                         </p>
                         {s.service?.category?.name && (
                           <p className="text-[10px] text-slate-400">{s.service.category.name}</p>
@@ -1371,7 +1371,7 @@ export default function AppointmentReportsPage({
               {activeTab === 'appointments' && selectedRecord.sessions && (
                 <div className="space-y-2.5">
                   <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
-                    Sessions Under this Master Appointment ({selectedRecord.sessions.length}):
+                    Services Under this Master Appointment ({selectedRecord.sessions.length}):
                   </h4>
                   <div className="space-y-2">
                     {selectedRecord.sessions.map((ses) => (
@@ -1382,7 +1382,7 @@ export default function AppointmentReportsPage({
                         <div>
                           <div className="flex items-center gap-2">
                             <span className="font-mono font-bold text-slate-900">
-                              Session #{ses.session_number}
+                              Service #{ses.session_number}
                             </span>
                             <span
                               className={`px-2 py-0.2 rounded-full text-[9px] font-bold uppercase ${
@@ -1445,7 +1445,7 @@ export default function AppointmentReportsPage({
                 <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
                   <div className="flex items-center justify-between pb-2 border-b border-slate-200">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                      Session #{selectedRecord.session_number} Execution Overview
+                      Service #{selectedRecord.session_number} Execution Overview
                     </span>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-100 text-emerald-800">
                       {selectedRecord.status}
@@ -1508,7 +1508,7 @@ export default function AppointmentReportsPage({
                 <div className="border border-slate-200 rounded-2xl p-3 bg-slate-50 space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-                      Session Clinical Photo
+                      Service Clinical Photo
                     </span>
                     {activeTab === 'appointments' && (
                       <span className="text-[10px] font-medium text-slate-400">
@@ -1553,7 +1553,7 @@ export default function AppointmentReportsPage({
                     if (sessionsWithPhotos.length === 0) {
                       return (
                         <p className="text-[11px] text-slate-400 italic py-6 text-center">
-                          No clinical photo attached to any session
+                          No clinical photo attached to any service
                         </p>
                       );
                     }
@@ -1580,7 +1580,7 @@ export default function AppointmentReportsPage({
                                       : 'bg-white hover:bg-slate-200 text-slate-700 border border-slate-200'
                                   }`}
                                 >
-                                  Session #{s.session_number}
+                                  Service #{s.session_number}
                                 </button>
                               );
                             })}
@@ -1594,7 +1594,7 @@ export default function AppointmentReportsPage({
                             className="w-full h-full object-contain"
                           />
                           <div className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/60 backdrop-blur-xs text-[10px] text-white font-mono font-bold">
-                            Session #{activeSession.session_number}
+                            Service #{activeSession.session_number}
                           </div>
                           <button
                             type="button"
