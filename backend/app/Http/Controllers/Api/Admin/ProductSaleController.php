@@ -1,0 +1,439 @@
+<?php
+
+namespace App\Http\Controllers\Api\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\AdminActivityLog;
+use App\Models\Clinic;
+use App\Models\Customer;
+use App\Models\InventoryProduct;
+use App\Models\InventoryStockLog;
+use App\Models\ProductSale;
+use App\Models\ProductSaleItem;
+use App\Models\SalesMember;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class ProductSaleController extends Controller
+{
+    /**
+     * Dropdown options for Patient Product Sell POS & filters.
+     */
+    public function options(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $clinicId = $user?->clinic_id;
+
+        $customers = Customer::where('is_active', true)
+            ->select('id', 'name', 'mobile', 'email', 'gender', 'age', 'address')
+            ->orderBy('name', 'asc')
+            ->get();
+
+        $productsQuery = InventoryProduct::selling()
+            ->where('status', 'active')
+            ->with([
+                'category:id,name',
+                'subCategory:id,parent_id,name',
+                'brand:id,name',
+                'clinic:id,clinic_code,name,branch_name',
+            ]);
+
+        if ($clinicId) {
+            $productsQuery->where('clinic_id', $clinicId);
+        }
+
+        $products = $productsQuery
+            ->orderBy('product_name', 'asc')
+            ->get([
+                'id',
+                'clinic_id',
+                'category_id',
+                'sub_category_id',
+                'brand_id',
+                'product_name',
+                'sku',
+                'product_image',
+                'business_unit',
+                'product_unit',
+                'quantity',
+                'buy_price',
+                'mrp',
+                'selling_price',
+                'average_price',
+                'low_stock_threshold',
+                'product_type',
+                'status',
+            ]);
+
+        $clinicsQuery = Clinic::where('status', Clinic::STATUS_ACTIVE);
+        if ($clinicId) {
+            $clinicsQuery->where('id', $clinicId);
+        }
+        $clinics = $clinicsQuery
+            ->orderBy('name', 'asc')
+            ->get(['id', 'clinic_code', 'name', 'branch_name', 'location', 'address', 'city', 'state', 'postal_code', 'phone', 'email']);
+
+        $salesMembersQuery = SalesMember::where('status', SalesMember::STATUS_ACTIVE);
+        if ($clinicId) {
+            $salesMembersQuery->where('clinic_id', $clinicId);
+        }
+        $salesMembers = $salesMembersQuery
+            ->orderBy('name', 'asc')
+            ->get(['id', 'clinic_id', 'sales_code', 'name', 'department']);
+
+        return response()->json([
+            'success' => true,
+            'customers' => $customers,
+            'products' => $products,
+            'clinics' => $clinics,
+            'sales_members' => $salesMembers,
+        ]);
+    }
+
+    /**
+     * List patient-wise selling product sales & receipts.
+     */
+    public function index(Request $request): JsonResponse
+    {
+        $query = ProductSale::with([
+            'clinic:id,clinic_code,name,branch_name,location,address,city,state,postal_code,phone,email',
+            'customer:id,name,mobile,email,gender,age,address',
+            'admin:id,name,email',
+            'salesMember:id,sales_code,name',
+            'items.product:id,product_name,sku,business_unit,category_id,sub_category_id,brand_id',
+            'items.product.category:id,name',
+            'items.product.subCategory:id,name',
+            'items.product.brand:id,name',
+        ]);
+
+        $user = $request->user();
+        if ($user && ! empty($user->clinic_id)) {
+            $query->where('clinic_id', $user->clinic_id);
+        } elseif ($clinicId = $request->input('clinic_id')) {
+            if ($clinicId !== '' && $clinicId !== 'all') {
+                $query->where('clinic_id', $clinicId);
+            }
+        }
+
+        if ($customerId = $request->input('customer_id')) {
+            $query->where('customer_id', $customerId);
+        }
+
+        if ($productId = $request->input('product_id')) {
+            $query->whereHas('items', fn ($iq) => $iq->where('product_id', $productId));
+        }
+
+        if ($paymentMode = $request->input('payment_mode')) {
+            if ($paymentMode !== 'all') {
+                $query->where('payment_mode', $paymentMode);
+            }
+        }
+
+        if ($paymentStatus = $request->input('payment_status')) {
+            if ($paymentStatus !== 'all') {
+                $query->where('payment_status', $paymentStatus);
+            }
+        }
+
+        if ($startDate = $request->input('start_date')) {
+            $query->whereDate('sale_date', '>=', Carbon::parse($startDate)->toDateString());
+        }
+
+        if ($endDate = $request->input('end_date')) {
+            $query->whereDate('sale_date', '<=', Carbon::parse($endDate)->toDateString());
+        }
+
+        if ($search = trim((string) $request->input('search'))) {
+            $query->where(function ($q) use ($search) {
+                $q->where('receipt_number', 'like', "%{$search}%")
+                    ->orWhere('sale_number', 'like', "%{$search}%")
+                    ->orWhereHas('customer', function ($cq) use ($search) {
+                        $cq->where('name', 'like', "%{$search}%")
+                            ->orWhere('mobile', 'like', "%{$search}%")
+                            ->orWhere('email', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('items', function ($iq) use ($search) {
+                        $iq->where('product_name', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        $metricsQuery = clone $query;
+        $todayStr = Carbon::today()->toDateString();
+
+        $totalSales = (clone $metricsQuery)->count();
+        $todaySales = (clone $metricsQuery)->whereDate('sale_date', $todayStr)->count();
+        $totalRevenue = (float) (clone $metricsQuery)->sum('total_amount');
+        $todayRevenue = (float) (clone $metricsQuery)->whereDate('sale_date', $todayStr)->sum('total_amount');
+        $saleIds = (clone $metricsQuery)->pluck('id');
+        $totalUnitsSold = $saleIds->isNotEmpty()
+            ? (int) ProductSaleItem::whereIn('product_sale_id', $saleIds)->sum('quantity')
+            : 0;
+
+        $perPage = min((int) $request->input('per_page', 10), 100);
+        $sales = $query->orderByDesc('sale_date')->orderByDesc('id')->paginate($perPage);
+
+        return response()->json([
+            'success' => true,
+            'data' => $sales->items(),
+            'pagination' => [
+                'current_page' => $sales->currentPage(),
+                'last_page' => $sales->lastPage(),
+                'per_page' => $sales->perPage(),
+                'total' => $sales->total(),
+                'from' => $sales->firstItem(),
+                'to' => $sales->lastItem(),
+            ],
+            'metrics' => [
+                'total_sales' => $totalSales,
+                'today_sales' => $todaySales,
+                'total_units_sold' => $totalUnitsSold,
+                'total_revenue' => $totalRevenue,
+                'today_revenue' => $todayRevenue,
+            ],
+        ]);
+    }
+
+    /**
+     * Create a patient-wise product sale, finalize its receipt, and AUTOMATICALLY deduct Stock Ledger inventory.
+     */
+    public function store(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'clinic_id' => ['nullable', 'integer', 'exists:clinics,id'],
+            'customer_id' => ['required', 'integer', 'exists:customers,id'],
+            'sales_member_id' => ['nullable', 'integer', 'exists:sales_members,id'],
+            'sale_date' => ['nullable', 'date'],
+            'payment_mode' => ['required', 'string', 'max:50'],
+            'discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'tax_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'discount_amount' => ['nullable', 'numeric', 'min:0'],
+            'tax_amount' => ['nullable', 'numeric', 'min:0'],
+            'paid_amount' => ['nullable', 'numeric', 'min:0'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.product_id' => ['required', 'integer', 'exists:inventory_products,id'],
+            'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.unit_price' => ['required', 'numeric', 'min:0'],
+            'items.*.discount' => ['nullable', 'numeric', 'min:0'],
+        ], [
+            'customer_id.required' => 'Please select a patient.',
+            'items.required' => 'Please add at least one selling product.',
+            'items.min' => 'Please add at least one selling product.',
+        ]);
+
+        $admin = $request->user();
+        $customer = Customer::findOrFail($validated['customer_id']);
+        $saleDate = ! empty($validated['sale_date'])
+            ? Carbon::parse($validated['sale_date'])->toDateString()
+            : Carbon::today()->toDateString();
+
+        $clinicId = $admin->clinic_id ?? $validated['clinic_id'] ?? Clinic::orderBy('id')->value('id');
+
+        $sale = DB::transaction(function () use ($validated, $admin, $customer, $saleDate, $clinicId) {
+            // Aggregate requested quantities per product_id to enforce exact stock check
+            $requestedQtyByProduct = [];
+            foreach ($validated['items'] as $item) {
+                $pid = (int) $item['product_id'];
+                $requestedQtyByProduct[$pid] = ($requestedQtyByProduct[$pid] ?? 0) + (int) $item['quantity'];
+            }
+
+            // Lock all involved Selling products
+            $lockedProducts = [];
+            foreach ($requestedQtyByProduct as $pid => $totalReqQty) {
+                $product = InventoryProduct::selling()
+                    ->where('id', $pid)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $product) {
+                    throw ValidationException::withMessages([
+                        'items' => ['One or more selected products are not valid Selling Products.'],
+                    ]);
+                }
+
+                if ($admin && ! empty($admin->clinic_id) && ! empty($product->clinic_id) && (int) $product->clinic_id !== (int) $admin->clinic_id) {
+                    throw ValidationException::withMessages([
+                        'items' => ["Product '{$product->product_name}' does not belong to your assigned clinic."],
+                    ]);
+                }
+
+                $available = (int) ($product->quantity ?? 0);
+                if ($totalReqQty > $available) {
+                    throw ValidationException::withMessages([
+                        'items' => ["Insufficient stock for '{$product->product_name}'. Available: {$available}, Requested: {$totalReqQty}."],
+                    ]);
+                }
+
+                $lockedProducts[$pid] = $product;
+            }
+
+            // Calculate totals
+            $subtotal = 0.0;
+            $preparedItems = [];
+
+            foreach ($validated['items'] as $item) {
+                $pid = (int) $item['product_id'];
+                $product = $lockedProducts[$pid];
+                $qty = (int) $item['quantity'];
+                $unitPrice = round((float) $item['unit_price'], 2);
+                $lineDiscount = round((float) ($item['discount'] ?? 0), 2);
+                $lineTotal = max(0.0, round(($qty * $unitPrice) - $lineDiscount, 2));
+
+                $subtotal += $lineTotal;
+                $preparedItems[] = [
+                    'product' => $product,
+                    'product_id' => $product->id,
+                    'product_name' => $product->product_name,
+                    'business_unit' => $product->business_unit,
+                    'quantity' => $qty,
+                    'unit_price' => $unitPrice,
+                    'discount' => $lineDiscount,
+                    'total_price' => $lineTotal,
+                ];
+            }
+
+            $overallDiscount = isset($validated['discount_percent']) && $validated['discount_percent'] !== ''
+                ? round($subtotal * ((float) $validated['discount_percent'] / 100), 2)
+                : round((float) ($validated['discount_amount'] ?? 0), 2);
+            $overallDiscount = min($subtotal, max(0.0, $overallDiscount));
+            $taxableBase = max(0.0, $subtotal - $overallDiscount);
+            $taxAmount = isset($validated['tax_percent']) && $validated['tax_percent'] !== ''
+                ? round($taxableBase * ((float) $validated['tax_percent'] / 100), 2)
+                : round((float) ($validated['tax_amount'] ?? 0), 2);
+            $totalAmount = max(0.0, round($taxableBase + $taxAmount, 2));
+            $paidAmount = isset($validated['paid_amount']) && $validated['paid_amount'] !== ''
+                ? min($totalAmount, round((float) $validated['paid_amount'], 2))
+                : $totalAmount;
+
+            $paymentStatus = $paidAmount >= $totalAmount
+                ? 'paid'
+                : ($paidAmount > 0 ? 'partial' : 'pending');
+
+            $numbers = ProductSale::generateNumbers($saleDate);
+
+            $sale = ProductSale::create([
+                'sale_number' => $numbers['sale_number'],
+                'receipt_number' => $numbers['receipt_number'],
+                'clinic_id' => $clinicId,
+                'customer_id' => $customer->id,
+                'admin_id' => $admin?->id,
+                'sales_member_id' => $validated['sales_member_id'] ?? null,
+                'sale_date' => $saleDate,
+                'subtotal' => round($subtotal, 2),
+                'discount_amount' => $overallDiscount,
+                'tax_amount' => $taxAmount,
+                'total_amount' => $totalAmount,
+                'paid_amount' => $paidAmount,
+                'payment_mode' => $validated['payment_mode'],
+                'payment_status' => $paymentStatus,
+                'receipt_status' => 'ready',
+                'notes' => $validated['notes'] ?? null,
+            ]);
+
+            $now = Carbon::now();
+            $logTimestamp = Carbon::parse($saleDate)->setTimeFrom($now);
+
+            // Create items and AUTO LESS inventory + log in Stock Ledger
+            foreach ($preparedItems as $pItem) {
+                $product = $pItem['product'];
+                $qty = $pItem['quantity'];
+
+                ProductSaleItem::create([
+                    'product_sale_id' => $sale->id,
+                    'product_id' => $product->id,
+                    'product_name' => $pItem['product_name'],
+                    'business_unit' => $pItem['business_unit'],
+                    'quantity' => $qty,
+                    'unit_price' => $pItem['unit_price'],
+                    'discount' => $pItem['discount'],
+                    'total_price' => $pItem['total_price'],
+                ]);
+
+                // Auto deduct stock from Selling Product Stock Ledger
+                $newQty = max(0, ((int) $product->quantity) - $qty);
+                $product->update([
+                    'quantity' => $newQty,
+                    'last_issued_quantity' => $qty,
+                    'last_issued_at' => $logTimestamp,
+                    'last_issued_by' => $admin?->id,
+                    'is_used' => true,
+                ]);
+
+                InventoryStockLog::create([
+                    'product_id' => $product->id,
+                    'vendor_id' => null,
+                    'admin_id' => $admin?->id,
+                    'product_sale_id' => $sale->id,
+                    'customer_id' => $customer->id,
+                    'quantity' => -$qty,
+                    'business_unit' => $product->business_unit,
+                    'buy_price' => $product->buy_price,
+                    'mrp' => $pItem['unit_price'],
+                    'average_price' => $product->average_price,
+                    'type' => 'sale',
+                    'notes' => "Auto-less on Product Sell Receipt {$sale->receipt_number} • Patient: {$customer->name}",
+                    'created_at' => $logTimestamp,
+                    'updated_at' => $logTimestamp,
+                ]);
+            }
+
+            return $sale;
+        });
+
+        AdminActivityLog::record(
+            'admin',
+            $admin->id,
+            'selling_product_sold',
+            "Admin '{$admin->name}' sold products to patient '{$customer->name}' (Receipt: {$sale->receipt_number}, Total: ₹" . number_format((float) $sale->total_amount, 2) . "). Stock auto-deducted.",
+            $request
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => "Product sale completed & Receipt {$sale->receipt_number} generated. Stock automatically deducted.",
+            'sale' => $sale->load([
+                'clinic:id,clinic_code,name,branch_name,location,address,city,state,postal_code,phone,email',
+                'customer:id,name,mobile,email,gender,age,address',
+                'admin:id,name,email',
+                'salesMember:id,sales_code,name',
+                'items.product:id,product_name,sku,business_unit,category_id,sub_category_id,brand_id',
+                'items.product.category:id,name',
+                'items.product.subCategory:id,name',
+                'items.product.brand:id,name',
+            ]),
+        ], 201);
+    }
+
+    /**
+     * Get single sale / receipt details.
+     */
+    public function show(Request $request, int $id): JsonResponse
+    {
+        $sale = ProductSale::with([
+            'clinic:id,clinic_code,name,branch_name,location,address,city,state,postal_code,phone,email',
+            'customer:id,name,mobile,email,gender,age,address',
+            'admin:id,name,email',
+            'salesMember:id,sales_code,name',
+            'items.product:id,product_name,sku,business_unit,category_id,sub_category_id,brand_id',
+            'items.product.category:id,name',
+            'items.product.subCategory:id,name',
+            'items.product.brand:id,name',
+        ])->findOrFail($id);
+
+        $user = $request->user();
+        if ($user && ! empty($user->clinic_id) && ! empty($sale->clinic_id) && (int) $sale->clinic_id !== (int) $user->clinic_id) {
+            return response()->json([
+                'message' => 'Unauthorized. This sale belongs to a different clinic.',
+            ], 403);
+        }
+
+        return response()->json([
+            'success' => true,
+            'sale' => $sale,
+        ]);
+    }
+}

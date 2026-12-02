@@ -246,6 +246,7 @@ export default function AdminProductCreatePage() {
       payload.append('business_unit', formData.business_unit.trim());
       payload.append('product_unit', parseInt(formData.product_unit, 10) || 1);
       payload.append('low_stock_threshold', parseInt(formData.low_stock_threshold, 10) || 10);
+      payload.append('product_type', formData.product_type || 'Consumable');
       payload.append('status', formData.status);
       if (imageFile) {
         payload.append('product_image', imageFile);

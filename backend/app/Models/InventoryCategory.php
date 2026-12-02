@@ -20,6 +20,8 @@ class InventoryCategory extends Model
      * @var list<string>
      */
     protected $fillable = [
+        'parent_id',
+        'product_type',
         'name',
         'slug',
         'description',
@@ -62,6 +64,22 @@ class InventoryCategory extends Model
     }
 
     /**
+     * Get the parent category (for sub-categories).
+     */
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(InventoryCategory::class, 'parent_id');
+    }
+
+    /**
+     * Get child sub-categories.
+     */
+    public function children(): HasMany
+    {
+        return $this->hasMany(InventoryCategory::class, 'parent_id');
+    }
+
+    /**
      * Get all products under this category.
      */
     public function products(): HasMany
@@ -70,10 +88,34 @@ class InventoryCategory extends Model
     }
 
     /**
+     * Get all products under this sub-category.
+     */
+    public function subCategoryProducts(): HasMany
+    {
+        return $this->hasMany(InventoryProduct::class, 'sub_category_id');
+    }
+
+    /**
      * Scope a query to only include active categories.
      */
     public function scopeActive($query)
     {
         return $query->where('status', 'active');
+    }
+
+    /**
+     * Scope to top-level categories (excluding sub-categories).
+     */
+    public function scopeMainCategories($query)
+    {
+        return $query->whereNull('parent_id');
+    }
+
+    /**
+     * Scope to sub-categories.
+     */
+    public function scopeSubCategories($query)
+    {
+        return $query->whereNotNull('parent_id');
     }
 }

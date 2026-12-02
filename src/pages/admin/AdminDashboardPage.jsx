@@ -119,6 +119,7 @@ export default function AdminDashboardPage() {
     revenue_chart = {},
     doctors_on_duty = [],
     low_stock_products = [],
+    selling_low_stock_products = [],
     recent_patients = [],
     recent_activity = [],
     schedule_sessions = [],
@@ -150,6 +151,8 @@ export default function AdminDashboardPage() {
   const activePackages = stats?.active_packages ?? (isStaff ? 0 : (categoryStats?.active ?? categoryStats?.total ?? 0));
   const lowStockCount = isStaff ? 0 : (stats?.low_stock_count ?? inventoryStats?.total_low_stock_alerts ?? 0);
   const totalInventory = stats?.total_inventory_products ?? (isStaff ? 0 : (inventoryStats?.total_products ?? 0));
+  const sellingLowStockCount = isStaff ? 0 : (stats?.selling_low_stock_count ?? 0);
+  const totalSellingProducts = isStaff ? 0 : (stats?.total_selling_products ?? 0);
   const sessionCompletionRate = stats?.session_completion_rate ?? 0;
 
   // Financial metrics
@@ -353,33 +356,81 @@ export default function AdminDashboardPage() {
       </div>
 
       {/* ======================================================== */}
-      {/* 2. CRITICAL LOW INVENTORY ALERT BANNER (If Depleted)     */}
+      {/* 2. CRITICAL LOW INVENTORY ALERT BANNERS (Consumable & Selling Separated) */}
       {/* ======================================================== */}
-      {!isStaff && lowStockCount > 0 && (
-        <div className="bg-gradient-to-r from-amber-500/10 via-rose-500/10 to-amber-500/10 border border-amber-300/80 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-sm">
-              <AlertTriangle className="w-5 h-5 animate-pulse" />
+      {!isStaff && (lowStockCount > 0 || sellingLowStockCount > 0) && (
+        <div className="space-y-3">
+          {lowStockCount > 0 && (
+            <div className="bg-gradient-to-r from-amber-50 via-orange-50/80 to-rose-50/70 border border-amber-300 border-l-4 border-l-amber-500 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
+              <div className="flex items-start sm:items-center gap-3.5">
+                <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-amber-500/25">
+                  <AlertTriangle className="w-5 h-5 animate-pulse" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-bold text-slate-900 flex flex-wrap items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-blue-100 text-blue-800 border border-blue-300">
+                      Consumable Product
+                    </span>
+                    <span className="text-amber-950">Consumable Supplies Low Stock Alert</span>
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-600 text-white shadow-2xs">
+                      {lowStockCount} item{lowStockCount > 1 ? 's' : ''} low / out of stock
+                    </span>
+                  </h4>
+                  <p className="text-xs text-slate-700 mt-1">
+                    Clinic consumable supplies require replenishment before performing clinical treatments.
+                    {low_stock_products.length > 0 && (
+                      <span className="ml-1.5 font-semibold text-rose-700">
+                        ({low_stock_products.map((p) => `${p.product_name}: ${p.quantity}`).join(', ')})
+                      </span>
+                    )}
+                  </p>
+                </div>
+              </div>
+              <Link
+                to="/admin/inventory/stocks?status=low_stock"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-700 hover:to-orange-700 text-white text-xs font-bold shadow-sm transition-all shrink-0"
+              >
+                <span>Review Consumables</span>
+                <ChevronRight className="w-4 h-4" />
+              </Link>
             </div>
-            <div>
-              <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <span>Medical Supplies &amp; Consumables Alert</span>
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700">
-                  {lowStockCount} item{lowStockCount > 1 ? 's' : ''} depleted / low
-                </span>
-              </h4>
-              <p className="text-xs text-slate-600 mt-0.5">
-                Clinic supplies require replenishment. Ensure adequate consumables before performing clinical treatments.
-              </p>
+          )}
+
+          {sellingLowStockCount > 0 && (
+            <div className="bg-gradient-to-r from-rose-50 via-amber-50/90 to-orange-50/70 border border-rose-300 border-l-4 border-l-rose-600 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
+              <div className="flex items-start sm:items-center gap-3.5">
+                <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-rose-600 to-amber-500 text-white flex items-center justify-center shrink-0 shadow-md shadow-rose-500/25">
+                  <AlertTriangle className="w-5 h-5 animate-pulse" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-bold text-slate-900 flex flex-wrap items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-purple-100 text-purple-800 border border-purple-300">
+                      Selling Product
+                    </span>
+                    <span className="text-rose-950">Selling Products Low Stock Alert</span>
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-600 text-white shadow-2xs">
+                      {sellingLowStockCount} item{sellingLowStockCount > 1 ? 's' : ''} low / out of stock
+                    </span>
+                  </h4>
+                  <p className="text-xs text-slate-700 mt-1">
+                    Patient-sellable products are low or out of stock. Replenish via Selling Product Stock Ledger.
+                    {selling_low_stock_products.length > 0 && (
+                      <span className="ml-1.5 font-semibold text-rose-700">
+                        ({selling_low_stock_products.map((p) => `${p.product_name}: ${p.quantity}`).join(', ')})
+                      </span>
+                    )}
+                  </p>
+                </div>
+              </div>
+              <Link
+                to="/admin/selling-products/stocks"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-orange-600 hover:from-rose-700 hover:to-orange-700 text-white text-xs font-bold shadow-sm transition-all shrink-0"
+              >
+                <span>Review Selling Stock</span>
+                <ChevronRight className="w-4 h-4" />
+              </Link>
             </div>
-          </div>
-          <Link
-            to="/admin/inventory/stocks?status=low_stock"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shadow-xs transition-colors shrink-0"
-          >
-            <span>Review Supplies</span>
-            <ChevronRight className="w-4 h-4" />
-          </Link>
+          )}
         </div>
       )}
 
@@ -1354,57 +1405,115 @@ export default function AdminDashboardPage() {
                   </div>
                   <div>
                     <h3 className="text-sm font-bold text-slate-900 font-display tracking-tight">
-                      Critical Medical Supplies
+                      Low Stock Watchlist
                     </h3>
-                    <p className="text-xs text-slate-500 font-medium mt-0.5">Stock depletion watch list</p>
+                    <p className="text-xs text-slate-500 font-medium mt-0.5">Consumable &amp; Selling product alerts</p>
                   </div>
                 </div>
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200/80 text-[11px] font-bold font-mono shadow-2xs shrink-0">
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                  <span>{low_stock_products.length} Alerts</span>
+                  <span>{lowStockCount + sellingLowStockCount} Alerts</span>
                 </span>
               </div>
 
-              {/* Supplies List */}
-              <div className="divide-y divide-slate-100/70 mt-3">
-                {low_stock_products.length === 0 ? (
-                  <div className="py-8 text-center text-xs text-emerald-600 font-medium">
-                    <CheckCircle2 className="w-7 h-7 mx-auto text-emerald-500 mb-1.5 drop-shadow-xs" />
-                    All clinical supplies are adequately stocked.
+              {/* Separated Consumable & Selling Lists */}
+              <div className="space-y-4 mt-3">
+                {/* 1. Consumable Products */}
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200">
+                      Consumable Products ({lowStockCount})
+                    </span>
+                    <Link to="/admin/inventory/stocks" className="text-[11px] font-semibold text-blue-600 hover:underline">
+                      Ledger →
+                    </Link>
                   </div>
-                ) : (
-                  low_stock_products.map((item) => {
-                    const isDepleted = item.quantity <= 0;
-                    return (
-                      <div key={item.id} className="py-2.5 px-2 rounded-xl flex items-center justify-between gap-3 hover:bg-amber-50/40 transition-colors group/item">
-                        <div className="min-w-0">
-                          <span className="font-bold text-xs text-slate-800 group-hover/item:text-amber-700 transition-colors block truncate" title={item.product_name}>
-                            {item.product_name}
-                          </span>
-                          <span className="text-[11px] text-slate-400 block truncate">
-                            Unit: {item.business_unit || 'Item'} • Threshold: {item.low_stock_threshold || 10}
-                          </span>
-                        </div>
+                  {low_stock_products.length === 0 ? (
+                    <div className="py-3 px-2 rounded-xl bg-emerald-50/50 text-[11px] text-emerald-700 font-medium flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                      <span>All consumable supplies are adequately stocked.</span>
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-100/70">
+                      {low_stock_products.map((item) => {
+                        const isDepleted = item.quantity <= 0;
+                        return (
+                          <div key={`cons-${item.id}`} className="py-2 px-2 rounded-xl flex items-center justify-between gap-3 hover:bg-amber-50/40 transition-colors group/item">
+                            <div className="min-w-0">
+                              <span className="font-bold text-xs text-slate-800 group-hover/item:text-amber-700 transition-colors block truncate" title={item.product_name}>
+                                {item.product_name}
+                              </span>
+                              <span className="text-[10px] text-slate-400 block truncate">
+                                Consumable • Unit: {item.business_unit || 'Item'} • Threshold: {item.low_stock_threshold || 10}
+                              </span>
+                            </div>
+                            <span
+                              className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full shrink-0 font-mono shadow-2xs border ${isDepleted
+                                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                : 'bg-amber-50 text-amber-800 border-amber-200'
+                                }`}
+                            >
+                              {item.quantity} in stock
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
 
-                        <span
-                          className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full shrink-0 font-mono shadow-2xs border ${isDepleted
-                            ? 'bg-rose-50 text-rose-700 border-rose-200'
-                            : 'bg-amber-50 text-amber-800 border-amber-200'
-                            }`}
-                        >
-                          {item.quantity} in stock
-                        </span>
-                      </div>
-                    );
-                  })
-                )}
+                {/* 2. Selling Products */}
+                <div className="pt-2 border-t border-slate-100">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      Selling Products ({sellingLowStockCount})
+                    </span>
+                    <Link to="/admin/selling-products/stocks" className="text-[11px] font-semibold text-emerald-600 hover:underline">
+                      Ledger →
+                    </Link>
+                  </div>
+                  {selling_low_stock_products.length === 0 ? (
+                    <div className="py-3 px-2 rounded-xl bg-emerald-50/50 text-[11px] text-emerald-700 font-medium flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                      <span>All selling products are adequately stocked.</span>
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-100/70">
+                      {selling_low_stock_products.map((item) => {
+                        const isDepleted = item.quantity <= 0;
+                        return (
+                          <div key={`sell-${item.id}`} className="py-2 px-2 rounded-xl flex items-center justify-between gap-3 hover:bg-emerald-50/40 transition-colors group/item">
+                            <div className="min-w-0">
+                              <span className="font-bold text-xs text-slate-800 group-hover/item:text-emerald-700 transition-colors block truncate" title={item.product_name}>
+                                {item.product_name}
+                              </span>
+                              <span className="text-[10px] text-slate-400 block truncate">
+                                Selling Product • Unit: {item.business_unit || 'Item'} • Threshold: {item.low_stock_threshold || 10}
+                              </span>
+                            </div>
+                            <span
+                              className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full shrink-0 font-mono shadow-2xs border ${isDepleted
+                                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                : 'bg-amber-50 text-amber-800 border-amber-200'
+                                }`}
+                            >
+                              {item.quantity} in stock
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 
             <div className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between relative z-10">
-              <span className="text-xs text-slate-400 font-medium">Total {totalInventory} items</span>
-              <Link to="/admin/inventory/stocks" className="text-xs font-bold text-amber-700 hover:text-amber-800 flex items-center gap-1 font-display group/link">
-                <span>Inventory Reference</span>
+              <span className="text-xs text-slate-400 font-medium">
+                {totalInventory} Consumables • {totalSellingProducts} Selling
+              </span>
+              <Link to="/admin/selling-products/stocks" className="text-xs font-bold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 font-display group/link">
+                <span>Selling Stock</span>
                 <ChevronRight className="w-3.5 h-3.5 group-hover/link:translate-x-1 transition-transform" />
               </Link>
             </div>
