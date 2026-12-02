@@ -574,7 +574,7 @@ export default function Sidebar({
                         }
                       >
                         <Clock className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">Session Reports</span>
+                        <span className="truncate">Service Reports</span>
                       </NavLink>
 
                       <NavLink

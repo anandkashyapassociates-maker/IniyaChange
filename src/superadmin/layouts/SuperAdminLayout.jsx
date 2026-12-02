@@ -811,7 +811,7 @@ export default function SuperAdminLayout() {
                     }
                   >
                     <Clock className="w-3.5 h-3.5 shrink-0" />
-                    <span>Sessions Report</span>
+                    <span>Services Reports</span>
                   </NavLink>
 
                   <NavLink
