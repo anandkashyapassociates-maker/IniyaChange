@@ -20,7 +20,7 @@ class InventoryStockController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $query = InventoryProduct::with([
+        $query = InventoryProduct::consumableInventory()->with([
             'clinic:id,clinic_code,name,branch_name,location,city',
             'category:id,name',
             'brand:id,name',
@@ -83,8 +83,8 @@ class InventoryStockController extends Controller
         $perPage = min((int) $request->input('per_page', 10), 100);
         $products = $query->orderBy('quantity', 'asc')->orderBy('id', 'desc')->paginate($perPage);
 
-        // Overall stock metrics for fast dashboard oversight (scoped by clinic)
-        $metricsQuery = InventoryProduct::query();
+        // Overall stock metrics for fast dashboard oversight (scoped by clinic & consumable inventory)
+        $metricsQuery = InventoryProduct::consumableInventory();
         if ($user && ! empty($user->clinic_id)) {
             $metricsQuery->where('clinic_id', $user->clinic_id);
         } elseif ($clinicId = $request->input('clinic_id')) {
@@ -126,7 +126,7 @@ class InventoryStockController extends Controller
      */
     public function lowStock(Request $request): JsonResponse
     {
-        $query = InventoryProduct::with([
+        $query = InventoryProduct::consumableInventory()->with([
             'category:id,name',
             'brand:id,name',
             'vendor:id,vendor_code,vendor_name,company_name,mobile',
@@ -150,8 +150,8 @@ class InventoryStockController extends Controller
         $perPage = min((int) $request->input('per_page', 10), 100);
         $products = $query->orderBy('quantity', 'asc')->paginate($perPage);
 
-        $outOfStockCount = InventoryProduct::where('quantity', '<=', 0)->count();
-        $lowStockCount = InventoryProduct::whereColumn('quantity', '<=', 'low_stock_threshold')
+        $outOfStockCount = InventoryProduct::consumableInventory()->where('quantity', '<=', 0)->count();
+        $lowStockCount = InventoryProduct::consumableInventory()->whereColumn('quantity', '<=', 'low_stock_threshold')
             ->where('quantity', '>', 0)
             ->count();
 
@@ -507,7 +507,7 @@ class InventoryStockController extends Controller
      */
     public function stats(Request $request): JsonResponse
     {
-        $query = InventoryProduct::query();
+        $query = InventoryProduct::consumableInventory();
         $user = $request->user();
         if ($user && ! empty($user->clinic_id)) {
             $query->where('clinic_id', $user->clinic_id);
@@ -540,7 +540,7 @@ class InventoryStockController extends Controller
 
         // ================= 1. PRODUCTS VALUATION REPORT (inventory_products table) =================
         if ($reportType === 'products') {
-            $query = InventoryProduct::with([
+            $query = InventoryProduct::consumableInventory()->with([
                 'clinic:id,clinic_code,name,branch_name,location,city',
                 'category:id,name',
                 'brand:id,name',
@@ -648,7 +648,7 @@ class InventoryStockController extends Controller
             'product.brand:id,name',
             'vendor:id,vendor_code,vendor_name,company_name,mobile',
             'admin:id,name,email',
-        ]);
+        ])->whereHas('product', fn ($pq) => $pq->consumableInventory());
 
         if ($productId = $request->input('product_id')) {
             $query->where('product_id', $productId);
@@ -740,10 +740,14 @@ class InventoryStockController extends Controller
      */
     public function reportFilterOptions(): JsonResponse
     {
-        $products = InventoryProduct::orderBy('product_name', 'asc')
+        $products = InventoryProduct::consumableInventory()->orderBy('product_name', 'asc')
             ->get(['id', 'product_name', 'business_unit', 'quantity']);
 
-        $categories = InventoryCategory::where('status', 'active')
+        $categories = InventoryCategory::mainCategories()
+            ->where(function ($q) {
+                $q->whereNull('product_type')->orWhere('product_type', '!=', 'Selling');
+            })
+            ->where('status', 'active')
             ->orderBy('name', 'asc')
             ->get(['id', 'name']);
 
