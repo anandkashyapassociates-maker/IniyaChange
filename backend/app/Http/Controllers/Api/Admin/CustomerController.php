@@ -85,7 +85,7 @@ class CustomerController extends Controller
             'email' => ['nullable', 'email', 'max:255'],
             'gender' => ['required', Rule::in(['male', 'female', 'other'])],
             'age' => ['required', 'integer', 'min:1', 'max:150'],
-            'address' => ['required', 'string', 'max:1000'],
+            'address' => ['nullable', 'string', 'max:1000'],
             'image' => ['nullable'],
             'is_active' => ['sometimes', 'boolean'],
         ]);
@@ -123,7 +123,7 @@ class CustomerController extends Controller
             'email' => $validated['email'] ?? null,
             'gender' => $validated['gender'],
             'age' => $validated['age'],
-            'address' => $validated['address'],
+            'address' => $validated['address'] ?? null,
             'image' => $imagePath,
             'is_active' => $validated['is_active'] ?? true,
         ]);
@@ -183,7 +183,7 @@ class CustomerController extends Controller
             'email' => ['nullable', 'email', 'max:255'],
             'gender' => ['required', Rule::in(['male', 'female', 'other'])],
             'age' => ['required', 'integer', 'min:1', 'max:150'],
-            'address' => ['required', 'string', 'max:1000'],
+            'address' => ['nullable', 'string', 'max:1000'],
             'image' => ['nullable'],
             'remove_image' => ['sometimes', 'boolean'],
             'is_active' => ['sometimes', 'boolean'],
@@ -232,7 +232,7 @@ class CustomerController extends Controller
             'email' => $validated['email'] ?? null,
             'gender' => $validated['gender'],
             'age' => $validated['age'],
-            'address' => $validated['address'],
+            'address' => $validated['address'] ?? null,
             'image' => $imagePath,
             'is_active' => $validated['is_active'] ?? $customer->is_active,
         ]);
