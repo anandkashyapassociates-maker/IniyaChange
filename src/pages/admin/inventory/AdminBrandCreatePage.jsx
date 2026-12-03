@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -8,6 +8,7 @@ import {
   FileText,
   Stethoscope,
   Sparkles,
+  FolderTree,
 } from 'lucide-react';
 import adminInventoryService from '../../../services/adminInventoryService';
 import { useToast } from '../../../context/ToastContext';
@@ -18,8 +19,13 @@ export default function AdminBrandCreatePage() {
   const toast = useToast();
 
   const fromProductCreate = searchParams.get('from') === 'product_create';
+  const preselectedCategoryId = searchParams.get('category_id') || '';
+
+  const [categories, setCategories] = useState([]);
+  const [isLoadingCategories, setIsLoadingCategories] = useState(true);
 
   const [formData, setFormData] = useState({
+    category_id: preselectedCategoryId,
     name: '',
     slug: '',
     description: '',
@@ -28,6 +34,21 @@ export default function AdminBrandCreatePage() {
   const [isCustomSlug, setIsCustomSlug] = useState(false);
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    async function loadCategories() {
+      setIsLoadingCategories(true);
+      try {
+        const res = await adminInventoryService.getCategoryDropdown();
+        setCategories(Array.isArray(res) ? res : res?.data || []);
+      } catch {
+        toast.error('Failed to load categories.');
+      } finally {
+        setIsLoadingCategories(false);
+      }
+    }
+    loadCategories();
+  }, [toast]);
 
   const slugify = (text) => {
     return text
@@ -70,14 +91,22 @@ export default function AdminBrandCreatePage() {
     setErrors({});
     setIsSubmitting(true);
 
+    const validationErrors = {};
+    if (!formData.category_id) {
+      validationErrors.category_id = 'Please select a category.';
+    }
     if (!formData.name?.trim()) {
-      setErrors({ name: 'Brand name is required.' });
+      validationErrors.name = 'Sub-category name is required.';
+    }
+    if (Object.keys(validationErrors).length > 0) {
+      setErrors(validationErrors);
       setIsSubmitting(false);
       return;
     }
 
     try {
       const payload = {
+        category_id: Number(formData.category_id),
         name: formData.name.trim(),
         slug: formData.slug?.trim() || undefined,
         description: formData.description?.trim() || null,
@@ -85,10 +114,10 @@ export default function AdminBrandCreatePage() {
       };
 
       const res = await adminInventoryService.createBrand(payload);
-      toast.success(res.message || `Brand '${formData.name}' created successfully.`);
+      toast.success(res.message || `Sub-category '${formData.name}' created successfully.`);
 
       if (fromProductCreate && res.brand?.id) {
-        navigate(`/admin/inventory/products/create?new_brand_id=${res.brand.id}`);
+        navigate(`/admin/inventory/products/create?new_brand_id=${res.brand.id}&category_id=${formData.category_id}`);
       } else {
         navigate('/admin/inventory/brands');
       }
@@ -96,7 +125,7 @@ export default function AdminBrandCreatePage() {
       if (err.response?.data?.errors) {
         setErrors(err.response.data.errors);
       } else {
-        toast.error(err.response?.data?.message || 'Failed to create brand.');
+        toast.error(err.response?.data?.message || 'Failed to create sub-category.');
       }
     } finally {
       setIsSubmitting(false);
@@ -113,7 +142,7 @@ export default function AdminBrandCreatePage() {
             className="inline-flex items-center gap-1.5 text-xs font-semibold font-display text-slate-500 hover:text-blue-600 transition-colors mb-2"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>{fromProductCreate ? 'Return to Product Creation' : 'Back to Inventory Brands'}</span>
+            <span>{fromProductCreate ? 'Return to Product Creation' : 'Back to Inventory Sub-Categories'}</span>
           </Link>
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-200/60 text-blue-700 text-xs font-semibold font-display">
@@ -128,10 +157,10 @@ export default function AdminBrandCreatePage() {
             )}
           </div>
           <h1 className="text-xl sm:text-2xl font-bold font-display text-slate-900 tracking-tight mt-1.5">
-            Add New Brand
+            Add New Sub-Category
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 font-normal mt-0.5 max-w-2xl leading-relaxed">
-            Register medical manufacturers, pharmaceutical suppliers, and clinic equipment brands.
+            Register product sub-categories and clinical inventory sub-classifications.
           </p>
         </div>
 
@@ -141,7 +170,7 @@ export default function AdminBrandCreatePage() {
             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-semibold font-display shadow-md shadow-blue-500/20 hover:shadow-lg transition-all active:scale-98"
           >
             <Award className="w-4 h-4" />
-            <span>View Brands</span>
+            <span>View Sub-Categories</span>
           </Link>
         </div>
       </div>
@@ -159,19 +188,56 @@ export default function AdminBrandCreatePage() {
               </div>
               <div>
                 <h2 className="text-xs font-bold text-slate-800 tracking-wider uppercase micro-label">
-                  1. Brand Identification
+                  1. Sub-Category Identification
                 </h2>
                 <p className="text-[11px] text-slate-400 font-normal">
-                  Unique manufacturer trademark name and system URL slug identifier.
+                  Unique sub-category name and system URL slug identifier.
                 </p>
               </div>
             </div>
 
             <div className="space-y-4">
-              {/* Brand Name */}
+              {/* Parent Category */}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Brand / Manufacturer Name <span className="text-rose-500">*</span>
+                  Select Category <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <FolderTree className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <select
+                    name="category_id"
+                    value={formData.category_id}
+                    onChange={handleChange}
+                    disabled={isSubmitting || isLoadingCategories}
+                    required
+                    className={`w-full pl-10 pr-4 py-2.5 text-xs bg-slate-50/80 hover:bg-slate-50 border rounded-2xl focus:outline-none focus:ring-2 transition-all font-normal text-slate-900 ${
+                      errors.category_id
+                        ? 'border-rose-400 focus:ring-rose-500/20'
+                        : 'border-slate-200 focus:border-blue-600 focus:ring-blue-500/20'
+                    }`}
+                  >
+                    <option value="">
+                      {isLoadingCategories ? 'Loading categories...' : 'Choose parent category...'}
+                    </option>
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {errors.category_id && (
+                  <p className="text-[11px] text-rose-500 mt-1.5 font-normal flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{Array.isArray(errors.category_id) ? errors.category_id[0] : errors.category_id}</span>
+                  </p>
+                )}
+              </div>
+
+              {/* Sub-Category Name */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Sub-Category Name <span className="text-rose-500">*</span>
                 </label>
                 <div className="relative">
                   <Tag className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -180,7 +246,7 @@ export default function AdminBrandCreatePage() {
                     name="name"
                     value={formData.name}
                     onChange={handleChange}
-                    placeholder="e.g. 3M Healthcare, Johnson & Johnson, Pfizer, BD Medical"
+                    placeholder="e.g. Serums, Syringes, Surgical Gloves, Dressings"
                     disabled={isSubmitting}
                     required
                     className={`w-full pl-10 pr-4 py-2.5 text-xs bg-slate-50/80 hover:bg-slate-50 border rounded-2xl focus:outline-none focus:ring-2 transition-all font-normal text-slate-900 ${
@@ -226,7 +292,7 @@ export default function AdminBrandCreatePage() {
                     name="slug"
                     value={formData.slug}
                     onChange={handleChange}
-                    placeholder="e.g. 3m-healthcare"
+                    placeholder="e.g. surgical-gloves"
                     disabled={isSubmitting}
                     className="w-full pl-8 pr-4 py-2.5 text-xs font-mono bg-slate-50/80 hover:bg-slate-50 border border-slate-200 rounded-2xl focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 transition-all text-slate-800"
                   />
@@ -249,24 +315,24 @@ export default function AdminBrandCreatePage() {
               </div>
               <div>
                 <h2 className="text-xs font-bold text-slate-800 tracking-wider uppercase micro-label">
-                  2. Brand Profile & Description
+                  2. Sub-Category Profile & Description
                 </h2>
                 <p className="text-[11px] text-slate-400 font-normal">
-                  Overview of brand lines, regulatory certifications, or supplier details.
+                  Overview of sub-category scope, usage guidelines, or classification details.
                 </p>
               </div>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Brand Description & Origin <span className="text-slate-400 font-normal">(Optional)</span>
+                Sub-Category Description <span className="text-slate-400 font-normal">(Optional)</span>
               </label>
               <textarea
                 name="description"
                 rows="4"
                 value={formData.description}
                 onChange={handleChange}
-                placeholder="Provide manufacturer details, certified clinical lines, or distribution background..."
+                placeholder="Provide sub-category details, clinical usage notes, or classification scope..."
                 disabled={isSubmitting}
                 className="w-full p-4 text-xs bg-slate-50/80 hover:bg-slate-50 border border-slate-200 rounded-2xl focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 transition-all font-normal text-slate-900 resize-y"
               />
@@ -303,10 +369,10 @@ export default function AdminBrandCreatePage() {
               <Sparkles className="w-4 h-4" />
               <span>
                 {isSubmitting
-                  ? 'Saving Brand...'
+                  ? 'Saving Sub-Category...'
                   : fromProductCreate
                   ? 'Save & Return to Product'
-                  : 'Save Brand'}
+                  : 'Save Sub-Category'}
               </span>
             </button>
           </div>

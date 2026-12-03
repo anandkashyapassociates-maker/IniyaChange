@@ -13,6 +13,7 @@ import {
   UserCheck,
   Sparkles,
   Lock,
+  FolderTree,
 } from 'lucide-react';
 import DataTable from '../../../components/DataTable';
 import ConfirmDialog from '../../../components/ConfirmDialog';
@@ -25,10 +26,12 @@ export default function AdminBrandsPage() {
   const { user } = useAdminAuth();
 
   const [brands, setBrands] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [pagination, setPagination] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
   const [search, setSearch] = useState('');
+  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('');
   const [page, setPage] = useState(1);
 
   // View modal state
@@ -42,6 +45,13 @@ export default function AdminBrandsPage() {
     isLoading: false,
   });
 
+  useEffect(() => {
+    adminInventoryService
+      .getCategoryDropdown()
+      .then((res) => setCategories(Array.isArray(res) ? res : res?.data || []))
+      .catch(() => {});
+  }, []);
+
   const fetchBrands = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -50,6 +60,7 @@ export default function AdminBrandsPage() {
         per_page: 10,
       };
       if (search.trim()) params.search = search.trim();
+      if (selectedCategoryFilter) params.category_id = selectedCategoryFilter;
 
       const res = await adminInventoryService.getBrands(params);
       setBrands(res.data || []);
@@ -61,11 +72,11 @@ export default function AdminBrandsPage() {
         to: res.to,
       });
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to load inventory brands.');
+      toast.error(err.response?.data?.message || 'Failed to load inventory sub-categories.');
     } finally {
       setIsLoading(false);
     }
-  }, [page, search, toast]);
+  }, [page, search, selectedCategoryFilter, toast]);
 
   useEffect(() => {
     fetchBrands();
@@ -76,11 +87,11 @@ export default function AdminBrandsPage() {
     setDeleteDialog((prev) => ({ ...prev, isLoading: true }));
     try {
       const res = await adminInventoryService.deleteBrand(deleteDialog.brand.id);
-      toast.success(res.message || 'Brand deleted successfully.');
+      toast.success(res.message || 'Sub-category deleted successfully.');
       setDeleteDialog({ isOpen: false, brand: null, isLoading: false });
       fetchBrands();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to delete brand.');
+      toast.error(err.response?.data?.message || 'Failed to delete sub-category.');
       setDeleteDialog((prev) => ({ ...prev, isLoading: false }));
     }
   };
@@ -99,8 +110,8 @@ export default function AdminBrandsPage() {
       },
     },
     {
-      header: 'BRAND IDENTIFICATION',
-      className: 'w-[32%]',
+      header: 'SUB-CATEGORY IDENTIFICATION',
+      className: 'w-[24%]',
       render: (brand) => (
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-600 text-white flex items-center justify-center font-bold shadow-2xs shrink-0 icon-3d">
@@ -116,8 +127,18 @@ export default function AdminBrandsPage() {
       ),
     },
     {
+      header: 'CATEGORY',
+      className: 'w-[18%]',
+      render: (brand) => (
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200/60 max-w-full">
+          <FolderTree className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+          <span className="truncate">{brand.category?.name || 'Unassigned'}</span>
+        </span>
+      ),
+    },
+    {
       header: 'PROFILE / DESCRIPTION',
-      className: 'w-[28%]',
+      className: 'w-[22%]',
       render: (brand) => (
         <p className="text-xs text-slate-600 font-normal line-clamp-2 leading-relaxed">
           {brand.description || <span className="text-slate-400 italic">No description provided</span>}
@@ -177,7 +198,7 @@ export default function AdminBrandsPage() {
                 <Link
                   to={`/admin/inventory/brands/${brand.id}/edit`}
                   className="p-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 hover:border-indigo-200 transition-all cursor-pointer shadow-2xs hover:shadow-xs"
-                  title="Edit Brand"
+                  title="Edit Sub-Category"
                 >
                   <Edit className="w-3.5 h-3.5" />
                 </Link>
@@ -186,8 +207,8 @@ export default function AdminBrandsPage() {
                     className="p-1.5 rounded-xl text-slate-300 cursor-not-allowed inline-flex items-center"
                     title={
                       brand.has_used_products
-                        ? 'Brand has products in use. Cannot be deleted.'
-                        : 'Brand has linked product(s). Cannot be deleted.'
+                        ? 'Sub-category has products in use. Cannot be deleted.'
+                        : 'Sub-category has linked product(s). Cannot be deleted.'
                     }
                   >
                     <Trash2 className="w-3.5 h-3.5 opacity-40" />
@@ -196,7 +217,7 @@ export default function AdminBrandsPage() {
                   <button
                     onClick={() => setDeleteDialog({ isOpen: true, brand, isLoading: false })}
                     className="p-1.5 rounded-xl border border-rose-200 bg-white text-rose-600 hover:text-white hover:bg-rose-600 hover:border-rose-600 transition-all cursor-pointer shadow-2xs hover:shadow-xs"
-                    title="Delete Brand"
+                    title="Delete Sub-Category"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -224,18 +245,18 @@ export default function AdminBrandsPage() {
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-200/60 text-blue-700 text-xs font-semibold font-display">
               <Award className="w-3.5 h-3.5 text-blue-600" />
-              <span>Inventory Manufacturers</span>
+              <span>Inventory Classification</span>
             </span>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold font-display">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              Certified Vendors
+              Sub-Category Tier
             </span>
           </div>
           <h1 className="text-xl sm:text-2xl font-bold font-display text-slate-900 tracking-tight mt-1.5">
-            Inventory Brands
+            Inventory Sub-Categories
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 font-normal mt-0.5 max-w-2xl leading-relaxed">
-            Manage pharmaceutical companies, certified surgical brands, and medical consumable vendors.
+            Manage product sub-categories, clinical supply groupings, and inventory sub-classifications.
           </p>
         </div>
 
@@ -255,14 +276,14 @@ export default function AdminBrandsPage() {
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-semibold font-display shadow-md shadow-blue-500/20 hover:shadow-lg hover:shadow-blue-500/30 transition-all cursor-pointer active:scale-98"
           >
             <Plus className="w-4 h-4" />
-            <span>Create Brand</span>
+            <span>Create Sub-Category</span>
           </Link>
         </div>
       </div>
 
       {/* Main Table Card (col-12) */}
       <div className="w-full bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-7 shadow-xs space-y-6">
-        {/* Search */}
+        {/* Search & Category Filter */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-md">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -273,9 +294,28 @@ export default function AdminBrandsPage() {
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              placeholder="Search brand name, slug, or profile description..."
+              placeholder="Search sub-category name, slug, or description..."
               className="w-full pl-10 pr-4 py-2.5 text-xs bg-slate-50/80 hover:bg-slate-50 border border-slate-200 rounded-2xl focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 transition-all font-normal text-slate-900"
             />
+          </div>
+
+          <div className="relative w-full sm:w-64">
+            <FolderTree className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <select
+              value={selectedCategoryFilter}
+              onChange={(e) => {
+                setSelectedCategoryFilter(e.target.value);
+                setPage(1);
+              }}
+              className="w-full pl-9 pr-4 py-2.5 text-xs bg-slate-50/80 hover:bg-slate-50 border border-slate-200 rounded-2xl focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 text-slate-700 font-medium transition-all"
+            >
+              <option value="">All Categories</option>
+              {categories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.name}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
@@ -286,7 +326,7 @@ export default function AdminBrandsPage() {
           isLoading={isLoading}
           pagination={pagination}
           onPageChange={setPage}
-          emptyMessage="No inventory brands found. Click 'Create Brand' to add one."
+          emptyMessage="No inventory sub-categories found. Click 'Create Sub-Category' to add one."
         />
       </div>
 
@@ -315,10 +355,20 @@ export default function AdminBrandsPage() {
             <div className="space-y-4 text-xs">
               <div>
                 <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1 micro-label">
-                  Brand Profile & Details
+                  Parent Category
+                </label>
+                <div className="p-3.5 rounded-2xl bg-blue-50/60 border border-blue-200/60 flex items-center gap-2 text-blue-800 font-semibold">
+                  <FolderTree className="w-4 h-4 text-blue-600 shrink-0" />
+                  <span>{selectedBrand.category?.name || 'Unassigned'}</span>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1 micro-label">
+                  Sub-Category Profile & Details
                 </label>
                 <p className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/70 text-slate-700 leading-relaxed font-normal">
-                  {selectedBrand.description || 'No profile description provided.'}
+                  {selectedBrand.description || 'No description provided.'}
                 </p>
               </div>
 
@@ -372,7 +422,7 @@ export default function AdminBrandsPage() {
                   to={`/admin/inventory/brands/${selectedBrand.id}/edit`}
                   className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-semibold font-display shadow-sm shadow-blue-500/20 transition-all"
                 >
-                  Edit Brand
+                  Edit Sub-Category
                 </Link>
               )}
             </div>
@@ -383,9 +433,9 @@ export default function AdminBrandsPage() {
       {/* Delete Confirmation Dialog */}
       <ConfirmDialog
         isOpen={deleteDialog.isOpen}
-        title="Delete Inventory Brand?"
-        message={`Are you sure you want to delete '${deleteDialog.brand?.name}'? Note: Brands with linked products cannot be deleted.`}
-        confirmText="Delete Brand"
+        title="Delete Inventory Sub-Category?"
+        message={`Are you sure you want to delete '${deleteDialog.brand?.name}'? Note: Sub-categories with linked products cannot be deleted.`}
+        confirmText="Delete Sub-Category"
         confirmVariant="danger"
         isLoading={deleteDialog.isLoading}
         onConfirm={handleDeleteConfirm}

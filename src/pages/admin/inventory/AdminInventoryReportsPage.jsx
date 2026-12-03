@@ -226,7 +226,7 @@ export default function AdminInventoryReportsPage() {
         'SR. NO.',
         'Product Name',
         'Category',
-        'Brand',
+        'Sub-Category',
         'Vendor',
         'Product Type',
         'Unit',
@@ -945,7 +945,7 @@ export default function AdminInventoryReportsPage() {
                 <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
                   <th className="py-4 px-3 w-14 text-center whitespace-nowrap">SR. NO.</th>
                   <th className="py-4 px-4 min-w-[220px]">Product Name &amp; Classification</th>
-                  <th className="py-4 px-4 min-w-[140px]">Category &amp; Brand</th>
+                  <th className="py-4 px-4 min-w-[140px]">Category &amp; Sub-Category</th>
                   <th className="py-4 px-4 min-w-[150px]">Vendor / Supplier</th>
                   <th className="py-4 px-3 text-center min-w-[80px] whitespace-nowrap">Unit</th>
                   <th className="py-4 px-4 text-right min-w-[110px] whitespace-nowrap">Buy Price</th>

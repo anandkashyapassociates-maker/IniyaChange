@@ -1,32 +1,20 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Link } from 'react-router-dom';
 import {
   FolderTree,
-  Plus,
   Search,
   RefreshCw,
   Eye,
-  Edit,
-  Trash2,
   Tag,
   Package,
-  Layers,
   X,
-  AlertCircle,
-  Calendar,
   UserCheck,
-  Sparkles,
-  Lock,
 } from 'lucide-react';
 import DataTable from '../../../components/DataTable';
-import ConfirmDialog from '../../../components/ConfirmDialog';
 import adminInventoryService from '../../../services/adminInventoryService';
 import { useToast } from '../../../context/ToastContext';
-import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 
 export default function AdminCategoryListPage() {
   const toast = useToast();
-  const { user } = useAdminAuth();
 
   const [categories, setCategories] = useState([]);
   const [pagination, setPagination] = useState(null);
@@ -38,13 +26,6 @@ export default function AdminCategoryListPage() {
   // View modal state
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [selectedIndex, setSelectedIndex] = useState(null);
-
-  // Delete state
-  const [deleteDialog, setDeleteDialog] = useState({
-    isOpen: false,
-    category: null,
-    isLoading: false,
-  });
 
   const fetchCategories = useCallback(async () => {
     setIsLoading(true);
@@ -74,20 +55,6 @@ export default function AdminCategoryListPage() {
   useEffect(() => {
     fetchCategories();
   }, [fetchCategories]);
-
-  const handleDeleteConfirm = async () => {
-    if (!deleteDialog.category) return;
-    setDeleteDialog((prev) => ({ ...prev, isLoading: true }));
-    try {
-      const res = await adminInventoryService.deleteCategory(deleteDialog.category.id);
-      toast.success(res.message || 'Category deleted successfully.');
-      setDeleteDialog({ isOpen: false, category: null, isLoading: false });
-      fetchCategories();
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to delete category.');
-      setDeleteDialog((prev) => ({ ...prev, isLoading: false }));
-    }
-  };
 
   const columns = [
     {
@@ -160,63 +127,20 @@ export default function AdminCategoryListPage() {
     {
       header: 'ACTIONS',
       className: 'w-[10%] text-right',
-      render: (cat, index) => {
-        const isOwner = Number(cat.created_by) === Number(user?.id);
-        const hasLinkedProducts = (cat.products_count ?? 0) > 0 || cat.has_used_products;
-
-        return (
-          <div className="flex items-center justify-end gap-1.5">
-            <button
-              onClick={() => {
-                setSelectedCategory(cat);
-                setSelectedIndex((pagination?.from || 1) + index);
-              }}
-              className="p-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-blue-600 hover:bg-blue-50 hover:border-blue-200 transition-all cursor-pointer shadow-2xs hover:shadow-xs"
-              title="View Details"
-            >
-              <Eye className="w-3.5 h-3.5" />
-            </button>
-            {isOwner ? (
-              <>
-                <Link
-                  to={`/admin/inventory/categories/${cat.id}/edit`}
-                  className="p-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 hover:border-indigo-200 transition-all cursor-pointer shadow-2xs hover:shadow-xs"
-                  title="Edit Category"
-                >
-                  <Edit className="w-3.5 h-3.5" />
-                </Link>
-                {hasLinkedProducts ? (
-                  <span
-                    className="p-1.5 rounded-xl text-slate-300 cursor-not-allowed inline-flex items-center"
-                    title={
-                      cat.has_used_products
-                        ? 'Category has products in use. Cannot be deleted.'
-                        : 'Category has linked product(s). Cannot be deleted.'
-                    }
-                  >
-                    <Trash2 className="w-3.5 h-3.5 opacity-40" />
-                  </span>
-                ) : (
-                  <button
-                    onClick={() => setDeleteDialog({ isOpen: true, category: cat, isLoading: false })}
-                    className="p-1.5 rounded-xl border border-rose-200 bg-white text-rose-600 hover:text-white hover:bg-rose-600 hover:border-rose-600 transition-all cursor-pointer shadow-2xs hover:shadow-xs"
-                    title="Delete Category"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </>
-            ) : (
-              <span
-                className="p-1.5 rounded-xl text-slate-400 inline-flex items-center cursor-not-allowed"
-                title={`Created by ${cat.creator?.name || 'another admin'} (Read-only)`}
-              >
-                <Lock className="w-3.5 h-3.5 text-slate-400" />
-              </span>
-            )}
-          </div>
-        );
-      },
+      render: (cat, index) => (
+        <div className="flex items-center justify-end gap-1.5">
+          <button
+            onClick={() => {
+              setSelectedCategory(cat);
+              setSelectedIndex((pagination?.from || 1) + index);
+            }}
+            className="p-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-blue-600 hover:bg-blue-50 hover:border-blue-200 transition-all cursor-pointer shadow-2xs hover:shadow-xs"
+            title="View Details"
+          >
+            <Eye className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      ),
     },
   ];
 
@@ -253,14 +177,6 @@ export default function AdminCategoryListPage() {
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             <span className="hidden sm:inline">Refresh</span>
           </button>
-
-          <Link
-            to="/admin/inventory/categories/create"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-semibold font-display shadow-md shadow-blue-500/20 hover:shadow-lg hover:shadow-blue-500/30 transition-all cursor-pointer active:scale-98"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Create Category</span>
-          </Link>
         </div>
       </div>
 
@@ -290,7 +206,7 @@ export default function AdminCategoryListPage() {
           isLoading={isLoading}
           pagination={pagination}
           onPageChange={setPage}
-          emptyMessage="No inventory categories found. Click 'Create Category' to add one."
+          emptyMessage="No inventory categories found."
         />
       </div>
 
@@ -371,30 +287,10 @@ export default function AdminCategoryListPage() {
               >
                 Close
               </button>
-              {Number(selectedCategory.created_by) === Number(user?.id) && (
-                <Link
-                  to={`/admin/inventory/categories/${selectedCategory.id}/edit`}
-                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-semibold font-display shadow-sm shadow-blue-500/20 transition-all"
-                >
-                  Edit Category
-                </Link>
-              )}
             </div>
           </div>
         </div>
       )}
-
-      {/* Delete Confirmation Dialog */}
-      <ConfirmDialog
-        isOpen={deleteDialog.isOpen}
-        title="Delete Inventory Category?"
-        message={`Are you sure you want to delete '${deleteDialog.category?.name}'? Note: Categories with linked products cannot be deleted.`}
-        confirmText="Delete Category"
-        confirmVariant="danger"
-        isLoading={deleteDialog.isLoading}
-        onConfirm={handleDeleteConfirm}
-        onCancel={() => setDeleteDialog({ isOpen: false, category: null, isLoading: false })}
-      />
     </div>
   );
 }

@@ -37,7 +37,6 @@ import SessionRescheduleHistoryModal from '../../components/admin/SessionResched
 import ConfirmDialog from '../../components/ConfirmDialog';
 import ProductMultiSelectDropdown from '../../components/admin/ProductMultiSelectDropdown';
 import AppointmentReceiptModal from '../../components/admin/AppointmentReceiptModal';
-import AppointmentCollectionModal from '../../components/admin/AppointmentCollectionModal';
 import SessionProductsModal from '../../components/admin/SessionProductsModal';
 import StaffAvatar from '../../components/StaffAvatar';
 import { useToast } from '../../context/ToastContext';
@@ -74,7 +73,6 @@ export default function AdminMasterAppointmentDetailsPage() {
   const [deleteSessionId, setDeleteSessionId] = useState(null);
   const [deletingSession, setDeletingSession] = useState(false);
   const [receiptModal, setReceiptModal] = useState({ isOpen: false, type: 'master', session: null, payment: null });
-  const [showCollectionModal, setShowCollectionModal] = useState(false);
   const [viewProductsSession, setViewProductsSession] = useState(null);
 
   // Receipt Handlers
@@ -84,10 +82,6 @@ export default function AdminMasterAppointmentDetailsPage() {
 
   const handleOpenSessionReceipt = (ses) => {
     setReceiptModal({ isOpen: true, type: 'session', session: ses, payment: null });
-  };
-
-  const handleOpenPaymentReceipt = (payment) => {
-    setReceiptModal({ isOpen: true, type: 'payment', session: null, payment: payment });
   };
 
   const handleCloseReceipt = () => {
@@ -396,7 +390,11 @@ export default function AdminMasterAppointmentDetailsPage() {
         <div className="flex items-center gap-3 shrink-0 w-full md:w-auto">
           <button
             type="button"
-            onClick={() => setShowCollectionModal(true)}
+            onClick={() =>
+              navigate(`/admin/appointments/${id}/collection`, {
+                state: { from: `/admin/appointments/${id}` },
+              })
+            }
             className="flex-1 md:flex-initial inline-flex items-center justify-center space-x-2 px-4 py-2.5 text-sm font-bold text-white bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:from-emerald-700 hover:to-teal-700 rounded-xl transition-all shadow-xs hover:shadow cursor-pointer whitespace-nowrap"
           >
             <Wallet className="w-4 h-4" />
@@ -1192,22 +1190,6 @@ export default function AdminMasterAppointmentDetailsPage() {
         onConfirm={handleDeleteSessionConfirm}
         onCancel={() => setDeleteSessionId(null)}
         isLoading={deletingSession}
-      />
-
-      {/* Patient Payment Collection Modal */}
-      <AppointmentCollectionModal
-        isOpen={showCollectionModal}
-        onClose={() => setShowCollectionModal(false)}
-        appointment={appointment}
-        onPaymentSuccess={async (updatedAppt) => {
-          if (updatedAppt) {
-            setAppointment(updatedAppt);
-          }
-          await fetchDetails();
-        }}
-        onOpenReceipt={(payment) => {
-          handleOpenPaymentReceipt(payment);
-        }}
       />
 
       {/* Appointment & Session Payment Receipt Modal */}

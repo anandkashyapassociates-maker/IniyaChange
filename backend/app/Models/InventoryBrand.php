@@ -21,6 +21,7 @@ class InventoryBrand extends Model
      */
     protected $fillable = [
         'product_type',
+        'category_id',
         'name',
         'slug',
         'description',
@@ -52,6 +53,14 @@ class InventoryBrand extends Model
         }
 
         return asset('storage/'.ltrim($this->logo, '/'));
+    }
+
+    /**
+     * Get the parent category for this sub-category / brand.
+     */
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(InventoryCategory::class, 'category_id');
     }
 
     /**
