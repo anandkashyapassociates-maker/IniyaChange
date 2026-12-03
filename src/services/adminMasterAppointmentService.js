@@ -52,6 +52,10 @@ export const adminMasterAppointmentService = {
     return adminApi.post(`/admin/sessions/${sessionId}/reschedule`, data).then(r => r.data);
   },
 
+  repeatSession(sessionId, data) {
+    return adminApi.post(`/admin/sessions/${sessionId}/repeat`, data).then(r => r.data);
+  },
+
   reassignStaff(sessionId, data) {
     return adminApi.post(`/admin/sessions/${sessionId}/reassign-staff`, data).then(r => r.data);
   },
@@ -60,9 +64,17 @@ export const adminMasterAppointmentService = {
     return adminApi.get(`/admin/sessions/${sessionId}/reschedule-history`).then(r => r.data);
   },
 
-  // Calendar View
+  // Calendar View & Time Blocks
   getCalendarSessions(params = {}) {
     return adminApi.get('/admin/calendar/sessions', { params }).then(r => r.data);
+  },
+
+  createTimeBlock(data) {
+    return adminApi.post('/admin/calendar/time-blocks', data).then(r => r.data);
+  },
+
+  deleteTimeBlock(blockId) {
+    return adminApi.delete(`/admin/calendar/time-blocks/${blockId}`).then(r => r.data);
   },
 
   // Payment Collection & Receipts

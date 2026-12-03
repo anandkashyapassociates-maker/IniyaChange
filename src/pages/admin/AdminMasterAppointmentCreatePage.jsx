@@ -52,6 +52,9 @@ export default function AdminMasterAppointmentCreatePage() {
   const preCategoryId = location.state?.category_id || searchParams.get('category_id') || '';
   const preSubCategoryId = location.state?.sub_category_id || searchParams.get('sub_category_id') || '';
   const preServiceId = location.state?.service_id || searchParams.get('service_id') || '';
+  const preDate = location.state?.date || searchParams.get('date') || '';
+  const preTime = location.state?.time || searchParams.get('time') || '';
+  const preStaffId = location.state?.staff_id || searchParams.get('staff_id') || '';
 
   const todayStr = new Date().toISOString().split('T')[0];
 
@@ -73,7 +76,7 @@ export default function AdminMasterAppointmentCreatePage() {
 
   // Master form state
   const [customerId, setCustomerId] = useState('');
-  const [appointmentDate, setAppointmentDate] = useState(todayStr);
+  const [appointmentDate, setAppointmentDate] = useState(preDate && preDate >= todayStr ? preDate : todayStr);
   const [notes, setNotes] = useState('');
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);
@@ -120,8 +123,8 @@ export default function AdminMasterAppointmentCreatePage() {
       service_id: '',
       service_price: '0',
       treatment_details: '',
-      session_time: getDefaultTime(1),
-      staff_id: '',
+      session_time: preTime || getDefaultTime(1),
+      staff_id: preStaffId || '',
     },
   ]);
 

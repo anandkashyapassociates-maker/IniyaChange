@@ -424,7 +424,12 @@ Route::prefix('admin')
             Route::post('/master-appointments/{id}/sessions', [AppointmentSessionController::class, 'store']);
             Route::put('/sessions/{id}', [AppointmentSessionController::class, 'update']);
             Route::patch('/sessions/{id}/status', [AppointmentSessionController::class, 'updateStatus']);
+            Route::post('/sessions/{id}/repeat', [AppointmentSessionController::class, 'repeat']);
             Route::delete('/sessions/{id}', [AppointmentSessionController::class, 'destroy']);
+
+            // Calendar Time Blocks
+            Route::post('/calendar/time-blocks', [AppointmentSessionController::class, 'storeTimeBlock']);
+            Route::delete('/calendar/time-blocks/{id}', [AppointmentSessionController::class, 'destroyTimeBlock']);
             
             // Session Reschedule & History (Strict Pending Validation & Concurrency Locked)
             Route::post('/sessions/{id}/reschedule', [SessionRescheduleController::class, 'reschedule']);

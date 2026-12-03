@@ -61,6 +61,7 @@ import AdminMasterAppointmentEditPage from '../pages/admin/AdminMasterAppointmen
 import AdminMasterAppointmentDetailsPage from '../pages/admin/AdminMasterAppointmentDetailsPage';
 import AdminAppointmentCollectionPage from '../pages/admin/AdminAppointmentCollectionPage';
 import AdminAppointmentCalendarPage from '../pages/admin/AdminAppointmentCalendarPage';
+import AdminCalendarAddServicePage from '../pages/admin/AdminCalendarAddServicePage';
 import AdminServicesManagementPage from '../pages/admin/AdminServicesManagementPage';
 
 // Admin Inventory Management Module
@@ -248,6 +249,7 @@ export default function AppRoutes() {
             {/* Appointments Management */}
             <Route path="/admin/appointments" element={<AdminMasterAppointmentsPage />} />
             <Route path="/admin/appointments/create" element={<AdminMasterAppointmentCreatePage />} />
+            <Route path="/admin/appointments/calendar/add-service" element={<AdminCalendarAddServicePage />} />
             <Route path="/admin/appointments/services" element={<Navigate to="/admin/appointments" replace />} />
             <Route path="/admin/services" element={<Navigate to="/admin/appointments" replace />} />
             <Route path="/admin/appointments/:id" element={<AdminMasterAppointmentDetailsPage />} />

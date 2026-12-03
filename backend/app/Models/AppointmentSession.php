@@ -69,6 +69,10 @@ class AppointmentSession extends Model
         'image',
         'session_date',
         'session_time',
+        'duration_minutes',
+        'room',
+        'request_preference',
+        'session_notes',
         'staff_id',
         'executed_by_staff_id',
         'staff_commission',
@@ -151,6 +155,7 @@ class AppointmentSession extends Model
     {
         return [
             'session_number' => 'integer',
+            'duration_minutes' => 'integer',
             'consultation_fee' => 'decimal:2',
             'session_date' => 'date:Y-m-d',
             'staff_commission' => 'decimal:2',
