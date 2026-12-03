@@ -21,6 +21,7 @@ import {
   Globe,
   MapPin,
   Phone,
+  IndianRupee,
 } from 'lucide-react';
 import adminInventoryService from '../../../services/adminInventoryService';
 import { useToast } from '../../../context/ToastContext';
@@ -46,6 +47,8 @@ export default function AdminProductCreatePage() {
     product_name: '',
     business_unit: 'Piece',
     product_unit: 1,
+    buy_price: '',
+    mrp: '',
     low_stock_threshold: 10,
     product_type: 'Consumable',
     custom_product_type: '',
@@ -110,7 +113,7 @@ export default function AdminProductCreatePage() {
         }
 
         // Auto-select newly created category or brand if URL params present
-        const newCatId = searchParams.get('new_category_id');
+        const newCatId = searchParams.get('new_category_id') || searchParams.get('category_id');
         if (newCatId) {
           setFormData((prev) => ({ ...prev, category_id: String(newCatId) }));
         }
@@ -120,7 +123,7 @@ export default function AdminProductCreatePage() {
           setFormData((prev) => ({ ...prev, brand_id: String(newBrandId) }));
         }
       } catch {
-        toast.error('Failed to load clinics, categories or brands.');
+        toast.error('Failed to load clinics, categories or sub-categories.');
       } finally {
         setIsLoadingDropdowns(false);
       }
@@ -133,9 +136,41 @@ export default function AdminProductCreatePage() {
     (c) => String(c.id) === String(formData.clinic_id)
   ) || null;
 
+  const selectedCategory = categories.find(
+    (c) => String(c.id) === String(formData.category_id)
+  ) || null;
+  const isRetailCategory =
+    (selectedCategory?.slug || '').toLowerCase().includes('retail') ||
+    (selectedCategory?.name || '').toLowerCase().includes('retail');
+
+  const filteredBrands = formData.category_id
+    ? brands.filter((b) => String(b.category_id) === String(formData.category_id))
+    : [];
+
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+    if (name === 'category_id') {
+      const nextCat = categories.find((c) => String(c.id) === String(value));
+      const nextIsRetail =
+        (nextCat?.slug || '').toLowerCase().includes('retail') ||
+        (nextCat?.name || '').toLowerCase().includes('retail');
+
+      setFormData((prev) => {
+        const currentBrand = brands.find((b) => String(b.id) === String(prev.brand_id));
+        const shouldResetBrand =
+          !value || !currentBrand || String(currentBrand.category_id) !== String(value);
+        return {
+          ...prev,
+          category_id: value,
+          brand_id: shouldResetBrand ? '' : prev.brand_id,
+          mrp: nextIsRetail ? prev.mrp : '',
+        };
+      });
+      setErrors((prev) => ({ ...prev, category_id: null, buy_price: null, mrp: null }));
+      return;
+    } else {
+      setFormData((prev) => ({ ...prev, [name]: value }));
+    }
     if (errors[name]) {
       setErrors((prev) => ({ ...prev, [name]: null }));
     }
@@ -201,15 +236,11 @@ export default function AdminProductCreatePage() {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  // Quick navigation to Category / Brand creation with state saving
-  const handleRedirectCreateCategory = () => {
-    sessionStorage.setItem('product_create_draft', JSON.stringify(formData));
-    navigate('/admin/inventory/categories/create?from=product_create');
-  };
-
+  // Quick navigation to Sub-Category creation with state saving
   const handleRedirectCreateBrand = () => {
     sessionStorage.setItem('product_create_draft', JSON.stringify(formData));
-    navigate('/admin/inventory/brands/create?from=product_create');
+    const categoryQuery = formData.category_id ? `&category_id=${formData.category_id}` : '';
+    navigate(`/admin/inventory/brands/create?from=product_create${categoryQuery}`);
   };
 
   // Save product
@@ -230,6 +261,16 @@ export default function AdminProductCreatePage() {
     if (formData.low_stock_threshold !== '' && formData.low_stock_threshold !== null && (isNaN(formData.low_stock_threshold) || parseInt(formData.low_stock_threshold, 10) < 1)) {
       errs.low_stock_threshold = 'Please enter a valid alert threshold (minimum 1).';
     }
+    if (isRetailCategory) {
+      if (formData.buy_price === '' || formData.buy_price === null || isNaN(formData.buy_price) || Number(formData.buy_price) < 0) {
+        errs.buy_price = 'Price is required for Retail Products.';
+      }
+      if (formData.mrp === '' || formData.mrp === null || isNaN(formData.mrp) || Number(formData.mrp) < 0) {
+        errs.mrp = 'Selling Price / MRP is required for Retail Products.';
+      }
+    } else if (formData.buy_price !== '' && formData.buy_price !== null && (isNaN(formData.buy_price) || Number(formData.buy_price) < 0)) {
+      errs.buy_price = 'Please enter a valid price.';
+    }
 
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
@@ -245,6 +286,12 @@ export default function AdminProductCreatePage() {
       payload.append('product_name', formData.product_name.trim());
       payload.append('business_unit', formData.business_unit.trim());
       payload.append('product_unit', parseInt(formData.product_unit, 10) || 1);
+      if (formData.buy_price !== '' && formData.buy_price !== null) {
+        payload.append('buy_price', formData.buy_price);
+      }
+      if (isRetailCategory && formData.mrp !== '' && formData.mrp !== null) {
+        payload.append('mrp', formData.mrp);
+      }
       payload.append('low_stock_threshold', parseInt(formData.low_stock_threshold, 10) || 10);
       payload.append('product_type', formData.product_type || 'Consumable');
       payload.append('status', formData.status);
@@ -264,6 +311,8 @@ export default function AdminProductCreatePage() {
           product_name: '',
           business_unit: formData.business_unit,
           product_unit: 1,
+          buy_price: '',
+          mrp: '',
           low_stock_threshold: 10,
           product_type: formData.product_type,
           custom_product_type: '',
@@ -448,7 +497,7 @@ export default function AdminProductCreatePage() {
                   2. Product Classification
                 </h2>
                 <p className="text-[11px] text-slate-400 font-normal">
-                  Assign clinical category tiers and certified manufacturing brand.
+                  Assign clinical category tiers and product sub-category.
                 </p>
               </div>
             </div>
@@ -488,42 +537,35 @@ export default function AdminProductCreatePage() {
                     <span>{Array.isArray(errors.category_id) ? errors.category_id[0] : errors.category_id}</span>
                   </p>
                 )}
-
-                {/* Button below dropdown: + Create Category */}
-                <div className="mt-2 flex items-center justify-between">
-                  <span className="text-[11px] text-slate-400">Category missing?</span>
-                  <button
-                    type="button"
-                    onClick={handleRedirectCreateCategory}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline cursor-pointer font-display"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>+ Create Category</span>
-                  </button>
-                </div>
               </div>
 
-              {/* FIELD 2: Select Brand */}
+              {/* FIELD 2: Select Sub-Category */}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Select Brand <span className="text-slate-400 font-normal">(Optional)</span>
+                  Select Sub-Category <span className="text-slate-400 font-normal">(Optional)</span>
                 </label>
                 <div className="relative">
                   <select
                     name="brand_id"
                     value={formData.brand_id}
                     onChange={handleChange}
-                    disabled={isSubmitting || isLoadingDropdowns}
-                    className={`w-full px-4 py-2.5 text-xs bg-slate-50/80 hover:bg-slate-50 border rounded-2xl focus:outline-none focus:ring-2 transition-all font-normal text-slate-900 ${
+                    disabled={isSubmitting || isLoadingDropdowns || !formData.category_id}
+                    className={`w-full px-4 py-2.5 text-xs bg-slate-50/80 hover:bg-slate-50 border rounded-2xl focus:outline-none focus:ring-2 transition-all font-normal text-slate-900 disabled:opacity-60 disabled:cursor-not-allowed ${
                       errors.brand_id
                         ? 'border-rose-400 focus:ring-rose-500/20'
                         : 'border-slate-200 focus:border-blue-600 focus:ring-blue-500/20'
                     }`}
                   >
                     <option value="">
-                      {isLoadingDropdowns ? 'Loading brands...' : 'Choose a brand (or Generic)...'}
+                      {isLoadingDropdowns
+                        ? 'Loading sub-categories...'
+                        : !formData.category_id
+                        ? 'Select a category first...'
+                        : filteredBrands.length === 0
+                        ? 'No sub-categories in this category'
+                        : 'Choose a sub-category (or None)...'}
                     </option>
-                    {brands.map((b) => (
+                    {filteredBrands.map((b) => (
                       <option key={b.id} value={b.id}>
                         {b.name}
                       </option>
@@ -537,16 +579,16 @@ export default function AdminProductCreatePage() {
                   </p>
                 )}
 
-                {/* Button below dropdown: + Create Brand */}
+                {/* Button below dropdown: + Create Sub-Category */}
                 <div className="mt-2 flex items-center justify-between">
-                  <span className="text-[11px] text-slate-400">Brand missing?</span>
+                  <span className="text-[11px] text-slate-400">Sub-category missing?</span>
                   <button
                     type="button"
                     onClick={handleRedirectCreateBrand}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700 hover:underline cursor-pointer font-display"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>+ Create Brand</span>
+                    <span>+ Create Sub-Category</span>
                   </button>
                 </div>
               </div>
@@ -810,6 +852,83 @@ export default function AdminProductCreatePage() {
                   </p>
                 )}
               </div>
+
+              {/* FIELD 6B: Price (Buy / Cost Price) */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Price (₹){' '}
+                    {isRetailCategory ? (
+                      <span className="text-rose-500">*</span>
+                    ) : (
+                      <span className="text-slate-400 font-normal">(Optional)</span>
+                    )}
+                  </label>
+                  <span className="text-[11px] text-slate-400 font-mono">Unit Price</span>
+                </div>
+                <div className="relative">
+                  <IndianRupee className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="number"
+                    name="buy_price"
+                    min="0"
+                    step="0.01"
+                    value={formData.buy_price}
+                    onChange={handleChange}
+                    placeholder="0.00"
+                    disabled={isSubmitting}
+                    required={isRetailCategory}
+                    className={`w-full pl-9 pr-4 py-2.5 text-xs bg-slate-50/80 hover:bg-slate-50 border rounded-2xl focus:outline-none focus:ring-2 transition-all font-mono font-bold text-slate-900 ${
+                      errors.buy_price
+                        ? 'border-rose-400 focus:ring-rose-500/20'
+                        : 'border-slate-200 focus:border-blue-600 focus:ring-blue-500/20'
+                    }`}
+                  />
+                </div>
+                {errors.buy_price && (
+                  <p className="text-[11px] text-rose-500 mt-1 font-normal flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{Array.isArray(errors.buy_price) ? errors.buy_price[0] : errors.buy_price}</span>
+                  </p>
+                )}
+              </div>
+
+              {/* FIELD 6C: Selling Price / MRP (Shown & Required for Retail Products) */}
+              {isRetailCategory && (
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Selling Price / MRP (₹) <span className="text-rose-500">*</span>
+                    </label>
+                    <span className="text-[11px] text-emerald-600 font-mono font-semibold">Retail MRP</span>
+                  </div>
+                  <div className="relative">
+                    <IndianRupee className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="number"
+                      name="mrp"
+                      min="0"
+                      step="0.01"
+                      value={formData.mrp}
+                      onChange={handleChange}
+                      placeholder="0.00"
+                      disabled={isSubmitting}
+                      required
+                      className={`w-full pl-9 pr-4 py-2.5 text-xs bg-emerald-50/40 hover:bg-emerald-50/60 border rounded-2xl focus:outline-none focus:ring-2 transition-all font-mono font-bold text-slate-900 ${
+                        errors.mrp
+                          ? 'border-rose-400 focus:ring-rose-500/20'
+                          : 'border-emerald-200 focus:border-emerald-600 focus:ring-emerald-500/20'
+                      }`}
+                    />
+                  </div>
+                  {errors.mrp && (
+                    <p className="text-[11px] text-rose-500 mt-1 font-normal flex items-center gap-1">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{Array.isArray(errors.mrp) ? errors.mrp[0] : errors.mrp}</span>
+                    </p>
+                  )}
+                </div>
+              )}
 
               {/* FIELD 7: Status */}
               <div className="sm:col-span-2">

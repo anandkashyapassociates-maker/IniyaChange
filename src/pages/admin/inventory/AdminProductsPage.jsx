@@ -222,12 +222,12 @@ export default function AdminProductsPage() {
       ),
     },
     {
-      header: 'BRAND',
+      header: 'SUB-CATEGORY',
       className: 'w-[14%]',
       render: (p) => (
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-indigo-50/70 text-indigo-700 border border-indigo-200/60 max-w-full">
           <Bookmark className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-          <span className="truncate">{p.brand?.name || 'Generic / None'}</span>
+          <span className="truncate">{p.brand?.name || 'None'}</span>
         </span>
       ),
     },
@@ -468,7 +468,7 @@ export default function AdminProductsPage() {
                   }}
                   className="w-full pl-9 pr-3.5 py-2.5 text-xs bg-slate-50/80 hover:bg-slate-50 border border-slate-200 rounded-2xl focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 text-slate-700 font-medium transition-all"
                 >
-                  <option value="">All Brands</option>
+                  <option value="">All Sub-Categories</option>
                   {brands.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name}
@@ -664,11 +664,11 @@ export default function AdminProductsPage() {
 
                 <div className="p-3.5 rounded-2xl bg-slate-50/80 border border-slate-200/70">
                   <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider micro-label">
-                    Brand
+                    Sub-Category
                   </div>
                   <div className="text-xs font-bold text-slate-800 mt-1 flex items-center gap-1.5">
                     <Bookmark className="w-3.5 h-3.5 text-indigo-600" />
-                    <span>{viewProduct.brand?.name || 'Generic / None'}</span>
+                    <span>{viewProduct.brand?.name || 'None'}</span>
                   </div>
                 </div>
 

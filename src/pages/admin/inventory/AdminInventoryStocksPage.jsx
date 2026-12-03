@@ -26,6 +26,7 @@ import {
   User,
   Calendar,
   MapPin,
+  Tag,
 } from 'lucide-react';
 import DataTable from '../../../components/DataTable';
 import adminInventoryService from '../../../services/adminInventoryService';
@@ -383,13 +384,21 @@ export default function AdminInventoryStocksPage() {
             <span className="text-xs font-bold text-slate-900 block truncate" title={p.product_name}>
               {p.product_name}
             </span>
-            <div className="flex items-center gap-2 mt-0.5">
-              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-50 text-blue-700 border border-blue-200/60 truncate max-w-[120px]">
-                {p.category?.name || 'General'}
+            <div className="flex flex-wrap items-center gap-1.5 mt-1">
+              <span
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200/70 whitespace-nowrap"
+                title={`Category: ${p.category?.name || 'General'}`}
+              >
+                <Tag className="w-2.5 h-2.5 text-blue-600 shrink-0" />
+                <span>Category: {p.category?.name || 'General'}</span>
               </span>
               {p.brand?.name && (
-                <span className="text-[10px] text-slate-500 font-normal truncate max-w-[100px]">
-                  • {p.brand.name}
+                <span
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-indigo-50/70 text-indigo-700 border border-indigo-200/60 whitespace-nowrap"
+                  title={`Sub-Category: ${p.brand.name}`}
+                >
+                  <Layers className="w-2.5 h-2.5 text-indigo-500 shrink-0" />
+                  <span>{p.brand.name}</span>
                 </span>
               )}
             </div>
@@ -541,21 +550,35 @@ export default function AdminInventoryStocksPage() {
     {
       header: 'LESS INVENTORY',
       className: 'w-[13%] text-center',
-      render: (p) => (
-        <button
-          onClick={() => openIssueStockModal(p)}
-          disabled={(p.quantity ?? 0) <= 0}
-          className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-2xs transition-all whitespace-nowrap ${
-            (p.quantity ?? 0) <= 0
-              ? 'bg-slate-50 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
-              : 'bg-amber-50 hover:bg-amber-600 text-amber-700 hover:text-white border border-amber-200/80 cursor-pointer'
-          }`}
-          title={(p.quantity ?? 0) <= 0 ? 'No stock available to less' : 'Less / Deduct Inventory Stock'}
-        >
-          <Minus className="w-3.5 h-3.5 shrink-0" />
-          <span>Less Inventory</span>
-        </button>
-      ),
+      render: (p) => {
+        const catSlug = (p.category?.slug || '').trim().toLowerCase();
+        const catName = (p.category?.name || '').trim().toLowerCase();
+        const canLessInventory =
+          catSlug === 'consumables' ||
+          catSlug === 'consumable' ||
+          catName === 'consumables' ||
+          catName === 'consumable';
+
+        if (!canLessInventory) {
+          return <span className="text-xs text-slate-300 font-medium select-none">—</span>;
+        }
+
+        return (
+          <button
+            onClick={() => openIssueStockModal(p)}
+            disabled={(p.quantity ?? 0) <= 0}
+            className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-2xs transition-all whitespace-nowrap ${
+              (p.quantity ?? 0) <= 0
+                ? 'bg-slate-50 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
+                : 'bg-amber-50 hover:bg-amber-600 text-amber-700 hover:text-white border border-amber-200/80 cursor-pointer'
+            }`}
+            title={(p.quantity ?? 0) <= 0 ? 'No stock available to less' : 'Less / Deduct Inventory Stock'}
+          >
+            <Minus className="w-3.5 h-3.5 shrink-0" />
+            <span>Less Inventory</span>
+          </button>
+        );
+      },
     },
     {
       header: 'DETAILS',
@@ -686,7 +709,7 @@ export default function AdminInventoryStocksPage() {
               }}
               className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:border-blue-500 focus:outline-hidden transition-all text-slate-700 font-medium"
             >
-              <option value="">All Brands</option>
+              <option value="">All Sub-Categories</option>
               {brands.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
@@ -1112,6 +1135,8 @@ export default function AdminInventoryStocksPage() {
                   <span className="font-semibold text-slate-700 truncate">
                     {issueModal.product.clinic?.name || 'Iniya Clinic'}
                   </span>
+                  <span>•</span>
+                  <span>Category: {issueModal.product.category?.name || 'General'}</span>
                   <span>•</span>
                   <span>Unit: {issueModal.product.business_unit || 'Piece'}</span>
                   <span>•</span>

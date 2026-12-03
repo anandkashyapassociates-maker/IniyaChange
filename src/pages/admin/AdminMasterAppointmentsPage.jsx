@@ -23,7 +23,6 @@ import adminInventoryService from '../../services/adminInventoryService';
 import DataTable from '../../components/DataTable';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import AppointmentReceiptModal from '../../components/admin/AppointmentReceiptModal';
-import AppointmentCollectionModal from '../../components/admin/AppointmentCollectionModal';
 import { useToast } from '../../context/ToastContext';
 import { useAdminAuth } from '../../features/auth/AdminAuthContext';
 
@@ -82,18 +81,19 @@ export default function AdminMasterAppointmentsPage() {
   const [deleteId, setDeleteId] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
-  // Payment Collection & Receipt Modal States
-  const [collectionModal, setCollectionModal] = useState({ isOpen: false, appointment: null });
+  // Receipt Modal State
   const [receiptModal, setReceiptModal] = useState({ isOpen: false, appointment: null, payment: null, type: 'master' });
 
   const handleOpenCollectionModal = (row) => {
-    setCollectionModal({ isOpen: true, appointment: row });
+    navigate(`/admin/appointments/${row.id}/collection`, {
+      state: { from: '/admin/appointments' },
+    });
   };
 
   const handleOpenReceipt = (payment, appt) => {
     setReceiptModal({
       isOpen: true,
-      appointment: appt || collectionModal.appointment,
+      appointment: appt,
       payment: payment || null,
       type: payment ? 'payment' : 'master',
     });
@@ -738,18 +738,6 @@ export default function AdminMasterAppointmentsPage() {
         onConfirm={handleDeleteConfirm}
         onCancel={() => setDeleteId(null)}
         isLoading={deleting}
-      />
-
-      {/* Patient Payment Collection Popup Modal */}
-      <AppointmentCollectionModal
-        isOpen={collectionModal.isOpen}
-        onClose={() => setCollectionModal({ isOpen: false, appointment: null })}
-        appointment={collectionModal.appointment}
-        onPaymentSuccess={() => {
-          fetchAppointments();
-          fetchStats();
-        }}
-        onOpenReceipt={(payment, appt) => handleOpenReceipt(payment, appt)}
       />
 
       {/* Master Appointment Payment Receipt Modal */}

@@ -21,7 +21,7 @@ class InventoryBrandController extends Controller
         $query = InventoryBrand::where(function ($q) {
             $q->whereNull('product_type')->orWhere('product_type', '!=', 'Selling');
         })
-            ->with('creator:id,name,email')
+            ->with(['creator:id,name,email', 'category:id,name,slug'])
             ->withCount('products')
             ->withExists(['products as has_used_products' => fn ($q) => $q->where('is_used', true)]);
 
@@ -29,8 +29,15 @@ class InventoryBrandController extends Controller
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
                     ->orWhere('slug', 'like', "%{$search}%")
-                    ->orWhere('description', 'like', "%{$search}%");
+                    ->orWhere('description', 'like', "%{$search}%")
+                    ->orWhereHas('category', function ($cq) use ($search) {
+                        $cq->where('name', 'like', "%{$search}%");
+                    });
             });
+        }
+
+        if ($categoryId = $request->input('category_id')) {
+            $query->where('category_id', $categoryId);
         }
 
         if ($request->has('status') && $request->input('status') !== '' && $request->input('status') !== 'all') {
@@ -46,14 +53,19 @@ class InventoryBrandController extends Controller
     /**
      * Compact dropdown options for product forms.
      */
-    public function dropdown(): JsonResponse
+    public function dropdown(Request $request): JsonResponse
     {
-        $brands = InventoryBrand::active()
+        $query = InventoryBrand::active()
             ->where(function ($q) {
                 $q->whereNull('product_type')->orWhere('product_type', '!=', 'Selling');
-            })
-            ->orderBy('name', 'asc')
-            ->get(['id', 'name', 'slug']);
+            });
+
+        if ($categoryId = $request->input('category_id')) {
+            $query->where('category_id', $categoryId);
+        }
+
+        $brands = $query->orderBy('name', 'asc')
+            ->get(['id', 'category_id', 'name', 'slug']);
 
         return response()->json($brands);
     }
@@ -64,12 +76,23 @@ class InventoryBrandController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
+            'category_id' => [
+                'required',
+                'integer',
+                Rule::exists('inventory_categories', 'id')->where(function ($q) {
+                    $q->whereNull('deleted_at')
+                        ->where(function ($tq) {
+                            $tq->whereNull('product_type')->orWhere('product_type', '!=', 'Selling');
+                        });
+                }),
+            ],
             'name' => [
                 'required',
                 'string',
                 'max:255',
-                Rule::unique('inventory_brands', 'name')->where(function ($q) {
-                    $q->whereNull('deleted_at')
+                Rule::unique('inventory_brands', 'name')->where(function ($q) use ($request) {
+                    $q->where('category_id', $request->input('category_id'))
+                        ->whereNull('deleted_at')
                         ->where(function ($tq) {
                             $tq->whereNull('product_type')->orWhere('product_type', '!=', 'Selling');
                         });
@@ -79,8 +102,10 @@ class InventoryBrandController extends Controller
             'status' => ['nullable', 'in:active,inactive'],
             'logo' => ['nullable', 'file', 'mimes:jpeg,png,jpg,webp', 'max:5120'],
         ], [
-            'logo.max' => 'Brand logo cannot exceed 5MB.',
-            'logo.mimes' => 'Brand logo must be of type: JPG, JPEG, PNG, or WEBP.',
+            'category_id.required' => 'Please select a category.',
+            'category_id.exists' => 'Selected category is invalid.',
+            'logo.max' => 'Logo cannot exceed 5MB.',
+            'logo.mimes' => 'Logo must be of type: JPG, JPEG, PNG, or WEBP.',
         ]);
 
         $logoPath = null;
@@ -100,6 +125,7 @@ class InventoryBrandController extends Controller
 
         $brand = InventoryBrand::create([
             'product_type' => 'Consumable',
+            'category_id' => $validated['category_id'],
             'name' => $validated['name'],
             'slug' => $slug,
             'description' => $validated['description'] ?? null,
@@ -113,14 +139,14 @@ class InventoryBrandController extends Controller
                 'admin',
                 $admin->id,
                 'inventory_brand_created',
-                "Admin '{$admin->name}' created inventory brand '{$brand->name}'.",
+                "Admin '{$admin->name}' created inventory sub-category '{$brand->name}'.",
                 $request
             );
         }
 
         return response()->json([
-            'message' => "Brand '{$brand->name}' created successfully.",
-            'brand' => $brand->load('creator:id,name,email')->loadCount('products'),
+            'message' => "Sub-category '{$brand->name}' created successfully.",
+            'brand' => $brand->load(['creator:id,name,email', 'category:id,name,slug'])->loadCount('products'),
         ], 201);
     }
 
@@ -129,7 +155,7 @@ class InventoryBrandController extends Controller
      */
     public function show(int $id): JsonResponse
     {
-        $brand = InventoryBrand::with('creator:id,name,email')
+        $brand = InventoryBrand::with(['creator:id,name,email', 'category:id,name,slug'])
             ->withCount('products')
             ->findOrFail($id);
 
@@ -150,14 +176,25 @@ class InventoryBrandController extends Controller
         }
 
         $validated = $request->validate([
+            'category_id' => [
+                'required',
+                'integer',
+                Rule::exists('inventory_categories', 'id')->where(function ($q) {
+                    $q->whereNull('deleted_at')
+                        ->where(function ($tq) {
+                            $tq->whereNull('product_type')->orWhere('product_type', '!=', 'Selling');
+                        });
+                }),
+            ],
             'name' => [
                 'required',
                 'string',
                 'max:255',
                 Rule::unique('inventory_brands', 'name')
                     ->ignore($brand->id)
-                    ->where(function ($q) {
-                        $q->whereNull('deleted_at')
+                    ->where(function ($q) use ($request) {
+                        $q->where('category_id', $request->input('category_id'))
+                            ->whereNull('deleted_at')
                             ->where(function ($tq) {
                                 $tq->whereNull('product_type')->orWhere('product_type', '!=', 'Selling');
                             });
@@ -167,6 +204,9 @@ class InventoryBrandController extends Controller
             'status' => ['nullable', 'in:active,inactive'],
             'logo' => ['nullable', 'file', 'mimes:jpeg,png,jpg,webp', 'max:5120'],
             'remove_logo' => ['sometimes', 'boolean'],
+        ], [
+            'category_id.required' => 'Please select a category.',
+            'category_id.exists' => 'Selected category is invalid.',
         ]);
 
         $logoPath = $brand->logo;
@@ -192,6 +232,7 @@ class InventoryBrandController extends Controller
         }
 
         $brand->update([
+            'category_id' => $validated['category_id'],
             'name' => $validated['name'],
             'slug' => $slug,
             'description' => $validated['description'] ?? null,
@@ -205,14 +246,14 @@ class InventoryBrandController extends Controller
                 'admin',
                 $admin->id,
                 'inventory_brand_updated',
-                "Admin '{$admin->name}' updated inventory brand '{$brand->name}'.",
+                "Admin '{$admin->name}' updated inventory sub-category '{$brand->name}'.",
                 $request
             );
         }
 
         return response()->json([
-            'message' => "Brand '{$brand->name}' updated successfully.",
-            'brand' => $brand->fresh()->load('creator:id,name,email')->loadCount('products'),
+            'message' => "Sub-category '{$brand->name}' updated successfully.",
+            'brand' => $brand->fresh()->load(['creator:id,name,email', 'category:id,name,slug'])->loadCount('products'),
         ]);
     }
 

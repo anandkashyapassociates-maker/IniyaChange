@@ -4,11 +4,13 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AdminActivityLog;
+use App\Models\InventoryCategory;
 use App\Models\InventoryProduct;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 class ProductController extends Controller
 {
@@ -68,11 +70,27 @@ class ProductController extends Controller
         return response()->json($products);
     }
 
+    private function isRetailCategoryId($categoryId): bool
+    {
+        if (! $categoryId) {
+            return false;
+        }
+        $category = InventoryCategory::find($categoryId);
+        if (! $category) {
+            return false;
+        }
+
+        return str_contains(strtolower((string) $category->slug), 'retail')
+            || str_contains(strtolower((string) $category->name), 'retail');
+    }
+
     /**
      * Store a newly created product.
      */
     public function store(Request $request): JsonResponse
     {
+        $isRetail = $this->isRetailCategoryId($request->input('category_id'));
+
         $validated = $request->validate([
             'clinic_id' => ['nullable', 'integer', 'exists:clinics,id'],
             'category_id' => ['required', 'exists:inventory_categories,id'],
@@ -80,6 +98,8 @@ class ProductController extends Controller
             'product_name' => ['required', 'string', 'max:255'],
             'business_unit' => ['required', 'string', 'max:50'],
             'product_unit' => ['nullable', 'integer', 'min:1'],
+            'buy_price' => [Rule::requiredIf($isRetail), 'nullable', 'numeric', 'min:0'],
+            'mrp' => [Rule::requiredIf($isRetail), 'nullable', 'numeric', 'min:0'],
             'low_stock_threshold' => ['nullable', 'integer', 'min:1'],
             'product_type' => ['nullable', 'string', 'max:50'],
             'custom_product_type' => ['nullable', 'string', 'max:100'],
@@ -90,6 +110,8 @@ class ProductController extends Controller
             'category_id.required' => 'Please select a product category.',
             'category_id.exists' => 'Selected category is invalid.',
             'brand_id.exists' => 'Selected brand is invalid.',
+            'buy_price.required' => 'Price is required for Retail Products.',
+            'mrp.required' => 'Selling Price / MRP is required for Retail Products.',
             'product_image.max' => 'Product image size cannot exceed 5MB.',
             'product_image.mimes' => 'Image must be JPG, JPEG, PNG, or WEBP.',
             'custom_product_type.required_if' => 'Please specify the custom product type.',
@@ -97,13 +119,19 @@ class ProductController extends Controller
 
         $admin = $request->user();
 
-        $product = DB::transaction(function () use ($request, $validated, $admin) {
+        $product = DB::transaction(function () use ($request, $validated, $admin, $isRetail) {
             $imagePath = null;
             if ($request->hasFile('product_image')) {
                 $imagePath = $request->file('product_image')->store('inventory/products', 'public');
             }
 
             $clinicId = $admin->clinic_id ?? $validated['clinic_id'] ?? \App\Models\Clinic::orderBy('id')->value('id');
+            $buyPrice = isset($validated['buy_price']) && $validated['buy_price'] !== ''
+                ? (float) $validated['buy_price']
+                : null;
+            $mrp = $isRetail && isset($validated['mrp']) && $validated['mrp'] !== ''
+                ? (float) $validated['mrp']
+                : null;
 
             return InventoryProduct::create([
                 'clinic_id' => $clinicId,
@@ -113,6 +141,10 @@ class ProductController extends Controller
                 'product_name' => $validated['product_name'],
                 'business_unit' => $validated['business_unit'],
                 'product_unit' => isset($validated['product_unit']) ? (int) $validated['product_unit'] : 1,
+                'buy_price' => $buyPrice,
+                'average_price' => $buyPrice,
+                'mrp' => $mrp,
+                'selling_price' => $mrp,
                 'low_stock_threshold' => isset($validated['low_stock_threshold']) ? (int) $validated['low_stock_threshold'] : 10,
                 'product_type' => ! empty($validated['product_type']) && $validated['product_type'] !== 'Selling' ? $validated['product_type'] : 'Consumable',
                 'custom_product_type' => ($validated['product_type'] ?? null) === 'Other' ? ($validated['custom_product_type'] ?? null) : null,
@@ -173,6 +205,8 @@ class ProductController extends Controller
             ], 403);
         }
 
+        $isRetail = $this->isRetailCategoryId($request->input('category_id'));
+
         $validated = $request->validate([
             'clinic_id' => ['sometimes', 'nullable', 'integer', 'exists:clinics,id'],
             'category_id' => ['required', 'exists:inventory_categories,id'],
@@ -180,17 +214,22 @@ class ProductController extends Controller
             'product_name' => ['required', 'string', 'max:255'],
             'business_unit' => ['required', 'string', 'max:50'],
             'product_unit' => ['nullable', 'integer', 'min:1'],
+            'buy_price' => [Rule::requiredIf($isRetail), 'nullable', 'numeric', 'min:0'],
+            'mrp' => [Rule::requiredIf($isRetail), 'nullable', 'numeric', 'min:0'],
             'low_stock_threshold' => ['nullable', 'integer', 'min:1'],
             'product_type' => ['nullable', 'string', 'max:50'],
             'custom_product_type' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', 'in:active,inactive'],
             'product_image' => ['nullable', 'file', 'mimes:jpeg,png,jpg,webp', 'max:5120'],
             'remove_image' => ['sometimes', 'boolean'],
+        ], [
+            'buy_price.required' => 'Price is required for Retail Products.',
+            'mrp.required' => 'Selling Price / MRP is required for Retail Products.',
         ]);
 
         $admin = $request->user();
 
-        DB::transaction(function () use ($request, $product, $validated) {
+        DB::transaction(function () use ($request, $product, $validated, $isRetail) {
             $imagePath = $product->product_image;
 
             if ($request->hasFile('product_image')) {
@@ -205,6 +244,13 @@ class ProductController extends Controller
                 $imagePath = null;
             }
 
+            $buyPrice = array_key_exists('buy_price', $validated)
+                ? ($validated['buy_price'] !== null && $validated['buy_price'] !== '' ? (float) $validated['buy_price'] : null)
+                : $product->buy_price;
+            $mrp = $isRetail
+                ? (isset($validated['mrp']) && $validated['mrp'] !== '' ? (float) $validated['mrp'] : $product->mrp)
+                : (array_key_exists('mrp', $validated) && $validated['mrp'] !== null && $validated['mrp'] !== '' ? (float) $validated['mrp'] : $product->mrp);
+
             $dataToUpdate = [
                 'category_id' => $validated['category_id'],
                 'brand_id' => $validated['brand_id'] ?? null,
@@ -212,11 +258,18 @@ class ProductController extends Controller
                 'product_name' => $validated['product_name'],
                 'business_unit' => $validated['business_unit'],
                 'product_unit' => isset($validated['product_unit']) ? (int) $validated['product_unit'] : ($product->product_unit ?? 1),
+                'buy_price' => $buyPrice,
+                'mrp' => $mrp,
+                'selling_price' => $mrp,
                 'low_stock_threshold' => isset($validated['low_stock_threshold']) ? (int) $validated['low_stock_threshold'] : ($product->low_stock_threshold ?? 10),
                 'product_type' => ! empty($validated['product_type']) ? $validated['product_type'] : ($product->product_type ?? 'Standard'),
                 'custom_product_type' => ($validated['product_type'] ?? $product->product_type) === 'Other' ? ($validated['custom_product_type'] ?? $product->custom_product_type) : null,
                 'status' => $validated['status'] ?? $product->status,
             ];
+
+            if ($product->average_price === null && $buyPrice !== null) {
+                $dataToUpdate['average_price'] = $buyPrice;
+            }
 
             if (array_key_exists('clinic_id', $validated) && $validated['clinic_id']) {
                 $dataToUpdate['clinic_id'] = $validated['clinic_id'];

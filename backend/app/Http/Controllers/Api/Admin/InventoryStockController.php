@@ -22,7 +22,7 @@ class InventoryStockController extends Controller
     {
         $query = InventoryProduct::consumableInventory()->with([
             'clinic:id,clinic_code,name,branch_name,location,city',
-            'category:id,name',
+            'category:id,name,slug',
             'brand:id,name',
             'vendor:id,vendor_code,vendor_name,company_name',
             'creator:id,name,email',
@@ -277,7 +277,15 @@ class InventoryStockController extends Controller
      */
     public function issueStock(Request $request, int $id): JsonResponse
     {
-        $product = InventoryProduct::findOrFail($id);
+        $product = InventoryProduct::with('category:id,name,slug')->findOrFail($id);
+
+        $catSlug = strtolower(trim((string) ($product->category->slug ?? '')));
+        $catName = strtolower(trim((string) ($product->category->name ?? '')));
+        if (! in_array($catSlug, ['consumable', 'consumables'], true) && ! in_array($catName, ['consumable', 'consumables'], true)) {
+            return response()->json([
+                'message' => 'Less Inventory is only allowed for Consumables category products.',
+            ], 422);
+        }
 
         $validated = $request->validate([
             'quantity' => ['required', 'integer', 'min:1'],
@@ -347,7 +355,7 @@ class InventoryStockController extends Controller
         return response()->json([
             'message' => "Successfully issued {$quantityToIssue} units of '{$product->product_name}'. Remaining available stock: {$newQty}.",
             'product' => $product->fresh()->load([
-                'category:id,name',
+                'category:id,name,slug',
                 'brand:id,name',
                 'vendor:id,vendor_code,vendor_name,company_name',
                 'inventoryUpdater:id,name,email',

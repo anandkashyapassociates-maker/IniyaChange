@@ -10,6 +10,7 @@ import {
   Calendar,
   Sparkles,
   Stethoscope,
+  FolderTree,
 } from 'lucide-react';
 import adminInventoryService from '../../../services/adminInventoryService';
 import LoadingState from '../../../components/LoadingState';
@@ -22,7 +23,10 @@ export default function AdminBrandEditPage() {
   const toast = useToast();
   const { user } = useAdminAuth();
 
+  const [categories, setCategories] = useState([]);
+
   const [formData, setFormData] = useState({
+    category_id: '',
     name: '',
     slug: '',
     description: '',
@@ -49,15 +53,21 @@ export default function AdminBrandEditPage() {
     async function loadBrand() {
       setIsLoading(true);
       try {
-        const brand = await adminInventoryService.getBrand(id);
+        const [brand, catsRes] = await Promise.all([
+          adminInventoryService.getBrand(id),
+          adminInventoryService.getCategoryDropdown(),
+        ]);
+
+        setCategories(Array.isArray(catsRes) ? catsRes : catsRes?.data || []);
 
         if (brand.created_by && user?.id && Number(brand.created_by) !== Number(user.id)) {
-          toast.error('Unauthorized: You can only edit brands created by you.');
+          toast.error('Unauthorized: You can only edit sub-categories created by you.');
           navigate('/admin/inventory/brands');
           return;
         }
 
         setFormData({
+          category_id: brand.category_id ? String(brand.category_id) : '',
           name: brand.name || '',
           slug: brand.slug || '',
           description: brand.description || '',
@@ -65,7 +75,7 @@ export default function AdminBrandEditPage() {
         setCreatorAdmin(brand.creator);
         setCreatedAt(brand.created_at);
       } catch (err) {
-        toast.error(err.response?.data?.message || 'Failed to load brand.');
+        toast.error(err.response?.data?.message || 'Failed to load sub-category.');
         navigate('/admin/inventory/brands');
       } finally {
         setIsLoading(false);
@@ -105,14 +115,22 @@ export default function AdminBrandEditPage() {
     setErrors({});
     setIsSubmitting(true);
 
+    const validationErrors = {};
+    if (!formData.category_id) {
+      validationErrors.category_id = 'Please select a category.';
+    }
     if (!formData.name?.trim()) {
-      setErrors({ name: 'Brand name is required.' });
+      validationErrors.name = 'Sub-category name is required.';
+    }
+    if (Object.keys(validationErrors).length > 0) {
+      setErrors(validationErrors);
       setIsSubmitting(false);
       return;
     }
 
     try {
       const payload = {
+        category_id: Number(formData.category_id),
         name: formData.name.trim(),
         slug: formData.slug?.trim() || undefined,
         description: formData.description?.trim() || null,
@@ -120,13 +138,13 @@ export default function AdminBrandEditPage() {
       };
 
       const res = await adminInventoryService.updateBrand(id, payload);
-      toast.success(res.message || `Brand '${formData.name}' updated successfully.`);
+      toast.success(res.message || `Sub-category '${formData.name}' updated successfully.`);
       navigate('/admin/inventory/brands');
     } catch (err) {
       if (err.response?.data?.errors) {
         setErrors(err.response.data.errors);
       } else {
-        toast.error(err.response?.data?.message || 'Failed to update brand.');
+        toast.error(err.response?.data?.message || 'Failed to update sub-category.');
       }
     } finally {
       setIsSubmitting(false);
@@ -134,7 +152,7 @@ export default function AdminBrandEditPage() {
   };
 
   if (isLoading) {
-    return <LoadingState message="Loading brand details..." />;
+    return <LoadingState message="Loading sub-category details..." />;
   }
 
   return (
@@ -147,7 +165,7 @@ export default function AdminBrandEditPage() {
             className="inline-flex items-center gap-1.5 text-xs font-semibold font-display text-slate-500 hover:text-blue-600 transition-colors mb-2"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Back to Inventory Brands</span>
+            <span>Back to Inventory Sub-Categories</span>
           </Link>
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-200/60 text-blue-700 text-xs font-semibold font-display">
@@ -156,10 +174,10 @@ export default function AdminBrandEditPage() {
             </span>
           </div>
           <h1 className="text-xl sm:text-2xl font-bold font-display text-slate-900 tracking-tight mt-1.5">
-            Edit Brand
+            Edit Sub-Category
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 font-normal mt-0.5 max-w-2xl leading-relaxed">
-            Update manufacturer profile, certified distribution lines, and catalog slug.
+            Update sub-category profile, classification scope, and catalog slug.
           </p>
         </div>
 
@@ -169,7 +187,7 @@ export default function AdminBrandEditPage() {
             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-semibold font-display shadow-md shadow-blue-500/20 hover:shadow-lg transition-all active:scale-98"
           >
             <Award className="w-4 h-4" />
-            <span>View Brands</span>
+            <span>View Sub-Categories</span>
           </Link>
         </div>
       </div>
@@ -190,7 +208,7 @@ export default function AdminBrandEditPage() {
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-bold text-slate-900">{creatorAdmin.name}</span>
                     <span className="text-[10px] text-emerald-600 font-semibold bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/60">
-                      Brand Creator
+                      Sub-Category Creator
                     </span>
                   </div>
                   <span className="text-[11px] text-slate-400 font-mono block">{creatorAdmin.email}</span>
@@ -220,19 +238,54 @@ export default function AdminBrandEditPage() {
               </div>
               <div>
                 <h2 className="text-xs font-bold text-slate-800 tracking-wider uppercase micro-label">
-                  1. Brand Identification
+                  1. Sub-Category Identification
                 </h2>
                 <p className="text-[11px] text-slate-400 font-normal">
-                  Unique manufacturer trademark name and system URL slug identifier.
+                  Unique sub-category name and system URL slug identifier.
                 </p>
               </div>
             </div>
 
             <div className="space-y-4">
-              {/* Brand Name */}
+              {/* Parent Category */}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Brand / Manufacturer Name <span className="text-rose-500">*</span>
+                  Select Category <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <FolderTree className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <select
+                    name="category_id"
+                    value={formData.category_id}
+                    onChange={handleChange}
+                    disabled={isSubmitting}
+                    required
+                    className={`w-full pl-10 pr-4 py-2.5 text-xs bg-slate-50/80 hover:bg-slate-50 border rounded-2xl focus:outline-none focus:ring-2 transition-all font-normal text-slate-900 ${
+                      errors.category_id
+                        ? 'border-rose-400 focus:ring-rose-500/20'
+                        : 'border-slate-200 focus:border-blue-600 focus:ring-blue-500/20'
+                    }`}
+                  >
+                    <option value="">Choose parent category...</option>
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {errors.category_id && (
+                  <p className="text-[11px] text-rose-500 mt-1.5 font-normal flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{Array.isArray(errors.category_id) ? errors.category_id[0] : errors.category_id}</span>
+                  </p>
+                )}
+              </div>
+
+              {/* Sub-Category Name */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Sub-Category Name <span className="text-rose-500">*</span>
                 </label>
                 <div className="relative">
                   <Tag className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -308,24 +361,24 @@ export default function AdminBrandEditPage() {
               </div>
               <div>
                 <h2 className="text-xs font-bold text-slate-800 tracking-wider uppercase micro-label">
-                  2. Brand Profile & Description
+                  2. Sub-Category Profile & Description
                 </h2>
                 <p className="text-[11px] text-slate-400 font-normal">
-                  Overview of brand lines, regulatory certifications, or supplier details.
+                  Overview of sub-category scope, usage guidelines, or classification details.
                 </p>
               </div>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Brand Description & Origin <span className="text-slate-400 font-normal">(Optional)</span>
+                Sub-Category Description <span className="text-slate-400 font-normal">(Optional)</span>
               </label>
               <textarea
                 name="description"
                 rows="4"
                 value={formData.description}
                 onChange={handleChange}
-                placeholder="Provide manufacturer details, certified clinical lines, or distribution background..."
+                placeholder="Provide sub-category details, clinical usage notes, or classification scope..."
                 disabled={isSubmitting}
                 className="w-full p-4 text-xs bg-slate-50/80 hover:bg-slate-50 border border-slate-200 rounded-2xl focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 transition-all font-normal text-slate-900 resize-y"
               />
@@ -352,7 +405,7 @@ export default function AdminBrandEditPage() {
               className="inline-flex items-center gap-2 px-7 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-semibold font-display shadow-md shadow-blue-500/20 hover:shadow-lg transition-all cursor-pointer disabled:opacity-50 active:scale-98"
             >
               <Sparkles className="w-4 h-4" />
-              <span>{isSubmitting ? 'Updating Brand...' : 'Update Brand'}</span>
+              <span>{isSubmitting ? 'Updating Sub-Category...' : 'Update Sub-Category'}</span>
             </button>
           </div>
         </form>

@@ -59,6 +59,7 @@ import AdminMasterAppointmentsPage from '../pages/admin/AdminMasterAppointmentsP
 import AdminMasterAppointmentCreatePage from '../pages/admin/AdminMasterAppointmentCreatePage';
 import AdminMasterAppointmentEditPage from '../pages/admin/AdminMasterAppointmentEditPage';
 import AdminMasterAppointmentDetailsPage from '../pages/admin/AdminMasterAppointmentDetailsPage';
+import AdminAppointmentCollectionPage from '../pages/admin/AdminAppointmentCollectionPage';
 import AdminAppointmentCalendarPage from '../pages/admin/AdminAppointmentCalendarPage';
 import AdminServicesManagementPage from '../pages/admin/AdminServicesManagementPage';
 
@@ -250,6 +251,7 @@ export default function AppRoutes() {
             <Route path="/admin/appointments/services" element={<Navigate to="/admin/appointments" replace />} />
             <Route path="/admin/services" element={<Navigate to="/admin/appointments" replace />} />
             <Route path="/admin/appointments/:id" element={<AdminMasterAppointmentDetailsPage />} />
+            <Route path="/admin/appointments/:id/collection" element={<AdminAppointmentCollectionPage />} />
             <Route path="/admin/appointments/:id/edit" element={<AdminMasterAppointmentEditPage />} />
 
             {/* Patient Directory */}
