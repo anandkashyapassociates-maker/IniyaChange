@@ -63,15 +63,16 @@ class MasterAppointment extends Model
                 Storage::disk('public')->delete($master->image);
             }
 
-            // Ensure child sessions and their files & reschedule logs are cleaned up
+            // Ensure child sessions, products, and their files & reschedule logs are cleaned up
             foreach ($master->sessions()->get() as $session) {
                 $session->delete();
             }
+            $master->products()->delete();
         });
     }
 
     /**
-     * Recalculates and updates appointment fees based on all remaining active sessions.
+     * Recalculates and updates appointment fees based on all active sessions and added retail products.
      */
     public function recalculateFees(): float
     {
@@ -86,6 +87,8 @@ class MasterAppointment extends Model
                 $total += (float) $session->payment_amount;
             }
         }
+
+        $total += (float) $this->products()->sum('total_price');
 
         $this->appointment_fees = $total;
         $this->saveQuietly();
@@ -193,6 +196,14 @@ class MasterAppointment extends Model
     public function sessions(): HasMany
     {
         return $this->hasMany(AppointmentSession::class, 'master_appointment_id')->orderBy('session_number');
+    }
+
+    /**
+     * Retail products attached to this master appointment.
+     */
+    public function products(): HasMany
+    {
+        return $this->hasMany(AppointmentProduct::class, 'master_appointment_id')->orderBy('id');
     }
 
     /**

@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AdminActivityLog;
 use App\Models\AppointmentPayment;
+use App\Models\AppointmentProduct;
 use App\Models\AppointmentSession;
 use App\Models\Clinic;
 use App\Models\Customer;
 use App\Models\InventoryProduct;
+use App\Models\InventoryStockLog;
 use App\Models\MasterAppointment;
 use App\Models\SalesMember;
 use App\Models\ServiceCategory;
@@ -34,6 +36,8 @@ class MasterAppointmentController extends Controller
             'salesTeam:id,sales_code,name,email,mobile,department',
             'admin:id,name,email',
             'payments',
+            'products.product.category:id,name,slug',
+            'products.product.brand:id,name',
             'sessions' => function ($q) {
                 $q->with([
                     'staff:id,staff_code,name,department,designation',
@@ -114,23 +118,29 @@ class MasterAppointmentController extends Controller
         // Append session count statistics to each master appointment for easy frontend consumption
         $appointments->getCollection()->transform(function (MasterAppointment $appt) {
             $sessions = $appt->sessions;
-            $appt->total_sessions_count = $sessions->count();
-            $appt->pending_sessions_count = $sessions->where('status', AppointmentSession::STATUS_PENDING)->count();
-            $appt->in_progress_sessions_count = $sessions->where('status', AppointmentSession::STATUS_IN_PROGRESS)->count();
-            $appt->completed_sessions_count = $sessions->where('status', AppointmentSession::STATUS_COMPLETED)->count();
-            $appt->cancelled_sessions_count = $sessions->where('status', AppointmentSession::STATUS_CANCELLED)->count();
+            $products = $appt->products;
 
-            // Self-heal: ensure appointment_fees matches current sessions sum
-            if ($sessions->isNotEmpty()) {
-                $computedFee = $sessions->reduce(function ($sum, $s) {
+            // Self-heal BEFORE assigning non-DB virtual attributes so saveQuietly() never includes them
+            if ($sessions->isNotEmpty() || $products->isNotEmpty()) {
+                $sessionFee = $sessions->reduce(function ($sum, $s) {
                     $price = $s->consultation_fee ?? $s->service?->price ?? $s->payment_amount ?? 0;
                     return $sum + (float) $price;
                 }, 0.0);
+                $productFee = $products->reduce(function ($sum, $p) {
+                    return $sum + (float) ($p->total_price ?? 0);
+                }, 0.0);
+                $computedFee = $sessionFee + $productFee;
                 if ($computedFee > 0 && abs((float) $appt->appointment_fees - $computedFee) > 0.001) {
                     $appt->appointment_fees = $computedFee;
                     $appt->saveQuietly();
                 }
             }
+
+            $appt->total_sessions_count = $sessions->count();
+            $appt->pending_sessions_count = $sessions->where('status', AppointmentSession::STATUS_PENDING)->count();
+            $appt->in_progress_sessions_count = $sessions->where('status', AppointmentSession::STATUS_IN_PROGRESS)->count();
+            $appt->completed_sessions_count = $sessions->where('status', AppointmentSession::STATUS_COMPLETED)->count();
+            $appt->cancelled_sessions_count = $sessions->where('status', AppointmentSession::STATUS_CANCELLED)->count();
 
             return $appt;
         });
@@ -517,6 +527,8 @@ class MasterAppointmentController extends Controller
             'salesTeam',
             'admin:id,name,email',
             'payments.admin:id,name,email',
+            'products.product.category:id,name,slug',
+            'products.product.brand:id,name',
             'sessions' => function ($q) {
                 $q->with([
                     'staff',
@@ -536,11 +548,15 @@ class MasterAppointmentController extends Controller
             ], 403);
         }
 
-        if ($master->sessions->isNotEmpty()) {
-            $computedFee = $master->sessions->reduce(function ($sum, $s) {
+        if ($master->sessions->isNotEmpty() || $master->products->isNotEmpty()) {
+            $sessionFee = $master->sessions->reduce(function ($sum, $s) {
                 $price = $s->consultation_fee ?? $s->service?->price ?? $s->payment_amount ?? 0;
                 return $sum + (float) $price;
             }, 0.0);
+            $productFee = $master->products->reduce(function ($sum, $p) {
+                return $sum + (float) ($p->total_price ?? 0);
+            }, 0.0);
+            $computedFee = $sessionFee + $productFee;
             if ($computedFee > 0 && abs((float) $master->appointment_fees - $computedFee) > 0.001) {
                 $master->appointment_fees = $computedFee;
                 $master->saveQuietly();
@@ -735,7 +751,9 @@ class MasterAppointmentController extends Controller
             'sales_partners.*.partner_id' => ['required_with:sales_partners', 'integer', 'min:1'],
             'sales_partners.*.name' => ['nullable', 'string', 'max:255'],
             'sales_partners.*.code' => ['nullable', 'string', 'max:100'],
-            'sales_partners.*.percentage' => ['required_with:sales_partners', 'numeric', 'min:0', 'max:100'],
+            'sales_partners.*.percentage' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'sales_partners.*.service_percentage' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'sales_partners.*.product_percentage' => ['nullable', 'numeric', 'min:0', 'max:100'],
         ]);
 
         $master = MasterAppointment::with([
@@ -744,6 +762,8 @@ class MasterAppointmentController extends Controller
             'salesTeam',
             'admin:id,name,email',
             'payments.admin:id,name,email',
+            'products.product.category:id,name,slug',
+            'products.product.brand:id,name',
             'sessions' => function ($q) {
                 $q->with([
                     'staff:id,staff_code,name,department,designation',
@@ -776,21 +796,6 @@ class MasterAppointmentController extends Controller
         $paymentMode = $validated['payment_mode'];
         $paymentNotes = $validated['payment_notes'] ?? null;
 
-        $salesPartnerCommissions = collect($validated['sales_partners'] ?? [])
-            ->map(function (array $sp) use ($amount) {
-                $percentage = round((float) $sp['percentage'], 2);
-                return [
-                    'partner_type' => $sp['partner_type'],
-                    'partner_id' => (int) $sp['partner_id'],
-                    'name' => $sp['name'] ?? null,
-                    'code' => $sp['code'] ?? null,
-                    'percentage' => $percentage,
-                    'commission_amount' => round(($amount * $percentage) / 100, 2),
-                ];
-            })
-            ->values()
-            ->all();
-
         $payment = DB::transaction(function () use (
             $master,
             $admin,
@@ -800,21 +805,27 @@ class MasterAppointmentController extends Controller
             $paymentNotes,
             $totalFees,
             $previousPaid,
-            $salesPartnerCommissions
+            $validated
         ) {
             $newCumulativePaid = $previousPaid + $amount;
             $balanceRemaining = max(0.0, $totalFees - $newCumulativePaid);
 
-            // Sequential / FIFO allocation across sessions
+            // Sequential / FIFO allocation across sessions first, then retail products
             $unallocated = $newCumulativePaid;
             $allocations = [];
+            $thisServicePayment = 0.0;
+            $thisProductPayment = 0.0;
+
             $sessions = $master->sessions()->with('service')->orderBy('session_number')->get();
 
             foreach ($sessions as $session) {
                 $fee = (float) ($session->consultation_fee ?? $session->service?->price ?? 0.0);
+                $prevSessionPaid = (float) ($session->payment_amount ?? 0.0);
                 $allocatedForThisSession = min($unallocated, $fee);
                 $sessionBalance = max(0.0, $fee - $allocatedForThisSession);
                 $unallocated = max(0.0, $unallocated - $allocatedForThisSession);
+
+                $thisServicePayment += max(0.0, $allocatedForThisSession - $prevSessionPaid);
 
                 $session->payment_amount = $allocatedForThisSession;
                 if ($allocatedForThisSession > 0 && ! $session->payment_date) {
@@ -836,6 +847,43 @@ class MasterAppointmentController extends Controller
                     'status' => ($allocatedForThisSession >= $fee && $fee > 0) ? 'paid' : ($allocatedForThisSession > 0 ? 'partial' : 'unpaid'),
                 ];
             }
+
+            $products = $master->products()->orderBy('id')->get();
+            foreach ($products as $ap) {
+                $prodTotal = (float) ($ap->total_price ?? 0.0);
+                $prevProdPaid = (float) ($ap->paid_amount ?? 0.0);
+                $allocatedForThisProduct = min($unallocated, $prodTotal);
+                $unallocated = max(0.0, $unallocated - $allocatedForThisProduct);
+
+                $thisProductPayment += max(0.0, $allocatedForThisProduct - $prevProdPaid);
+
+                $ap->paid_amount = $allocatedForThisProduct;
+                $ap->saveQuietly();
+            }
+
+            $salesPartnerCommissions = collect($validated['sales_partners'] ?? [])
+                ->map(function (array $sp) use ($thisServicePayment, $thisProductPayment) {
+                    $servicePct = round((float) ($sp['service_percentage'] ?? $sp['percentage'] ?? 0), 2);
+                    $productPct = round((float) ($sp['product_percentage'] ?? 0), 2);
+                    $serviceCommAmt = round(($thisServicePayment * $servicePct) / 100, 2);
+                    $productCommAmt = round(($thisProductPayment * $productPct) / 100, 2);
+                    $totalCommAmt = round($serviceCommAmt + $productCommAmt, 2);
+
+                    return [
+                        'partner_type' => $sp['partner_type'],
+                        'partner_id' => (int) $sp['partner_id'],
+                        'name' => $sp['name'] ?? null,
+                        'code' => $sp['code'] ?? null,
+                        'percentage' => $servicePct,
+                        'service_percentage' => $servicePct,
+                        'product_percentage' => $productPct,
+                        'service_commission_amount' => $serviceCommAmt,
+                        'product_commission_amount' => $productCommAmt,
+                        'commission_amount' => $totalCommAmt,
+                    ];
+                })
+                ->values()
+                ->all();
 
             $receiptNumber = AppointmentPayment::generateReceiptNumber($paymentDate);
 
@@ -872,6 +920,8 @@ class MasterAppointmentController extends Controller
             'salesTeam',
             'admin:id,name,email',
             'payments.admin:id,name,email',
+            'products.product.category:id,name,slug',
+            'products.product.brand:id,name',
             'sessions' => function ($q) {
                 $q->with([
                     'staff',
@@ -929,6 +979,8 @@ class MasterAppointmentController extends Controller
             'salesTeam',
             'admin:id,name,email',
             'payments.admin:id,name,email',
+            'products.product.category:id,name,slug',
+            'products.product.brand:id,name',
             'sessions' => function ($q) {
                 $q->with([
                     'staff',
@@ -955,6 +1007,224 @@ class MasterAppointmentController extends Controller
                 'payment' => $payment,
                 'appointment' => $master,
             ],
+        ]);
+    }
+
+    /**
+     * List active Retail Products available to add to an appointment.
+     */
+    public function retailProducts(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $clinicId = $user?->clinic_id ?? $request->input('clinic_id');
+
+        $query = InventoryProduct::where('status', 'active')
+            ->whereHas('category', function ($q) {
+                $q->where('slug', 'like', '%retail%')
+                    ->orWhere('name', 'like', '%retail%');
+            })
+            ->with([
+                'category:id,name,slug',
+                'brand:id,name',
+                'clinic:id,name,clinic_code',
+            ]);
+
+        if ($clinicId) {
+            $query->where(function ($q) use ($clinicId) {
+                $q->where('clinic_id', $clinicId)->orWhereNull('clinic_id');
+            });
+        }
+
+        $products = $query->orderBy('product_name', 'asc')->get([
+            'id',
+            'clinic_id',
+            'category_id',
+            'brand_id',
+            'product_name',
+            'product_image',
+            'business_unit',
+            'product_unit',
+            'quantity',
+            'buy_price',
+            'mrp',
+            'selling_price',
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'data' => $products,
+        ]);
+    }
+
+    /**
+     * Add a Retail Product to a Master Appointment.
+     */
+    public function addProduct(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'inventory_product_id' => ['required', 'integer', 'exists:inventory_products,id'],
+            'quantity' => ['required', 'integer', 'min:1'],
+            'unit_price' => ['nullable', 'numeric', 'min:0'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ], [
+            'inventory_product_id.required' => 'Please select a retail product.',
+            'quantity.required' => 'Please enter quantity.',
+            'quantity.min' => 'Quantity must be at least 1.',
+        ]);
+
+        $master = MasterAppointment::findOrFail($id);
+        $admin = $request->user();
+        if ($admin && ! empty($admin->clinic_id) && (int) $master->clinic_id !== (int) $admin->clinic_id) {
+            return response()->json([
+                'message' => 'Unauthorized: This master appointment belongs to a different clinic branch.',
+            ], 403);
+        }
+
+        $qty = (int) $validated['quantity'];
+
+        $item = DB::transaction(function () use ($validated, $master, $admin, $qty) {
+            $product = InventoryProduct::with('category:id,name,slug')
+                ->where('id', $validated['inventory_product_id'])
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $available = (int) ($product->quantity ?? 0);
+            if ($qty > $available) {
+                throw ValidationException::withMessages([
+                    'quantity' => ["Insufficient stock for '{$product->product_name}'. Available: {$available}, Requested: {$qty}."],
+                ]);
+            }
+
+            $unitPrice = isset($validated['unit_price']) && $validated['unit_price'] !== ''
+                ? round((float) $validated['unit_price'], 2)
+                : round((float) ($product->mrp ?? $product->selling_price ?? $product->buy_price ?? 0), 2);
+            $totalPrice = round($unitPrice * $qty, 2);
+
+            $product->decrement('quantity', $qty);
+            if (! $product->is_used) {
+                $product->is_used = true;
+                $product->saveQuietly();
+            }
+
+            InventoryStockLog::create([
+                'product_id' => $product->id,
+                'vendor_id' => null,
+                'admin_id' => $admin?->id,
+                'customer_id' => $master->customer_id,
+                'quantity' => -$qty,
+                'business_unit' => $product->business_unit ?? 'Piece',
+                'buy_price' => $product->buy_price,
+                'mrp' => $unitPrice,
+                'average_price' => $product->average_price,
+                'type' => 'issue',
+                'notes' => "Retail product added to Appointment #{$master->appointment_number}",
+            ]);
+
+            return AppointmentProduct::create([
+                'master_appointment_id' => $master->id,
+                'inventory_product_id' => $product->id,
+                'product_name' => $product->product_name,
+                'business_unit' => $product->business_unit ?? 'Piece',
+                'quantity' => $qty,
+                'unit_price' => $unitPrice,
+                'total_price' => $totalPrice,
+                'paid_amount' => 0,
+                'admin_id' => $admin?->id,
+                'notes' => $validated['notes'] ?? null,
+            ]);
+        });
+
+        $freshMaster = $master->fresh([
+            'clinic',
+            'customer',
+            'salesTeam',
+            'admin:id,name,email',
+            'payments.admin:id,name,email',
+            'products.product.category:id,name,slug',
+            'products.product.brand:id,name',
+            'sessions' => function ($q) {
+                $q->with([
+                    'staff',
+                    'executedBy',
+                    'inventoryProduct',
+                    'service.category.parent',
+                ])->orderBy('session_number');
+            },
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => "Added '{$item->product_name}' (×{$item->quantity}) to appointment.",
+            'item' => $item,
+            'appointment' => $freshMaster,
+        ], 201);
+    }
+
+    /**
+     * Remove a Retail Product from a Master Appointment (only if no payment allocated yet).
+     */
+    public function deleteProduct(Request $request, int $productRowId): JsonResponse
+    {
+        $item = AppointmentProduct::findOrFail($productRowId);
+        $master = MasterAppointment::findOrFail($item->master_appointment_id);
+
+        $admin = $request->user();
+        if ($admin && ! empty($admin->clinic_id) && (int) $master->clinic_id !== (int) $admin->clinic_id) {
+            return response()->json([
+                'message' => 'Unauthorized: This master appointment belongs to a different clinic branch.',
+            ], 403);
+        }
+
+        if ((float) ($item->paid_amount ?? 0) > 0) {
+            return response()->json([
+                'message' => 'Cannot remove this product because payment has already been allocated to it.',
+            ], 422);
+        }
+
+        DB::transaction(function () use ($item, $master, $admin) {
+            $product = InventoryProduct::where('id', $item->inventory_product_id)->lockForUpdate()->first();
+            if ($product) {
+                $product->increment('quantity', $item->quantity);
+                InventoryStockLog::create([
+                    'product_id' => $product->id,
+                    'vendor_id' => null,
+                    'admin_id' => $admin?->id,
+                    'customer_id' => $master->customer_id,
+                    'quantity' => $item->quantity,
+                    'business_unit' => $product->business_unit ?? 'Piece',
+                    'buy_price' => $product->buy_price,
+                    'mrp' => $item->unit_price,
+                    'average_price' => $product->average_price,
+                    'type' => 'purchase',
+                    'notes' => "Retail product removed from Appointment #{$master->appointment_number}",
+                ]);
+            }
+
+            $item->delete();
+        });
+
+        $freshMaster = $master->fresh([
+            'clinic',
+            'customer',
+            'salesTeam',
+            'admin:id,name,email',
+            'payments.admin:id,name,email',
+            'products.product.category:id,name,slug',
+            'products.product.brand:id,name',
+            'sessions' => function ($q) {
+                $q->with([
+                    'staff',
+                    'executedBy',
+                    'inventoryProduct',
+                    'service.category.parent',
+                ])->orderBy('session_number');
+            },
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Retail product removed from appointment.',
+            'appointment' => $freshMaster,
         ]);
     }
 }
