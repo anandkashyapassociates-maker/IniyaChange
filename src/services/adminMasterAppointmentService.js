@@ -77,6 +77,19 @@ export const adminMasterAppointmentService = {
     return adminApi.delete(`/admin/calendar/time-blocks/${blockId}`).then(r => r.data);
   },
 
+  // Retail Products under Master Appointment
+  getRetailProducts(params = {}) {
+    return adminApi.get('/admin/master-appointments/retail-products', { params }).then(r => r.data);
+  },
+
+  addProduct(masterId, data) {
+    return adminApi.post(`/admin/master-appointments/${masterId}/products`, data).then(r => r.data);
+  },
+
+  deleteProduct(productRowId) {
+    return adminApi.delete(`/admin/appointment-products/${productRowId}`).then(r => r.data);
+  },
+
   // Payment Collection & Receipts
   collectPayment(masterId, data) {
     return adminApi.post(`/admin/master-appointments/${masterId}/payments`, data).then(r => r.data);

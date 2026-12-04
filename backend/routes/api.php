@@ -408,6 +408,7 @@ Route::prefix('admin')
             // ==========================================
             Route::get('/master-appointments/stats', [MasterAppointmentController::class, 'stats']);
             Route::get('/master-appointments/options', [MasterAppointmentController::class, 'options']);
+            Route::get('/master-appointments/retail-products', [MasterAppointmentController::class, 'retailProducts']);
             Route::get('/master-appointments', [MasterAppointmentController::class, 'index']);
             Route::post('/master-appointments', [MasterAppointmentController::class, 'store']);
             Route::get('/master-appointments/{id}', [MasterAppointmentController::class, 'show']);
@@ -415,10 +416,12 @@ Route::prefix('admin')
             Route::put('/master-appointments/{id}', [MasterAppointmentController::class, 'update']);
             Route::delete('/master-appointments/{id}', [MasterAppointmentController::class, 'destroy']);
 
-            // Patient Payment Collection & Transaction Receipts
+            // Patient Payment Collection, Retail Products & Transaction Receipts
             Route::post('/master-appointments/{id}/payments', [MasterAppointmentController::class, 'collectPayment']);
             Route::get('/master-appointments/{id}/payments', [MasterAppointmentController::class, 'getPayments']);
             Route::get('/master-appointments/{id}/payments/{paymentId}/receipt', [MasterAppointmentController::class, 'getPaymentReceipt']);
+            Route::post('/master-appointments/{id}/products', [MasterAppointmentController::class, 'addProduct']);
+            Route::delete('/appointment-products/{productRowId}', [MasterAppointmentController::class, 'deleteProduct']);
 
             // Individual Session Management
             Route::post('/master-appointments/{id}/sessions', [AppointmentSessionController::class, 'store']);
