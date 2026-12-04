@@ -114,24 +114,17 @@ export default function AuthLayout({
           </div>
 
           {/* Portal Switcher & Footer */}
-          <div className="text-center mt-6 pt-5 border-t border-slate-800/80 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2">
-            <div>
-              {isSuperAdmin ? (
+          <div className={`text-center mt-6 pt-5 border-t border-slate-800/80 text-xs text-slate-500 flex flex-col sm:flex-row items-center ${isSuperAdmin ? 'justify-between' : 'justify-center'} gap-2`}>
+            {isSuperAdmin && (
+              <div>
                 <span>
                   Standard Admin?{' '}
                   <Link to="/admin" className="text-blue-400 hover:text-blue-300 font-medium transition-colors">
                     Go to Admin Login &rarr;
                   </Link>
                 </span>
-              ) : (
-                <span>
-                  Executive Super Admin?{' '}
-                  <Link to="/superadmin" className="text-purple-400 hover:text-purple-300 font-medium transition-colors">
-                    Go to Super Admin Login &rarr;
-                  </Link>
-                </span>
-              )}
-            </div>
+              </div>
+            )}
             <div className="text-[11px] text-slate-600 font-mono">
               &copy; {new Date().getFullYear()} Iniya Clinical Suite
             </div>

@@ -607,7 +607,7 @@ export default function AdminAppointmentCalendarPage() {
   }, [isViewingToday, nowMinutes, gridStartMins, endHour, SLOT_WIDTH]);
 
   return (
-    <div className="space-y-3.5 pb-8" onClick={() => slotMenu && setSlotMenu(null)}>
+    <div className="flex flex-col min-h-[calc(100vh-100px)] space-y-3.5 pb-2" onClick={() => slotMenu && setSlotMenu(null)}>
       {/* SINGLE CLEAN HEADER TOOLBAR */}
       <div className="bg-white rounded-2xl px-4 py-3 shadow-xs border border-slate-200/80 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         {/* Left Group: Back + Date Nav + Today + Search */}
@@ -773,7 +773,7 @@ export default function AdminAppointmentCalendarPage() {
       </div>
 
       {/* MAIN CALENDAR CARD */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200/90 overflow-hidden">
+      <div className="flex-1 flex flex-col bg-white rounded-2xl shadow-sm border border-slate-200/90 overflow-hidden">
         {/* LEGEND + SLOT WIDTH STRIP (Day View) */}
         {viewMode === 'day' && (
           <div className="px-4 py-2 bg-slate-50/80 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px]">
@@ -1055,7 +1055,9 @@ export default function AdminAppointmentCalendarPage() {
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setSlotMenu(null);
-                                  setSelectedSession(ses);
+                                  if (ses.master_appointment_id) {
+                                    navigate(`/admin/appointments/${ses.master_appointment_id}`);
+                                  }
                                 }}
                                 style={{
                                   left: `${leftPx + 2}px`,
@@ -1171,7 +1173,11 @@ export default function AdminAppointmentCalendarPage() {
                         return (
                           <div
                             key={ses.id}
-                            onClick={() => setSelectedSession(ses)}
+                            onClick={() => {
+                              if (ses.master_appointment_id) {
+                                navigate(`/admin/appointments/${ses.master_appointment_id}`);
+                              }
+                            }}
                             className={`p-1.5 rounded-lg border border-l-4 text-[11px] cursor-pointer ${theme.card}`}
                           >
                             <div className="font-bold truncate">{formatTime12h(ses.session_time)} • {ses.master_appointment?.customer?.name || 'Guest'}</div>
@@ -1222,7 +1228,11 @@ export default function AdminAppointmentCalendarPage() {
                         return (
                           <div
                             key={ses.id}
-                            onClick={() => setSelectedSession(ses)}
+                            onClick={() => {
+                              if (ses.master_appointment_id) {
+                                navigate(`/admin/appointments/${ses.master_appointment_id}`);
+                              }
+                            }}
                             className={`p-3 rounded-xl border border-l-4 cursor-pointer space-y-1.5 ${theme.card}`}
                           >
                             <div className="flex items-center justify-between text-xs font-bold">
