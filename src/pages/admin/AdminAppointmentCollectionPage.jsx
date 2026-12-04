@@ -42,7 +42,10 @@ export default function AdminAppointmentCollectionPage() {
   const [appointment, setAppointment] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const [amount, setAmount] = useState('');
+  const [serviceAmount, setServiceAmount] = useState('');
+  const [serviceDiscount, setServiceDiscount] = useState('');
+  const [productAmount, setProductAmount] = useState('');
+  const [productDiscount, setProductDiscount] = useState('');
   const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [paymentMode, setPaymentMode] = useState('cash');
   const [paymentNotes, setPaymentNotes] = useState('');
@@ -120,12 +123,42 @@ export default function AdminAppointmentCollectionPage() {
     return sessions.reduce((acc, s) => acc + Number(s.payment_amount || 0), 0);
   }, [appointment, sessions]);
 
-  const balanceRemaining = useMemo(() => {
-    return Math.max(0, totalFees - totalPaid);
-  }, [totalFees, totalPaid]);
+  const totalDiscount = useMemo(() => {
+    if (!appointment) return 0;
+    if (appointment.total_discount !== undefined) {
+      return Number(appointment.total_discount || 0);
+    }
+    if (Array.isArray(appointment.payments) && appointment.payments.length > 0) {
+      return appointment.payments.reduce(
+        (acc, p) => acc + Number(p.service_discount || 0) + Number(p.product_discount || 0),
+        0
+      );
+    }
+    return 0;
+  }, [appointment]);
 
-  const computeBalance = (appt) => {
-    if (!appt) return 0;
+  const serviceSettledSoFar = useMemo(() => {
+    return sessions.reduce((acc, s) => acc + Number(s.payment_amount || 0), 0);
+  }, [sessions]);
+
+  const productSettledSoFar = useMemo(() => {
+    return appointmentProducts.reduce((acc, p) => acc + Number(p.paid_amount || 0), 0);
+  }, [appointmentProducts]);
+
+  const serviceBalanceRemaining = useMemo(() => {
+    return Math.max(0, Number((totalServiceFees - serviceSettledSoFar).toFixed(2)));
+  }, [totalServiceFees, serviceSettledSoFar]);
+
+  const productBalanceRemaining = useMemo(() => {
+    return Math.max(0, Number((totalProductFees - productSettledSoFar).toFixed(2)));
+  }, [totalProductFees, productSettledSoFar]);
+
+  const balanceRemaining = useMemo(() => {
+    return Math.max(0, Number((totalFees - (totalPaid + totalDiscount)).toFixed(2)));
+  }, [totalFees, totalPaid, totalDiscount]);
+
+  const computeSplitBalances = (appt) => {
+    if (!appt) return { serviceRem: 0, productRem: 0 };
     const sess = Array.isArray(appt.sessions) ? appt.sessions : [];
     const prods = Array.isArray(appt.products) ? appt.products : [];
     let serviceFee = Number(appt.appointment_fees || 0);
@@ -135,18 +168,21 @@ export default function AdminAppointmentCollectionPage() {
         0
       );
     }
+    const servicePaid = sess.reduce((acc, s) => acc + Number(s.payment_amount || 0), 0);
     const productFee = prods.reduce((acc, p) => acc + Number(p.total_price || 0), 0);
-    const fees = serviceFee + productFee > 0 ? serviceFee + productFee : Number(appt.appointment_fees || 0);
+    const productPaid = prods.reduce((acc, p) => acc + Number(p.paid_amount || 0), 0);
+    return {
+      serviceRem: Math.max(0, Number((serviceFee - servicePaid).toFixed(2))),
+      productRem: Math.max(0, Number((productFee - productPaid).toFixed(2))),
+    };
+  };
 
-    let paid = 0;
-    if (appt.total_paid !== undefined) {
-      paid = Number(appt.total_paid || 0);
-    } else if (Array.isArray(appt.payments) && appt.payments.length > 0) {
-      paid = appt.payments.reduce((acc, p) => acc + Number(p.amount || 0), 0);
-    } else {
-      paid = sess.reduce((acc, s) => acc + Number(s.payment_amount || 0), 0);
-    }
-    return Math.max(0, fees - paid);
+  const prefillBalances = (appt) => {
+    const { serviceRem, productRem } = computeSplitBalances(appt);
+    setServiceAmount(serviceRem > 0 ? String(serviceRem) : '');
+    setServiceDiscount('');
+    setProductAmount(productRem > 0 ? String(productRem) : '');
+    setProductDiscount('');
   };
 
   const fetchRetailProducts = useCallback(async (clinicId) => {
@@ -177,8 +213,7 @@ export default function AdminAppointmentCollectionPage() {
 
         if (apptRes?.success && apptRes.data) {
           setAppointment(apptRes.data);
-          const rem = computeBalance(apptRes.data);
-          setAmount(rem > 0 ? String(rem) : '');
+          prefillBalances(apptRes.data);
           fetchRetailProducts(apptRes.data.clinic_id);
         } else {
           toast.error('Appointment not found.');
@@ -243,10 +278,46 @@ export default function AdminAppointmentCollectionPage() {
       });
   }, []);
 
-  // Live Real-Time Cascade FIFO Simulation across Services first, then Retail Products
+  const parsedServiceAmount = parseFloat(serviceAmount) || 0;
+  const parsedServiceDiscount = parseFloat(serviceDiscount) || 0;
+  const parsedProductAmount = parseFloat(productAmount) || 0;
+  const parsedProductDiscount = parseFloat(productDiscount) || 0;
+
+  const netCashReceiving = Number((parsedServiceAmount + parsedProductAmount).toFixed(2));
+  const totalDiscountGiving = Number((parsedServiceDiscount + parsedProductDiscount).toFixed(2));
+  const totalSettlementNow = Number((netCashReceiving + totalDiscountGiving).toFixed(2));
+  const hasServiceSettlement = parsedServiceAmount + parsedServiceDiscount > 0;
+  const hasProductSettlement = parsedProductAmount + parsedProductDiscount > 0;
+  const hasLiveSettlement = totalSettlementNow > 0;
+
+  const handleServiceDiscountChange = (val) => {
+    setServiceDiscount(val);
+    const disc = parseFloat(val);
+    if (!Number.isNaN(disc) && disc >= 0) {
+      const currentRecv = parseFloat(serviceAmount) || 0;
+      if (currentRecv + disc > serviceBalanceRemaining) {
+        const cappedRecv = Math.max(0, Number((serviceBalanceRemaining - disc).toFixed(2)));
+        setServiceAmount(cappedRecv > 0 ? String(cappedRecv) : '');
+      }
+    }
+  };
+
+  const handleProductDiscountChange = (val) => {
+    setProductDiscount(val);
+    const disc = parseFloat(val);
+    if (!Number.isNaN(disc) && disc >= 0) {
+      const currentRecv = parseFloat(productAmount) || 0;
+      if (currentRecv + disc > productBalanceRemaining) {
+        const cappedRecv = Math.max(0, Number((productBalanceRemaining - disc).toFixed(2)));
+        setProductAmount(cappedRecv > 0 ? String(cappedRecv) : '');
+      }
+    }
+  };
+
+  // Live Real-Time Cascade FIFO Simulation separately for Services and Retail Products
   const { liveServiceAllocation, liveProductAllocation, liveServicePayment, liveProductPayment } = useMemo(() => {
-    const inputVal = parseFloat(amount) || 0;
-    const startCumulative = totalPaid + inputVal;
+    const svcTargetCumulative = serviceSettledSoFar + parsedServiceAmount + parsedServiceDiscount;
+    const prodTargetCumulative = productSettledSoFar + parsedProductAmount + parsedProductDiscount;
 
     const serviceResult = sessions.reduce(
       (acc, s) => {
@@ -268,10 +339,9 @@ export default function AdminAppointmentCollectionPage() {
           status: allocated >= fee && fee > 0 ? 'paid' : allocated > 0 ? 'partial' : 'unpaid',
         });
         acc.remaining = Math.max(0, acc.remaining - allocated);
-        acc.thisPayment += thisContribution;
         return acc;
       },
-      { items: [], remaining: startCumulative, thisPayment: 0 }
+      { items: [], remaining: svcTargetCumulative }
     );
 
     const productResult = appointmentProducts.reduce(
@@ -298,19 +368,28 @@ export default function AdminAppointmentCollectionPage() {
           status: allocated >= total && total > 0 ? 'paid' : allocated > 0 ? 'partial' : 'unpaid',
         });
         acc.remaining = Math.max(0, acc.remaining - allocated);
-        acc.thisPayment += thisContribution;
         return acc;
       },
-      { items: [], remaining: serviceResult.remaining, thisPayment: 0 }
+      { items: [], remaining: prodTargetCumulative }
     );
 
     return {
       liveServiceAllocation: serviceResult.items,
       liveProductAllocation: productResult.items,
-      liveServicePayment: serviceResult.thisPayment,
-      liveProductPayment: productResult.thisPayment,
+      // Sales Partner commissions apply only to actual cash received (excluding discounts)
+      liveServicePayment: parsedServiceAmount,
+      liveProductPayment: parsedProductAmount,
     };
-  }, [amount, totalPaid, sessions, appointmentProducts]);
+  }, [
+    parsedServiceAmount,
+    parsedServiceDiscount,
+    parsedProductAmount,
+    parsedProductDiscount,
+    serviceSettledSoFar,
+    productSettledSoFar,
+    sessions,
+    appointmentProducts,
+  ]);
 
   const handleSelectRetailProduct = (productId) => {
     const found = retailProducts.find((p) => String(p.id) === String(productId));
@@ -344,8 +423,7 @@ export default function AdminAppointmentCollectionPage() {
       const res = await adminMasterAppointmentService.addProduct(id, payload);
       if (res?.success && res.appointment) {
         setAppointment(res.appointment);
-        const rem = computeBalance(res.appointment);
-        setAmount(rem > 0 ? String(rem) : '');
+        prefillBalances(res.appointment);
         setAddProductData({ inventory_product_id: '', quantity: '1', unit_price: '' });
         setShowAddProductForm(false);
         fetchRetailProducts(res.appointment.clinic_id);
@@ -368,8 +446,7 @@ export default function AdminAppointmentCollectionPage() {
       const res = await adminMasterAppointmentService.deleteProduct(productRowId);
       if (res?.success && res.appointment) {
         setAppointment(res.appointment);
-        const rem = computeBalance(res.appointment);
-        setAmount(rem > 0 ? String(rem) : '');
+        prefillBalances(res.appointment);
         fetchRetailProducts(res.appointment.clinic_id);
         toast.success(res.message || 'Retail product removed.');
       }
@@ -382,14 +459,34 @@ export default function AdminAppointmentCollectionPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const numAmount = parseFloat(amount);
-    if (!numAmount || numAmount <= 0) {
-      toast.warning('Please enter a valid payment amount greater than 0.');
+    if (
+      parsedServiceAmount < 0 ||
+      parsedServiceDiscount < 0 ||
+      parsedProductAmount < 0 ||
+      parsedProductDiscount < 0
+    ) {
+      toast.warning('Amounts and discounts cannot be negative.');
       return;
     }
 
-    if (numAmount > balanceRemaining + 0.01 && balanceRemaining > 0) {
-      toast.warning(`Amount cannot exceed the remaining balance of ₹${balanceRemaining.toLocaleString('en-IN')}`);
+    if (!hasLiveSettlement) {
+      toast.warning('Please enter a service or product received amount or discount greater than 0.');
+      return;
+    }
+
+    const svcSettledNow = parsedServiceAmount + parsedServiceDiscount;
+    if (svcSettledNow > serviceBalanceRemaining + 0.01) {
+      toast.warning(
+        `Service received + discount (₹${svcSettledNow.toLocaleString('en-IN')}) exceeds the remaining service balance of ₹${serviceBalanceRemaining.toLocaleString('en-IN')}.`
+      );
+      return;
+    }
+
+    const prodSettledNow = parsedProductAmount + parsedProductDiscount;
+    if (prodSettledNow > productBalanceRemaining + 0.01) {
+      toast.warning(
+        `Product received + discount (₹${prodSettledNow.toLocaleString('en-IN')}) exceeds the remaining product balance of ₹${productBalanceRemaining.toLocaleString('en-IN')}.`
+      );
       return;
     }
 
@@ -434,7 +531,11 @@ export default function AdminAppointmentCollectionPage() {
     setIsSubmitting(true);
     try {
       const payload = {
-        amount: numAmount,
+        amount: netCashReceiving,
+        service_amount: parsedServiceAmount,
+        product_amount: parsedProductAmount,
+        service_discount: parsedServiceDiscount,
+        product_discount: parsedProductDiscount,
         payment_date: paymentDate || new Date().toISOString().split('T')[0],
         payment_mode: paymentMode,
         payment_notes: paymentNotes.trim() || undefined,
@@ -591,7 +692,10 @@ export default function AdminAppointmentCollectionPage() {
               ₹{totalPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </div>
             <span className="text-[11px] text-emerald-600/80 block mt-0.5 font-medium">
-              {totalFees > 0 ? `${Math.round((totalPaid / totalFees) * 100)}% Settled` : '0%'}
+              {totalFees > 0 ? `${Math.round(((totalPaid + totalDiscount) / totalFees) * 100)}% Settled` : '0%'}
+              {totalDiscount > 0
+                ? ` • Discount: ₹${totalDiscount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                : ''}
             </span>
           </div>
 
@@ -624,7 +728,9 @@ export default function AdminAppointmentCollectionPage() {
                 balanceRemaining <= 0 ? 'text-emerald-600' : 'text-rose-600'
               }`}
             >
-              {balanceRemaining <= 0 ? '✓ Fully Cleared' : 'Payment Pending'}
+              {balanceRemaining <= 0
+                ? '✓ Fully Cleared'
+                : `Services Due: ₹${serviceBalanceRemaining.toLocaleString('en-IN')} • Products Due: ₹${productBalanceRemaining.toLocaleString('en-IN')}`}
             </span>
           </div>
         </div>
@@ -928,7 +1034,7 @@ export default function AdminAppointmentCollectionPage() {
                       <th className="py-2.5 px-3">Treatment / Procedure</th>
                       <th className="py-2.5 px-3 text-right">Fee (₹)</th>
                       <th className="py-2.5 px-3 text-right">Already Paid</th>
-                      {parseFloat(amount) > 0 && (
+                      {hasServiceSettlement && (
                         <th className="py-2.5 px-3 text-right text-emerald-700 font-bold bg-emerald-50/50">
                           This Payment (+)
                         </th>
@@ -948,7 +1054,7 @@ export default function AdminAppointmentCollectionPage() {
                         <td className="py-2.5 px-3 text-right font-mono text-slate-600">
                           ₹{item.prevPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
-                        {parseFloat(amount) > 0 && (
+                        {hasServiceSettlement && (
                           <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-700 bg-emerald-50/30">
                             {item.thisContribution > 0
                               ? `+₹${item.thisContribution.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
@@ -1106,7 +1212,7 @@ export default function AdminAppointmentCollectionPage() {
                       <th className="py-2.5 px-3 text-right">Unit Price (₹)</th>
                       <th className="py-2.5 px-3 text-right">Total (₹)</th>
                       <th className="py-2.5 px-3 text-right">Already Paid</th>
-                      {parseFloat(amount) > 0 && (
+                      {hasProductSettlement && (
                         <th className="py-2.5 px-3 text-right text-emerald-700 font-bold bg-emerald-50/50">
                           This Payment (+)
                         </th>
@@ -1138,7 +1244,7 @@ export default function AdminAppointmentCollectionPage() {
                         <td className="py-2.5 px-3 text-right font-mono text-slate-600">
                           ₹{item.prevPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
-                        {parseFloat(amount) > 0 && (
+                        {hasProductSettlement && (
                           <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-700 bg-emerald-50/30">
                             {item.thisContribution > 0
                               ? `+₹${item.thisContribution.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
@@ -1210,65 +1316,186 @@ export default function AdminAppointmentCollectionPage() {
 
         {balanceRemaining > 0 ? (
           <form onSubmit={handleSubmit} className="space-y-4">
-            {/* Amount Input & Quick Fill Pills */}
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-700 block">
-                Payment Amount to Collect (₹) *
-              </label>
-              <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">
-                  ₹
-                </span>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  max={balanceRemaining}
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  required
-                  placeholder="0.00"
-                  className="w-full pl-8 pr-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 font-mono font-bold text-slate-900"
-                />
+            {/* 4 Fields: Service Received + Service Discount | Product Received + Product Discount */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {/* Service Collection & Discount */}
+              <div className="p-4 rounded-2xl bg-indigo-50/40 border border-indigo-200/80 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-800 flex items-center gap-1.5">
+                    <Layers className="w-3.5 h-3.5 text-indigo-600" />
+                    <span>Service Payment &amp; Discount</span>
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white text-indigo-700 border border-indigo-200">
+                    Due: ₹{serviceBalanceRemaining.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                        Service Received (₹)
+                      </label>
+                      {serviceBalanceRemaining > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const maxSvcRecv = Math.max(
+                              0,
+                              Number((serviceBalanceRemaining - parsedServiceDiscount).toFixed(2))
+                            );
+                            setServiceAmount(maxSvcRecv > 0 ? String(maxSvcRecv) : '');
+                          }}
+                          className="text-[10px] font-bold text-indigo-700 hover:underline cursor-pointer"
+                        >
+                          Fill Max
+                        </button>
+                      )}
+                    </div>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">
+                        ₹
+                      </span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        max={Math.max(0, Number((serviceBalanceRemaining - parsedServiceDiscount).toFixed(2)))}
+                        disabled={serviceBalanceRemaining <= 0}
+                        value={serviceAmount}
+                        onChange={(e) => setServiceAmount(e.target.value)}
+                        placeholder="0.00"
+                        className="w-full pl-7 pr-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-mono font-bold text-slate-900 disabled:bg-slate-100 disabled:text-slate-400"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block">
+                      Service Discount (₹)
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-amber-500 font-bold text-xs">
+                        ₹
+                      </span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        max={serviceBalanceRemaining}
+                        disabled={serviceBalanceRemaining <= 0}
+                        value={serviceDiscount}
+                        onChange={(e) => handleServiceDiscountChange(e.target.value)}
+                        placeholder="0.00"
+                        className="w-full pl-7 pr-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 font-mono font-bold text-amber-700 disabled:bg-slate-100 disabled:text-slate-400"
+                      />
+                    </div>
+                  </div>
+                </div>
               </div>
 
-              {/* Quick Fill Pills */}
-              <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                <span className="text-[10px] text-slate-500 font-medium">Quick Fill:</span>
-                <button
-                  type="button"
-                  onClick={() => setAmount(String(balanceRemaining))}
-                  className="px-2.5 py-1 text-[11px] font-bold text-emerald-700 bg-emerald-100/70 hover:bg-emerald-200 rounded-lg transition-colors cursor-pointer"
-                >
-                  Full Balance (₹{balanceRemaining.toLocaleString('en-IN')})
-                </button>
-                {balanceRemaining > 500 && (
-                  <button
-                    type="button"
-                    onClick={() => setAmount('500')}
-                    className="px-2 py-1 text-[11px] font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-                  >
-                    ₹500
-                  </button>
-                )}
-                {balanceRemaining > 1000 && (
-                  <button
-                    type="button"
-                    onClick={() => setAmount('1000')}
-                    className="px-2 py-1 text-[11px] font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-                  >
-                    ₹1,000
-                  </button>
-                )}
-                {balanceRemaining > 2000 && (
-                  <button
-                    type="button"
-                    onClick={() => setAmount('2000')}
-                    className="px-2 py-1 text-[11px] font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-                  >
-                    ₹2,000
-                  </button>
-                )}
+              {/* Retail Product Collection & Discount */}
+              <div className="p-4 rounded-2xl bg-emerald-50/40 border border-emerald-200/80 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
+                    <ShoppingBag className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Product Payment &amp; Discount</span>
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white text-emerald-700 border border-emerald-200">
+                    Due: ₹{productBalanceRemaining.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                        Product Received (₹)
+                      </label>
+                      {productBalanceRemaining > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const maxProdRecv = Math.max(
+                              0,
+                              Number((productBalanceRemaining - parsedProductDiscount).toFixed(2))
+                            );
+                            setProductAmount(maxProdRecv > 0 ? String(maxProdRecv) : '');
+                          }}
+                          className="text-[10px] font-bold text-emerald-700 hover:underline cursor-pointer"
+                        >
+                          Fill Max
+                        </button>
+                      )}
+                    </div>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">
+                        ₹
+                      </span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        max={Math.max(0, Number((productBalanceRemaining - parsedProductDiscount).toFixed(2)))}
+                        disabled={productBalanceRemaining <= 0}
+                        value={productAmount}
+                        onChange={(e) => setProductAmount(e.target.value)}
+                        placeholder="0.00"
+                        className="w-full pl-7 pr-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 font-mono font-bold text-slate-900 disabled:bg-slate-100 disabled:text-slate-400"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block">
+                      Product Discount (₹)
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-amber-500 font-bold text-xs">
+                        ₹
+                      </span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        max={productBalanceRemaining}
+                        disabled={productBalanceRemaining <= 0}
+                        value={productDiscount}
+                        onChange={(e) => handleProductDiscountChange(e.target.value)}
+                        placeholder="0.00"
+                        className="w-full pl-7 pr-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 font-mono font-bold text-amber-700 disabled:bg-slate-100 disabled:text-slate-400"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Live Collection Summary Strip */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3 rounded-2xl bg-slate-50 border border-slate-200">
+              <div>
+                <span className="text-[10px] text-slate-500 font-semibold block">Service Received</span>
+                <span className="text-xs font-mono font-bold text-indigo-700">
+                  ₹{parsedServiceAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] text-slate-500 font-semibold block">Product Received</span>
+                <span className="text-xs font-mono font-bold text-emerald-700">
+                  ₹{parsedProductAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] text-slate-500 font-semibold block">Total Discount</span>
+                <span className="text-xs font-mono font-bold text-amber-600">
+                  ₹{totalDiscountGiving.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] text-slate-500 font-semibold block">Net Total Receiving</span>
+                <span className="text-xs font-mono font-black text-slate-900">
+                  ₹{netCashReceiving.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </span>
               </div>
             </div>
 
@@ -1340,14 +1567,16 @@ export default function AdminAppointmentCollectionPage() {
               </button>
               <button
                 type="submit"
-                disabled={isSubmitting || !parseFloat(amount) || parseFloat(amount) <= 0}
+                disabled={isSubmitting || !hasLiveSettlement}
                 className="inline-flex items-center gap-2 px-6 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 rounded-xl transition-all shadow-sm hover:shadow disabled:opacity-50 cursor-pointer"
               >
                 <ReceiptIndianRupee className="w-4 h-4" />
                 <span>
                   {isSubmitting
                     ? 'Recording...'
-                    : `Record Payment of ₹${(parseFloat(amount) || 0).toLocaleString('en-IN')}`}
+                    : netCashReceiving > 0
+                      ? `Record Payment of ₹${netCashReceiving.toLocaleString('en-IN')}`
+                      : `Record Discount Settlement (₹${totalDiscountGiving.toLocaleString('en-IN')})`}
                 </span>
               </button>
             </div>
@@ -1392,7 +1621,8 @@ export default function AdminAppointmentCollectionPage() {
                   <th className="py-2.5 px-3">Receipt #</th>
                   <th className="py-2.5 px-3">Date</th>
                   <th className="py-2.5 px-3">Mode</th>
-                  <th className="py-2.5 px-3 text-right">Amount (₹)</th>
+                  <th className="py-2.5 px-3 text-right">Received (₹)</th>
+                  <th className="py-2.5 px-3 text-right">Discount (₹)</th>
                   <th className="py-2.5 px-3">Commissions</th>
                   <th className="py-2.5 px-3 text-right">Balance After</th>
                   <th className="py-2.5 px-3">Notes</th>
@@ -1412,7 +1642,31 @@ export default function AdminAppointmentCollectionPage() {
                         </span>
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-700">
-                        ₹{Number(p.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        <div>₹{Number(p.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+                        {(Number(p.service_amount || 0) > 0 || Number(p.product_amount || 0) > 0) && (
+                          <div className="text-[10px] font-normal text-slate-500">
+                            Svc ₹{Number(p.service_amount || 0).toLocaleString('en-IN')} / Prod ₹
+                            {Number(p.product_amount || 0).toLocaleString('en-IN')}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono text-amber-700">
+                        {Number(p.service_discount || 0) + Number(p.product_discount || 0) > 0 ? (
+                          <div>
+                            <div className="font-bold">
+                              ₹
+                              {(
+                                Number(p.service_discount || 0) + Number(p.product_discount || 0)
+                              ).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            </div>
+                            <div className="text-[10px] text-slate-500">
+                              Svc ₹{Number(p.service_discount || 0).toLocaleString('en-IN')} / Prod ₹
+                              {Number(p.product_discount || 0).toLocaleString('en-IN')}
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
                       </td>
                       <td className="py-2.5 px-3">
                         {comms.length === 0 ? (

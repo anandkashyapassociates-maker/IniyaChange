@@ -42,6 +42,7 @@ class MasterAppointment extends Model
     protected $appends = [
         'image_url',
         'total_paid',
+        'total_discount',
         'balance_remaining',
         'payment_status',
     ];
@@ -236,12 +237,30 @@ class MasterAppointment extends Model
     }
 
     /**
+     * Accessor for cumulative discount granted across appointment payments.
+     */
+    public function getTotalDiscountAttribute(): float
+    {
+        if ($this->relationLoaded('payments')) {
+            return (float) $this->payments->sum(
+                fn ($p) => (float) ($p->service_discount ?? 0) + (float) ($p->product_discount ?? 0)
+            );
+        }
+
+        if ($this->payments()->exists()) {
+            return (float) $this->payments()->selectRaw('COALESCE(SUM(COALESCE(service_discount, 0) + COALESCE(product_discount, 0)), 0) as total_disc')->value('total_disc');
+        }
+
+        return 0.0;
+    }
+
+    /**
      * Accessor for remaining balance due.
      */
     public function getBalanceRemainingAttribute(): float
     {
         $fee = (float) ($this->appointment_fees ?? 0);
-        return max(0.0, $fee - $this->total_paid);
+        return max(0.0, $fee - ($this->total_paid + $this->total_discount));
     }
 
     /**
@@ -250,11 +269,11 @@ class MasterAppointment extends Model
     public function getPaymentStatusAttribute(): string
     {
         $fee = (float) ($this->appointment_fees ?? 0);
-        $paid = $this->total_paid;
-        if ($fee > 0 && $paid >= ($fee - 0.01)) {
+        $settled = $this->total_paid + $this->total_discount;
+        if ($fee > 0 && $settled >= ($fee - 0.01)) {
             return 'paid';
         }
-        if ($paid > 0) {
+        if ($settled > 0) {
             return 'partial';
         }
         return 'unpaid';

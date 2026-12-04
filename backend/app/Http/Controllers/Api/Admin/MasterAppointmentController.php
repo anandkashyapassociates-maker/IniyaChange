@@ -742,7 +742,11 @@ class MasterAppointmentController extends Controller
     public function collectPayment(Request $request, int $id): JsonResponse
     {
         $validated = $request->validate([
-            'amount' => ['required', 'numeric', 'min:0.01'],
+            'amount' => ['nullable', 'numeric', 'min:0'],
+            'service_amount' => ['nullable', 'numeric', 'min:0'],
+            'product_amount' => ['nullable', 'numeric', 'min:0'],
+            'service_discount' => ['nullable', 'numeric', 'min:0'],
+            'product_discount' => ['nullable', 'numeric', 'min:0'],
             'payment_date' => ['nullable', 'date'],
             'payment_mode' => ['required', 'string', 'max:50'],
             'payment_notes' => ['nullable', 'string', 'max:1000'],
@@ -782,13 +786,57 @@ class MasterAppointmentController extends Controller
         }
 
         $totalFees = (float) $master->recalculateFees();
-        $previousPaid = (float) $master->payments()->sum('amount');
-        $balanceBefore = max(0.0, $totalFees - $previousPaid);
+        $sessions = $master->sessions()->with('service')->orderBy('session_number')->get();
+        $products = $master->products()->orderBy('id')->get();
 
-        $amount = round((float) $validated['amount'], 2);
-        if ($amount > ($balanceBefore + 0.01) && $balanceBefore > 0) {
+        $totalServiceFees = (float) $sessions->sum(fn ($s) => (float) ($s->consultation_fee ?? $s->service?->price ?? 0.0));
+        $totalProductFees = (float) $products->sum(fn ($ap) => (float) ($ap->total_price ?? 0.0));
+
+        $previousServiceSettled = (float) $sessions->sum(fn ($s) => (float) ($s->payment_amount ?? 0.0));
+        $previousProductSettled = (float) $products->sum(fn ($ap) => (float) ($ap->paid_amount ?? 0.0));
+
+        $serviceBalanceBefore = max(0.0, round($totalServiceFees - $previousServiceSettled, 2));
+        $productBalanceBefore = max(0.0, round($totalProductFees - $previousProductSettled, 2));
+
+        $previousPaid = (float) $master->payments()->sum('amount');
+        $previousDiscount = (float) $master->payments()->sum(DB::raw('COALESCE(service_discount, 0) + COALESCE(product_discount, 0)'));
+        $previousSettled = $previousPaid + $previousDiscount;
+
+        $hasSplitFields = $request->hasAny(['service_amount', 'product_amount', 'service_discount', 'product_discount']);
+        if (! $hasSplitFields && isset($validated['amount'])) {
+            $legacyAmt = round((float) $validated['amount'], 2);
+            $serviceAmount = min($legacyAmt, $serviceBalanceBefore);
+            $productAmount = round(max(0.0, $legacyAmt - $serviceAmount), 2);
+            $serviceDiscount = 0.0;
+            $productDiscount = 0.0;
+        } else {
+            $serviceAmount = round((float) ($validated['service_amount'] ?? 0), 2);
+            $productAmount = round((float) ($validated['product_amount'] ?? 0), 2);
+            $serviceDiscount = round((float) ($validated['service_discount'] ?? 0), 2);
+            $productDiscount = round((float) ($validated['product_discount'] ?? 0), 2);
+        }
+
+        $serviceSettled = round($serviceAmount + $serviceDiscount, 2);
+        $productSettled = round($productAmount + $productDiscount, 2);
+        $totalCashReceived = round($serviceAmount + $productAmount, 2);
+        $totalDiscountGiven = round($serviceDiscount + $productDiscount, 2);
+        $totalSettledNow = round($totalCashReceived + $totalDiscountGiven, 2);
+
+        if ($totalSettledNow <= 0) {
             return response()->json([
-                'message' => "Payment amount (₹" . number_format($amount, 2) . ") exceeds the remaining balance of ₹" . number_format($balanceBefore, 2) . ".",
+                'message' => 'Please enter a service or product received amount or discount greater than ₹0.00.',
+            ], 422);
+        }
+
+        if ($serviceSettled > ($serviceBalanceBefore + 0.01)) {
+            return response()->json([
+                'message' => 'Service received + discount (₹' . number_format($serviceSettled, 2) . ') exceeds the remaining service balance of ₹' . number_format($serviceBalanceBefore, 2) . '.',
+            ], 422);
+        }
+
+        if ($productSettled > ($productBalanceBefore + 0.01)) {
+            return response()->json([
+                'message' => 'Product received + discount (₹' . number_format($productSettled, 2) . ') exceeds the remaining retail product balance of ₹' . number_format($productBalanceBefore, 2) . '.',
             ], 422);
         }
 
@@ -799,33 +847,39 @@ class MasterAppointmentController extends Controller
         $payment = DB::transaction(function () use (
             $master,
             $admin,
-            $amount,
+            $sessions,
+            $products,
+            $serviceAmount,
+            $productAmount,
+            $serviceDiscount,
+            $productDiscount,
+            $serviceSettled,
+            $productSettled,
+            $totalCashReceived,
+            $totalSettledNow,
             $paymentDate,
             $paymentMode,
             $paymentNotes,
             $totalFees,
             $previousPaid,
+            $previousSettled,
+            $previousServiceSettled,
+            $previousProductSettled,
             $validated
         ) {
-            $newCumulativePaid = $previousPaid + $amount;
-            $balanceRemaining = max(0.0, $totalFees - $newCumulativePaid);
+            $newCumulativePaid = $previousPaid + $totalCashReceived;
+            $newCumulativeSettled = $previousSettled + $totalSettledNow;
+            $balanceRemaining = max(0.0, $totalFees - $newCumulativeSettled);
 
-            // Sequential / FIFO allocation across sessions first, then retail products
-            $unallocated = $newCumulativePaid;
+            // Allocate service settlement sequentially across sessions
+            $unallocatedService = $previousServiceSettled + $serviceSettled;
             $allocations = [];
-            $thisServicePayment = 0.0;
-            $thisProductPayment = 0.0;
-
-            $sessions = $master->sessions()->with('service')->orderBy('session_number')->get();
 
             foreach ($sessions as $session) {
                 $fee = (float) ($session->consultation_fee ?? $session->service?->price ?? 0.0);
-                $prevSessionPaid = (float) ($session->payment_amount ?? 0.0);
-                $allocatedForThisSession = min($unallocated, $fee);
+                $allocatedForThisSession = min($unallocatedService, $fee);
                 $sessionBalance = max(0.0, $fee - $allocatedForThisSession);
-                $unallocated = max(0.0, $unallocated - $allocatedForThisSession);
-
-                $thisServicePayment += max(0.0, $allocatedForThisSession - $prevSessionPaid);
+                $unallocatedService = max(0.0, $unallocatedService - $allocatedForThisSession);
 
                 $session->payment_amount = $allocatedForThisSession;
                 if ($allocatedForThisSession > 0 && ! $session->payment_date) {
@@ -848,25 +902,24 @@ class MasterAppointmentController extends Controller
                 ];
             }
 
-            $products = $master->products()->orderBy('id')->get();
+            // Allocate product settlement sequentially across retail products
+            $unallocatedProduct = $previousProductSettled + $productSettled;
             foreach ($products as $ap) {
                 $prodTotal = (float) ($ap->total_price ?? 0.0);
-                $prevProdPaid = (float) ($ap->paid_amount ?? 0.0);
-                $allocatedForThisProduct = min($unallocated, $prodTotal);
-                $unallocated = max(0.0, $unallocated - $allocatedForThisProduct);
-
-                $thisProductPayment += max(0.0, $allocatedForThisProduct - $prevProdPaid);
+                $allocatedForThisProduct = min($unallocatedProduct, $prodTotal);
+                $unallocatedProduct = max(0.0, $unallocatedProduct - $allocatedForThisProduct);
 
                 $ap->paid_amount = $allocatedForThisProduct;
                 $ap->saveQuietly();
             }
 
+            // Commissions apply to net cash received (excluding discounts)
             $salesPartnerCommissions = collect($validated['sales_partners'] ?? [])
-                ->map(function (array $sp) use ($thisServicePayment, $thisProductPayment) {
+                ->map(function (array $sp) use ($serviceAmount, $productAmount) {
                     $servicePct = round((float) ($sp['service_percentage'] ?? $sp['percentage'] ?? 0), 2);
                     $productPct = round((float) ($sp['product_percentage'] ?? 0), 2);
-                    $serviceCommAmt = round(($thisServicePayment * $servicePct) / 100, 2);
-                    $productCommAmt = round(($thisProductPayment * $productPct) / 100, 2);
+                    $serviceCommAmt = round(($serviceAmount * $servicePct) / 100, 2);
+                    $productCommAmt = round(($productAmount * $productPct) / 100, 2);
                     $totalCommAmt = round($serviceCommAmt + $productCommAmt, 2);
 
                     return [
@@ -891,7 +944,11 @@ class MasterAppointmentController extends Controller
                 'receipt_number' => $receiptNumber,
                 'master_appointment_id' => $master->id,
                 'admin_id' => $admin?->id,
-                'amount' => $amount,
+                'amount' => $totalCashReceived,
+                'service_amount' => $serviceAmount,
+                'product_amount' => $productAmount,
+                'service_discount' => $serviceDiscount,
+                'product_discount' => $productDiscount,
                 'payment_date' => $paymentDate,
                 'payment_mode' => $paymentMode,
                 'payment_notes' => $paymentNotes,
@@ -904,12 +961,14 @@ class MasterAppointmentController extends Controller
             ]);
         });
 
+        $discountSuffix = $totalDiscountGiven > 0 ? ' + Discount ₹' . number_format($totalDiscountGiven, 2) : '';
+
         if ($admin) {
             AdminActivityLog::record(
                 'admin',
                 $admin->id,
                 'appointment_payment_collected',
-                "Admin '{$admin->name}' collected payment of ₹" . number_format($amount, 2) . " ({$paymentMode}) for Appointment #{$master->appointment_number}. Receipt: {$payment->receipt_number}",
+                "Admin '{$admin->name}' collected payment of ₹" . number_format($totalCashReceived, 2) . $discountSuffix . " ({$paymentMode}) for Appointment #{$master->appointment_number}. Receipt: {$payment->receipt_number}",
                 $request
             );
         }
@@ -934,7 +993,7 @@ class MasterAppointmentController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => "Payment of ₹" . number_format($amount, 2) . " successfully collected. Receipt {$payment->receipt_number} generated.",
+            'message' => 'Payment of ₹' . number_format($totalCashReceived, 2) . $discountSuffix . " successfully recorded. Receipt {$payment->receipt_number} generated.",
             'payment' => $payment->load('admin:id,name,email'),
             'appointment' => $freshMaster,
         ]);

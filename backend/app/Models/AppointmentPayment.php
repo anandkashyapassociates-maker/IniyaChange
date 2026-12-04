@@ -36,6 +36,10 @@ class AppointmentPayment extends Model
         'master_appointment_id',
         'admin_id',
         'amount',
+        'service_amount',
+        'product_amount',
+        'service_discount',
+        'product_discount',
         'payment_date',
         'payment_mode',
         'payment_notes',
@@ -51,6 +55,10 @@ class AppointmentPayment extends Model
     {
         return [
             'amount' => 'decimal:2',
+            'service_amount' => 'decimal:2',
+            'product_amount' => 'decimal:2',
+            'service_discount' => 'decimal:2',
+            'product_discount' => 'decimal:2',
             'payment_date' => 'date:Y-m-d',
             'total_appointment_fees' => 'decimal:2',
             'previous_paid_amount' => 'decimal:2',
