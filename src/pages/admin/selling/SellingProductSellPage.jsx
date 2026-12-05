@@ -4,26 +4,21 @@ import {
   ShoppingBag,
   Plus,
   Trash2,
-  Printer,
   Search,
-  RefreshCw,
-  User,
-  Package,
   IndianRupee,
   CheckCircle2,
   Calendar,
-  Boxes,
   Receipt,
   Sparkles,
   CreditCard,
   Users,
   Percent,
   ChevronDown,
+  History,
 } from 'lucide-react';
-import DataTable from '../../../components/DataTable';
 import PatientSelectDropdown from '../../../components/admin/PatientSelectDropdown';
 import ProductSaleReceiptModal from '../../../components/admin/ProductSaleReceiptModal';
-import sellingProductService from '../../../services/sellingProductService';
+import sellingProductService, { mapSalePartnerOptions } from '../../../services/sellingProductService';
 import { useToast } from '../../../context/ToastContext';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 
@@ -65,23 +60,6 @@ export default function SellingProductSellPage() {
     sale: null,
   });
 
-  // Sales History State
-  const [sales, setSales] = useState([]);
-  const [pagination, setPagination] = useState(null);
-  const [metrics, setMetrics] = useState({
-    total_sales: 0,
-    today_sales: 0,
-    total_units_sold: 0,
-    total_revenue: 0,
-    today_revenue: 0,
-  });
-  const [isLoadingSales, setIsLoadingSales] = useState(true);
-  const [filterSearch, setFilterSearch] = useState('');
-  const [filterCustomerId, setFilterCustomerId] = useState('');
-  const [filterProductId, setFilterProductId] = useState('');
-  const [filterPaymentMode, setFilterPaymentMode] = useState('all');
-  const [page, setPage] = useState(1);
-
   const fetchSaleOptions = useCallback(async () => {
     setIsLoadingOptions(true);
     try {
@@ -90,26 +68,7 @@ export default function SellingProductSellPage() {
       setCustomers(res?.customers || []);
       setProducts(res?.products || []);
       setClinics(clins);
-
-      const salesList = (res?.sales_members || []).map((m) => ({
-        uid: `sales_team:${m.id}`,
-        partner_type: 'sales_team',
-        partner_id: m.id,
-        name: m.name || 'Unnamed',
-        code: m.sales_code || '',
-        phone: m.mobile || '',
-        badge: 'Sales Team',
-      }));
-      const staffList = (res?.staff || []).map((s) => ({
-        uid: `staff:${s.id}`,
-        partner_type: 'staff',
-        partner_id: s.id,
-        name: s.name || 'Unnamed',
-        code: s.staff_code || '',
-        phone: s.mobile || '',
-        badge: 'Staff',
-      }));
-      setPartnerOptions([...salesList, ...staffList]);
+      setPartnerOptions(mapSalePartnerOptions(res, { staffOnly: true }));
 
       if (user?.clinic_id) {
         setClinicId(String(user.clinic_id));
@@ -117,39 +76,15 @@ export default function SellingProductSellPage() {
         setClinicId((prev) => prev || String(clins[0].id));
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to load patients and selling products.');
+      toast.error(err.response?.data?.message || 'Failed to load patients and retail products.');
     } finally {
       setIsLoadingOptions(false);
     }
   }, [user?.clinic_id, toast]);
 
-  const fetchSalesHistory = useCallback(async () => {
-    setIsLoadingSales(true);
-    try {
-      const params = { page, per_page: 10 };
-      if (filterSearch.trim()) params.search = filterSearch.trim();
-      if (filterCustomerId) params.customer_id = filterCustomerId;
-      if (filterProductId) params.product_id = filterProductId;
-      if (filterPaymentMode !== 'all') params.payment_mode = filterPaymentMode;
-
-      const res = await sellingProductService.getSales(params);
-      setSales(res?.data || []);
-      setPagination(res?.pagination || null);
-      if (res?.metrics) setMetrics(res.metrics);
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to load product sales history.');
-    } finally {
-      setIsLoadingSales(false);
-    }
-  }, [page, filterSearch, filterCustomerId, filterProductId, filterPaymentMode, toast]);
-
   useEffect(() => {
     fetchSaleOptions();
   }, [fetchSaleOptions]);
-
-  useEffect(() => {
-    fetchSalesHistory();
-  }, [fetchSalesHistory]);
 
   const selectedCustomer = useMemo(
     () => customers.find((c) => String(c.id) === String(customerId)) || null,
@@ -284,17 +219,23 @@ export default function SellingProductSellPage() {
       }
     }
 
-    // Build sales_partners commission payload from filled rows
+    // Build sales_partners commission payload from filled rows (no duplicate partners)
     const filledPartners = [];
+    const seenPartnerUids = new Set();
     for (const row of salesPartnerRows) {
       const hasPct = row.productPercentage !== '' && row.productPercentage !== null;
       if (!row.partnerUid && !hasPct) {
         continue;
       }
       if (!row.partnerUid) {
-        toast.warning('Please select a Sales Partner for all commission rows.');
+        toast.warning('Please select a Partner for all commission rows.');
         return;
       }
+      if (seenPartnerUids.has(row.partnerUid)) {
+        toast.warning('Same staff partner cannot be selected more than once.');
+        return;
+      }
+      seenPartnerUids.add(row.partnerUid);
       const prodPct = parseFloat(row.productPercentage || 0);
       if (Number.isNaN(prodPct) || prodPct < 0 || prodPct > 100) {
         toast.warning('Product commission percentage must be between 0 and 100.');
@@ -356,158 +297,15 @@ export default function SellingProductSellPage() {
       }
 
       fetchSaleOptions();
-      fetchSalesHistory();
     } catch (err) {
       const firstErr = err.response?.data?.errors
         ? Object.values(err.response.data.errors).flat()[0]
         : null;
-      toast.error(firstErr || err.response?.data?.message || 'Failed to complete product sale.');
+      toast.error(firstErr || err.response?.data?.message || 'Failed to complete product billing.');
     } finally {
       setIsSubmitting(false);
     }
   };
-
-  const salesColumns = [
-    {
-      header: 'SR. NO.',
-      className: 'w-[65px] text-center',
-      render: (_, index) => (
-        <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-100 text-slate-600 font-mono text-[11px] font-semibold">
-          {(pagination?.from || 1) + index}
-        </span>
-      ),
-    },
-    {
-      header: 'RECEIPT & DATE',
-      className: 'w-[15%]',
-      render: (s) => (
-        <div>
-          <span className="text-xs font-mono font-bold text-emerald-700 block">
-            {s.receipt_number}
-          </span>
-          <span className="text-[10px] text-slate-400 font-mono">
-            {s.sale_number} •{' '}
-            {s.sale_date
-              ? new Date(s.sale_date).toLocaleDateString('en-GB', {
-                  day: '2-digit',
-                  month: 'short',
-                  year: 'numeric',
-                })
-              : '—'}
-          </span>
-        </div>
-      ),
-    },
-    {
-      header: 'PATIENT DETAILS',
-      className: 'w-[16%]',
-      render: (s) => (
-        <div className="min-w-0">
-          <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5 truncate">
-            <User className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-            <span className="truncate">{s.customer?.name || 'Patient'}</span>
-          </span>
-          <span className="text-[11px] text-slate-500 font-mono block pl-5">
-            {s.customer?.mobile || '—'}
-          </span>
-        </div>
-      ),
-    },
-    {
-      header: 'PRODUCTS SOLD (AUTO LESS)',
-      className: 'w-[22%]',
-      render: (s) => (
-        <div className="flex flex-wrap gap-1.5">
-          {(s.items || []).map((item) => (
-            <span
-              key={item.id}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200/80 text-[11px] font-medium"
-            >
-              <Package className="w-3 h-3 text-emerald-600 shrink-0" />
-              <span>{item.product_name}</span>
-              <strong className="font-mono text-emerald-900">
-                × {item.quantity} {item.business_unit || ''}
-              </strong>
-            </span>
-          ))}
-        </div>
-      ),
-    },
-    {
-      header: 'TOTAL & PAID',
-      className: 'w-[13%]',
-      render: (s) => (
-        <div className="font-mono text-xs">
-          <span className="font-black text-slate-900 block">
-            ₹{Number(s.total_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-          </span>
-          <span className="text-[10px] text-emerald-700">
-            Paid: ₹{Number(s.paid_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-          </span>
-        </div>
-      ),
-    },
-    {
-      header: 'PAYMENT',
-      className: 'w-[10%]',
-      render: (s) => (
-        <div className="space-y-1">
-          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-[10px] font-bold uppercase">
-            {s.payment_mode}
-          </span>
-          <span
-            className={`block w-fit px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-              s.payment_status === 'paid'
-                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                : 'bg-amber-50 text-amber-700 border border-amber-200'
-            }`}
-          >
-            {s.payment_status}
-          </span>
-        </div>
-      ),
-    },
-    {
-      header: 'PARTNER & COMM.',
-      className: 'w-[13%]',
-      render: (s) => {
-        const comms = Array.isArray(s.sales_partner_commissions) ? s.sales_partner_commissions : [];
-        if (comms.length > 0) {
-          return (
-            <div className="space-y-0.5">
-              {comms.map((c, idx) => (
-                <div key={idx} className="text-[10px] text-slate-600 leading-tight">
-                  <span className="font-semibold text-slate-800">{c.name || 'Partner'}:</span>{' '}
-                  <span className="font-mono font-bold text-emerald-700">
-                    ₹{Number(c.commission_amount || c.product_commission_amount || 0).toFixed(2)}
-                  </span>{' '}
-                  <span className="text-slate-400">({c.product_percentage ?? 0}%)</span>
-                </div>
-              ))}
-            </div>
-          );
-        }
-        if (s.sales_member || s.salesMember) {
-          const sm = s.sales_member || s.salesMember;
-          return <span className="text-[11px] font-medium text-slate-700">{sm.name}</span>;
-        }
-        return <span className="text-slate-400 text-xs">—</span>;
-      },
-    },
-    {
-      header: 'RECEIPT',
-      className: 'w-[11%] text-right',
-      render: (s) => (
-        <button
-          onClick={() => setReceiptModal({ isOpen: true, sale: s })}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 text-xs font-semibold transition-all cursor-pointer whitespace-nowrap"
-        >
-          <Printer className="w-3.5 h-3.5" />
-          <span>View Receipt</span>
-        </button>
-      ),
-    },
-  ];
 
   return (
     <div className="w-full space-y-7">
@@ -519,20 +317,20 @@ export default function SellingProductSellPage() {
             <span>Patient-Wise Product Billing &amp; Auto Stock Deduction</span>
           </span>
           <h1 className="text-xl sm:text-2xl font-bold font-display text-slate-900 tracking-tight mt-1.5">
-            Product Sell (Patient-Wise)
+            Product Billing
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Sell Retail Products (from Inventory Management) to patients, generate official receipts, and automatically deduct sold quantities from Stock Ledger.
+            Create bills for retail products, assign commissions, generate printable receipts, and sync inventory automatically.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 flex-wrap">
           <Link
-            to="/admin/inventory/stocks"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 shadow-2xs"
+            to="/admin/selling-products/billing-history"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-xs font-semibold text-indigo-700 shadow-2xs"
           >
-            <Boxes className="w-4 h-4 text-emerald-600" />
-            <span>Stock Ledger</span>
+            <History className="w-4 h-4 text-indigo-600" />
+            <span>Billing History</span>
           </Link>
         </div>
       </div>
@@ -548,7 +346,7 @@ export default function SellingProductSellPage() {
               <ShoppingBag className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-slate-900">New Patient Product Sale</h2>
+              <h2 className="text-sm font-bold text-slate-900">New Product Billing</h2>
               <p className="text-[11px] text-slate-500 flex items-center gap-1">
                 <Sparkles className="w-3 h-3 text-amber-500" />
                 As soon as the receipt is generated, product quantities automatically less from Stock Ledger.
@@ -772,7 +570,7 @@ export default function SellingProductSellPage() {
           )}
         </div>
 
-        {/* Sales Partner & Product Commission */}
+        {/* Partner & Product Commission */}
         <div className="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/80 space-y-3 text-xs">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-200/80">
             <div className="flex items-center gap-2">
@@ -781,24 +579,29 @@ export default function SellingProductSellPage() {
               </div>
               <div>
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                  Sales Partner &amp; Product Commission <span className="text-slate-400 font-normal normal-case">(Optional)</span>
+                  Staff &amp; Product Commission <span className="text-slate-400 font-normal normal-case">(Optional)</span>
                 </h3>
                 <p className="text-[11px] text-slate-500">
-                  Select Sales Partner / Staff and assign Product Commission (%) on paid product amount.
+                  Select Staff member and assign Product Commission (%) on paid product amount.
                 </p>
               </div>
             </div>
 
             <button
               type="button"
+              disabled={partnerOptions.length > 0 && salesPartnerRows.length >= partnerOptions.length}
               onClick={() => {
+                if (partnerOptions.length > 0 && salesPartnerRows.length >= partnerOptions.length) {
+                  toast.info('All available staff partners are already listed.');
+                  return;
+                }
                 setSalesPartnerRows((prev) => [...prev, { partnerUid: '', productPercentage: '' }]);
                 setOpenDropdownIdx(null);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors cursor-pointer w-fit"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors cursor-pointer w-fit disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Add Sales Partner</span>
+              <span>Add Staff</span>
             </button>
           </div>
 
@@ -824,10 +627,10 @@ export default function SellingProductSellPage() {
                   key={idx}
                   className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start bg-white p-3.5 rounded-2xl border border-slate-200"
                 >
-                  {/* Searchable Sales Partner Selector */}
+                  {/* Searchable Staff Partner Selector */}
                   <div className="md:col-span-6 relative">
                     <label className="text-[10px] font-semibold text-slate-600 block mb-1">
-                      Sales Partner <span className="text-slate-400">(Sales Team / Staff)</span>
+                      Staff Member
                     </label>
                     <button
                       type="button"
@@ -841,8 +644,8 @@ export default function SellingProductSellPage() {
                         {selectedPartner
                           ? `${selectedPartner.name}${selectedPartner.code ? ` (${selectedPartner.code})` : ''}`
                           : isLoadingOptions
-                            ? 'Loading partners...'
-                            : 'Select Sales Partner...'}
+                            ? 'Loading staff...'
+                            : 'Select Staff Member...'}
                       </span>
                       <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                     </button>
@@ -867,48 +670,61 @@ export default function SellingProductSellPage() {
                             autoFocus
                             value={partnerSearch}
                             onChange={(e) => setPartnerSearch(e.target.value)}
-                            placeholder="Search name, code, phone, team..."
+                            placeholder="Search staff name, code, phone..."
                             className="w-full text-xs bg-transparent focus:outline-hidden text-slate-800"
                           />
                         </div>
                         <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
                           {filteredPartners.length === 0 ? (
                             <div className="p-3 text-center text-[11px] text-slate-400">
-                              No matching sales partner or staff found.
+                              No matching staff member found.
                             </div>
                           ) : (
-                            filteredPartners.map((p) => (
-                              <button
-                                key={p.uid}
-                                type="button"
-                                onClick={() => {
-                                  setSalesPartnerRows((prev) =>
-                                    prev.map((r, rIdx) => (rIdx === idx ? { ...r, partnerUid: p.uid } : r))
-                                  );
-                                  setOpenDropdownIdx(null);
-                                  setPartnerSearch('');
-                                }}
-                                className={`w-full px-3 py-2 text-left text-xs hover:bg-emerald-50 flex items-center justify-between gap-2 cursor-pointer ${
-                                  row.partnerUid === p.uid ? 'bg-emerald-50/80 font-bold text-emerald-800' : 'text-slate-700'
-                                }`}
-                              >
-                                <div className="min-w-0">
-                                  <div className="truncate font-medium">
-                                    {p.name} {p.code ? <span className="text-slate-400">({p.code})</span> : null}
-                                  </div>
-                                  {p.phone && <div className="text-[10px] text-slate-400">{p.phone}</div>}
-                                </div>
-                                <span
-                                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase shrink-0 ${
-                                    p.partner_type === 'sales_team'
-                                      ? 'bg-emerald-100 text-emerald-700'
-                                      : 'bg-sky-100 text-sky-700'
+                            filteredPartners.map((p) => {
+                              const isSelectedElsewhere = salesPartnerRows.some(
+                                (r, rIdx) => rIdx !== idx && r.partnerUid === p.uid
+                              );
+                              return (
+                                <button
+                                  key={p.uid}
+                                  type="button"
+                                  disabled={isSelectedElsewhere}
+                                  onClick={() => {
+                                    if (isSelectedElsewhere) return;
+                                    setSalesPartnerRows((prev) =>
+                                      prev.map((r, rIdx) => (rIdx === idx ? { ...r, partnerUid: p.uid } : r))
+                                    );
+                                    setOpenDropdownIdx(null);
+                                    setPartnerSearch('');
+                                  }}
+                                  className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 ${
+                                    isSelectedElsewhere
+                                      ? 'bg-slate-50 text-slate-400 cursor-not-allowed opacity-65'
+                                      : row.partnerUid === p.uid
+                                        ? 'bg-emerald-50/80 font-bold text-emerald-800 hover:bg-emerald-50 cursor-pointer'
+                                        : 'text-slate-700 hover:bg-emerald-50 cursor-pointer'
                                   }`}
                                 >
-                                  {p.badge}
-                                </span>
-                              </button>
-                            ))
+                                  <div className="min-w-0">
+                                    <div className="truncate font-medium">
+                                      {p.name} {p.code ? <span className="text-slate-400">({p.code})</span> : null}
+                                    </div>
+                                    {p.phone && <div className="text-[10px] text-slate-400">{p.phone}</div>}
+                                  </div>
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase shrink-0 ${
+                                      isSelectedElsewhere
+                                        ? 'bg-slate-200 text-slate-500'
+                                        : p.partner_type === 'sales_team'
+                                          ? 'bg-emerald-100 text-emerald-700'
+                                          : 'bg-sky-100 text-sky-700'
+                                    }`}
+                                  >
+                                    {isSelectedElsewhere ? 'Already Added' : p.badge}
+                                  </span>
+                                </button>
+                              );
+                            })
                           )}
                         </div>
                       </div>
@@ -1028,11 +844,28 @@ export default function SellingProductSellPage() {
                 <input
                   type="number"
                   min="0"
+                  max={grandTotal}
                   step="0.01"
                   value={paidAmount}
                   onChange={(e) => {
                     setPaidManuallyEdited(true);
-                    setPaidAmount(e.target.value);
+                    const val = e.target.value;
+                    if (val === '') {
+                      setPaidAmount('');
+                      return;
+                    }
+                    const num = parseFloat(val);
+                    if (!Number.isNaN(num)) {
+                      if (num < 0) {
+                        setPaidAmount('');
+                        return;
+                      }
+                      if (num > grandTotal) {
+                        setPaidAmount(grandTotal > 0 ? grandTotal.toFixed(2) : '0');
+                        return;
+                      }
+                    }
+                    setPaidAmount(val);
                   }}
                   className="w-full px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50/50 font-mono font-bold text-emerald-800"
                 />
@@ -1062,129 +895,6 @@ export default function SellingProductSellPage() {
           </div>
         </div>
       </form>
-
-      {/* SECTION 2: PATIENT-WISE PRODUCT SELL HISTORY */}
-      <div className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-bold font-display text-slate-900">
-              Patient-Wise Product Sales &amp; Receipts
-            </h2>
-            <p className="text-xs text-slate-500">
-              View which products were sold to each patient and reprint receipts anytime.
-            </p>
-          </div>
-          <button
-            onClick={fetchSalesHistory}
-            disabled={isLoadingSales}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer self-start"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isLoadingSales ? 'animate-spin' : ''}`} />
-            <span>Refresh History</span>
-          </button>
-        </div>
-
-        {/* Sales Metrics */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs">
-            <span className="text-[10px] font-bold uppercase text-slate-400">Total Receipts</span>
-            <p className="text-xl font-black font-mono text-slate-900 mt-1">{metrics.total_sales}</p>
-          </div>
-          <div className="p-4 rounded-2xl bg-white border border-blue-200/80 shadow-2xs">
-            <span className="text-[10px] font-bold uppercase text-blue-600">Today&apos;s Sales</span>
-            <p className="text-xl font-black font-mono text-blue-700 mt-1">{metrics.today_sales}</p>
-          </div>
-          <div className="p-4 rounded-2xl bg-white border border-amber-200/80 shadow-2xs">
-            <span className="text-[10px] font-bold uppercase text-amber-600">Total Units Sold</span>
-            <p className="text-xl font-black font-mono text-amber-700 mt-1">{metrics.total_units_sold}</p>
-          </div>
-          <div className="p-4 rounded-2xl bg-white border border-emerald-200/80 shadow-2xs">
-            <span className="text-[10px] font-bold uppercase text-emerald-600">Total Sales Revenue</span>
-            <p className="text-xl font-black font-mono text-emerald-700 mt-1">
-              ₹{Number(metrics.total_revenue || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-            </p>
-          </div>
-        </div>
-
-        {/* History Filters */}
-        <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-center">
-          <div className="lg:col-span-4 relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Search receipt #, patient name, product..."
-              value={filterSearch}
-              onChange={(e) => {
-                setFilterSearch(e.target.value);
-                setPage(1);
-              }}
-              className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:border-emerald-500 focus:outline-none"
-            />
-          </div>
-
-          <div className="lg:col-span-3">
-            <select
-              value={filterCustomerId}
-              onChange={(e) => {
-                setFilterCustomerId(e.target.value);
-                setPage(1);
-              }}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50/50"
-            >
-              <option value="">All Patients</option>
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} ({c.mobile})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="lg:col-span-3">
-            <select
-              value={filterProductId}
-              onChange={(e) => {
-                setFilterProductId(e.target.value);
-                setPage(1);
-              }}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50/50"
-            >
-              <option value="">All Products</option>
-              {products.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.product_name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="lg:col-span-2">
-            <select
-              value={filterPaymentMode}
-              onChange={(e) => {
-                setFilterPaymentMode(e.target.value);
-                setPage(1);
-              }}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50/50"
-            >
-              <option value="all">All Payment Modes</option>
-              <option value="cash">Cash</option>
-              <option value="upi">UPI</option>
-              <option value="card">Card</option>
-              <option value="bank_transfer">Bank Transfer</option>
-            </select>
-          </div>
-        </div>
-
-        <DataTable
-          columns={salesColumns}
-          data={sales}
-          pagination={pagination}
-          onPageChange={setPage}
-          isLoading={isLoadingSales}
-          emptyMessage="No patient product sales recorded yet."
-        />
-      </div>
 
       {/* Receipt Modal */}
       <ProductSaleReceiptModal

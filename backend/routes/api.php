@@ -394,6 +394,7 @@ Route::prefix('admin')
                 Route::get('/sales', [ProductSaleController::class, 'index']);
                 Route::post('/sales', [ProductSaleController::class, 'store']);
                 Route::get('/sales/{id}', [ProductSaleController::class, 'show']);
+                Route::post('/sales/{id}/payments', [ProductSaleController::class, 'collectPayment']);
 
                 // Selling Products CRUD
                 Route::get('/', [SellingProductController::class, 'index']);
