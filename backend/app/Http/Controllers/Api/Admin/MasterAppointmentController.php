@@ -739,6 +739,81 @@ class MasterAppointmentController extends Controller
      * Collect / record a patient payment for a master appointment.
      * Automatically applies FIFO sequential allocation across sessions.
      */
+    public function addSalesPartner(Request $request, int $id): JsonResponse
+    {
+        $masterAppointment = MasterAppointment::findOrFail($id);
+
+        $validated = $request->validate([
+            'partner_type' => ['required', 'string', 'in:sales_team,staff'],
+            'partner_id' => ['required', 'integer', 'min:1'],
+            'name' => ['nullable', 'string', 'max:255'],
+            'code' => ['nullable', 'string', 'max:100'],
+            'service_percentage' => ['required', 'numeric', 'min:1', 'max:100'],
+            'product_percentage' => ['nullable', 'numeric', 'min:0', 'max:100'],
+        ]);
+
+        $partners = is_array($masterAppointment->sales_partners) ? $masterAppointment->sales_partners : [];
+
+        // Prevent duplicate partner
+        foreach ($partners as $existing) {
+            if (
+                ($existing['partner_type'] ?? null) === $validated['partner_type']
+                && (int) ($existing['partner_id'] ?? 0) === (int) $validated['partner_id']
+            ) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'This partner is already added.',
+                ], 422);
+            }
+        }
+
+        // Prevent total commission > 100%
+        $newPct = round((float) ($validated['service_percentage'] ?? 0), 2);
+        $existingPctSum = collect($partners)->sum(fn ($p) => (float) ($p['service_percentage'] ?? 0));
+        if ($existingPctSum + $newPct > 100) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Total commission cannot exceed 100%.',
+            ], 422);
+        }
+
+        $partners[] = [
+            'partner_type' => $validated['partner_type'],
+            'partner_id' => (int) $validated['partner_id'],
+            'name' => $validated['name'] ?? null,
+            'code' => $validated['code'] ?? null,
+            'service_percentage' => round((float) ($validated['service_percentage'] ?? 0), 2),
+            'product_percentage' => round((float) ($validated['product_percentage'] ?? 0), 2),
+        ];
+
+        $masterAppointment->sales_partners = array_values($partners);
+        $masterAppointment->save();
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Partner added successfully.',
+            'data' => $masterAppointment->sales_partners,
+        ]);
+    }
+
+    public function removeSalesPartner(Request $request, int $id, int $index): JsonResponse
+    {
+        $masterAppointment = MasterAppointment::findOrFail($id);
+
+        $partners = is_array($masterAppointment->sales_partners) ? $masterAppointment->sales_partners : [];
+        if (array_key_exists($index, $partners)) {
+            array_splice($partners, $index, 1);
+            $masterAppointment->sales_partners = array_values($partners);
+            $masterAppointment->save();
+        }
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Partner removed successfully.',
+            'data' => $masterAppointment->sales_partners ?? [],
+        ]);
+    }
+
     public function collectPayment(Request $request, int $id): JsonResponse
     {
         $validated = $request->validate([
@@ -914,7 +989,11 @@ class MasterAppointmentController extends Controller
             }
 
             // Commissions apply to net cash received (excluding discounts)
-            $salesPartnerCommissions = collect($validated['sales_partners'] ?? [])
+            $effectivePartners = ! empty($validated['sales_partners'])
+                ? $validated['sales_partners']
+                : ($masterAppointment->sales_partners ?? []);
+
+            $salesPartnerCommissions = collect($effectivePartners)
                 ->map(function (array $sp) use ($serviceAmount, $productAmount) {
                     $servicePct = round((float) ($sp['service_percentage'] ?? $sp['percentage'] ?? 0), 2);
                     $productPct = round((float) ($sp['product_percentage'] ?? 0), 2);

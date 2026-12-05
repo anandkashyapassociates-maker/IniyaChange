@@ -56,6 +56,7 @@ export default function AdminAppointmentCollectionPage() {
   const [salesPartnerRows, setSalesPartnerRows] = useState([
     { partnerUid: '', servicePercentage: '' },
   ]);
+  const [showPartnerCommission, setShowPartnerCommission] = useState(false);
   const [openDropdownIdx, setOpenDropdownIdx] = useState(null);
   const [partnerSearch, setPartnerSearch] = useState('');
 
@@ -157,6 +158,14 @@ export default function AdminAppointmentCollectionPage() {
         if (apptRes?.success && apptRes.data) {
           setAppointment(apptRes.data);
           prefillBalances(apptRes.data);
+          if (Array.isArray(apptRes.data.sales_partners) && apptRes.data.sales_partners.length > 0) {
+            const savedRows = apptRes.data.sales_partners.map((sp) => ({
+              partnerUid: `${sp.partner_type}:${sp.partner_id}`,
+              servicePercentage: String(sp.service_percentage ?? ''),
+            }));
+            setSalesPartnerRows([...savedRows, { partnerUid: '', servicePercentage: '' }]);
+            setShowPartnerCommission(true);
+          }
         } else {
           toast.error('Appointment not found.');
           navigate('/admin/appointments');
@@ -240,7 +249,7 @@ export default function AdminAppointmentCollectionPage() {
         const fee = Number(s.consultation_fee ?? s.service?.price ?? s.payment_amount ?? 0);
         const prevPaid = Number(s.payment_amount || 0);
         const allocated = Math.min(acc.remaining, fee);
-        const balance = Math.max(0, fee - allocated);
+        const balance = Math.max(0, fee - prevPaid);
         const thisContribution = Math.max(0, allocated - prevPaid);
 
         acc.items.push({
@@ -252,7 +261,7 @@ export default function AdminAppointmentCollectionPage() {
           thisContribution,
           totalAllocated: allocated,
           balance,
-          status: allocated >= fee && fee > 0 ? 'paid' : allocated > 0 ? 'partial' : 'unpaid',
+          status: prevPaid >= fee && fee > 0 ? 'paid' : prevPaid > 0 ? 'partial' : 'unpaid',
         });
         acc.remaining = Math.max(0, acc.remaining - allocated);
         return acc;
@@ -335,11 +344,7 @@ export default function AdminAppointmentCollectionPage() {
       const res = await adminMasterAppointmentService.collectPayment(id, payload);
       if (res?.success) {
         toast.success(res.message || 'Payment recorded successfully!');
-        setPaymentNotes('');
-        setSalesPartnerRows([{ partnerUid: '', servicePercentage: '' }]);
-        setOpenDropdownIdx(null);
-        setPartnerSearch('');
-        await fetchCollectionData(false);
+        navigate('/admin/appointments');
       }
     } catch (err) {
       console.error('Failed to collect payment:', err);
@@ -490,33 +495,29 @@ export default function AdminAppointmentCollectionPage() {
           </div>
 
           <div
-            className={`p-4 rounded-2xl border shadow-2xs ${
-              balanceRemaining <= 0
+            className={`p-4 rounded-2xl border shadow-2xs ${balanceRemaining <= 0
                 ? 'bg-slate-50 border-slate-200 text-slate-700'
                 : 'bg-gradient-to-br from-rose-50 to-amber-50/50 border-rose-200'
-            }`}
+              }`}
           >
             <div className="flex items-center justify-between">
               <span
-                className={`text-[10px] font-bold uppercase tracking-wider ${
-                  balanceRemaining <= 0 ? 'text-slate-600' : 'text-rose-800'
-                }`}
+                className={`text-[10px] font-bold uppercase tracking-wider ${balanceRemaining <= 0 ? 'text-slate-600' : 'text-rose-800'
+                  }`}
               >
                 Outstanding Due Balance
               </span>
               <Clock className={`w-4 h-4 ${balanceRemaining <= 0 ? 'text-slate-400' : 'text-rose-600'}`} />
             </div>
             <div
-              className={`text-xl font-black font-mono mt-1 ${
-                balanceRemaining <= 0 ? 'text-emerald-700' : 'text-rose-700'
-              }`}
+              className={`text-xl font-black font-mono mt-1 ${balanceRemaining <= 0 ? 'text-emerald-700' : 'text-rose-700'
+                }`}
             >
               ₹{balanceRemaining.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </div>
             <span
-              className={`text-[11px] block mt-0.5 font-medium ${
-                balanceRemaining <= 0 ? 'text-emerald-600' : 'text-rose-600'
-              }`}
+              className={`text-[11px] block mt-0.5 font-medium ${balanceRemaining <= 0 ? 'text-emerald-600' : 'text-rose-600'
+                }`}
             >
               {balanceRemaining <= 0 ? '✓ Fully Cleared' : 'Payment Pending'}
             </span>
@@ -525,8 +526,44 @@ export default function AdminAppointmentCollectionPage() {
       </div>
 
       {/* ============================================================ */}
-      {/* CARD 2: SALES PARTNER & SERVICE COMMISSION                   */}
+      {/* COMMISSION TOGGLE BUTTONS (1st payment only)                 */}
       {/* ============================================================ */}
+      {totalPaid <= 0 && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setShowPartnerCommission(true)}
+            className={`px-4 py-2.5 rounded-2xl text-xs font-bold border transition-all cursor-pointer ${
+              showPartnerCommission
+                ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-400 hover:text-emerald-700'
+            }`}
+          >
+            Give Staff&apos;s Commission
+          </button>
+          <button
+            type="button"
+            disabled={salesPartnerRows.length > 1}
+            onClick={() => {
+              if (salesPartnerRows.length > 1) return;
+              setShowPartnerCommission(false);
+            }}
+            className={`px-4 py-2.5 rounded-2xl text-xs font-bold border transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+              !showPartnerCommission
+                ? 'bg-slate-800 text-white border-slate-800 shadow-sm'
+                : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'
+            }`}
+          >
+            No Staff&apos;s Commission
+          </button>
+        </div>
+      )}
+
+      {/* ============================================================ */}
+      {/* CARD 2: SALES PARTNER & SERVICE COMMISSION (Editable on 1st payment, read-only summary on due payments) */}
+      {/* ============================================================ */}
+      {totalPaid <= 0 ? (
+      showPartnerCommission && (
       <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-xs space-y-4 text-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2.5">
@@ -535,34 +572,76 @@ export default function AdminAppointmentCollectionPage() {
             </div>
             <div>
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                Sales Partner &amp; Commission
+                {/* Sales Partner &amp; */}
+                Staff's Commission
               </h2>
               <p className="text-[11px] text-slate-400">
-                Select Sales Partner and assign Service Commission (%) on collected service amount.
+                Select &amp;
+                {/* Sales Partner and  */}
+                 assign Service Commission (%) on collected service amount.
               </p>
             </div>
           </div>
 
           <button
             type="button"
-            onClick={() => {
-              setSalesPartnerRows((prev) => [...prev, { partnerUid: '', servicePercentage: '' }]);
-              setOpenDropdownIdx(null);
+            disabled={!salesPartnerRows[salesPartnerRows.length - 1]?.partnerUid}
+            onClick={async () => {
+              const activeRow = salesPartnerRows[salesPartnerRows.length - 1];
+              if (!activeRow?.partnerUid) return;
+              const partner = partnerOptions.find((p) => p.uid === activeRow.partnerUid);
+              if (!partner) return;
+              const newPct = parseFloat(activeRow.servicePercentage) || 0;
+              if (newPct < 1) {
+                toast.error('Please enter at least 1% commission.');
+                return;
+              }
+              const existingPctSum = salesPartnerRows
+                .slice(0, -1)
+                .reduce((sum, r) => sum + (parseFloat(r.servicePercentage) || 0), 0);
+              if (existingPctSum + newPct > 100) {
+                toast.error(`Total commission cannot exceed 100% (Remaining: ${(100 - existingPctSum).toFixed(2)}%).`);
+                return;
+              }
+              try {
+                const res = await adminMasterAppointmentService.addSalesPartner(id, {
+                  partner_type: partner.partner_type,
+                  partner_id: partner.partner_id,
+                  name: partner.name,
+                  code: partner.code || null,
+                  service_percentage: parseFloat(activeRow.servicePercentage) || 0,
+                  product_percentage: 0,
+                });
+                const savedList = Array.isArray(res?.data) ? res.data : [];
+                const mapped = savedList.map((sp) => ({
+                  partnerUid: `${sp.partner_type}:${sp.partner_id}`,
+                  servicePercentage: String(sp.service_percentage ?? ''),
+                }));
+                setSalesPartnerRows([...mapped, { partnerUid: '', servicePercentage: '' }]);
+                setOpenDropdownIdx(null);
+                toast.success('Partner added.');
+              } catch (err) {
+                toast.error(err.response?.data?.message || 'Failed to add partner.');
+              }
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors cursor-pointer w-fit"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors cursor-pointer w-fit disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Add Sales Partner</span>
+            <span>Add Staff</span>
           </button>
         </div>
 
         <div className="space-y-3">
-          {salesPartnerRows.map((row, idx) => {
+          {(() => {
+            const idx = salesPartnerRows.length - 1;
+            const row = salesPartnerRows[idx] || { partnerUid: '', servicePercentage: '' };
             const selectedPartner = partnerOptions.find((p) => p.uid === row.partnerUid) || null;
             const svcPctVal = parseFloat(row.servicePercentage) || 0;
             const svcCommissionRupees = (liveServicePayment * svcPctVal) / 100;
 
+            const addedUids = new Set(salesPartnerRows.slice(0, -1).map((r) => r.partnerUid));
             const filteredPartners = partnerOptions.filter((p) => {
+              if (addedUids.has(p.uid)) return false;
               if (!partnerSearch.trim()) return true;
               const q = partnerSearch.toLowerCase();
               return (
@@ -581,7 +660,7 @@ export default function AdminAppointmentCollectionPage() {
                 {/* Searchable Sales Partner Selector */}
                 <div className="md:col-span-6 relative">
                   <label className="text-[10px] font-semibold text-slate-600 block mb-1">
-                    Sales Partner <span className="text-slate-400">(Sales Team / Staff)</span>
+                    Select Staff {/* <span className="text-slate-400">(Sales Team / Staff)</span> */}
                   </label>
                   <button
                     type="button"
@@ -595,8 +674,8 @@ export default function AdminAppointmentCollectionPage() {
                       {selectedPartner
                         ? `${selectedPartner.name}${selectedPartner.code ? ` (${selectedPartner.code})` : ''}`
                         : isLoadingPartners
-                          ? 'Loading partners...'
-                          : 'Select Sales Partner...'}
+                          ? 'Loading Staff...'
+                          : 'Select Staff...'}
                     </span>
                     <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   </button>
@@ -642,9 +721,8 @@ export default function AdminAppointmentCollectionPage() {
                                 setOpenDropdownIdx(null);
                                 setPartnerSearch('');
                               }}
-                              className={`w-full px-3 py-2 text-left text-xs hover:bg-emerald-50 flex items-center justify-between gap-2 cursor-pointer ${
-                                row.partnerUid === p.uid ? 'bg-emerald-50/80 font-bold text-emerald-800' : 'text-slate-700'
-                              }`}
+                              className={`w-full px-3 py-2 text-left text-xs hover:bg-emerald-50 flex items-center justify-between gap-2 cursor-pointer ${row.partnerUid === p.uid ? 'bg-emerald-50/80 font-bold text-emerald-800' : 'text-slate-700'
+                                }`}
                             >
                               <div className="min-w-0">
                                 <div className="truncate font-medium">
@@ -653,11 +731,10 @@ export default function AdminAppointmentCollectionPage() {
                                 {p.phone && <div className="text-[10px] text-slate-400">{p.phone}</div>}
                               </div>
                               <span
-                                className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase shrink-0 ${
-                                  p.partner_type === 'sales_team'
+                                className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase shrink-0 ${p.partner_type === 'sales_team'
                                     ? 'bg-emerald-100 text-emerald-700'
                                     : 'bg-sky-100 text-sky-700'
-                                }`}
+                                  }`}
                               >
                                 {p.badge}
                               </span>
@@ -720,9 +797,125 @@ export default function AdminAppointmentCollectionPage() {
                 </div>
               </div>
             );
-          })}
+          })()}
+
+          {/* Previously Added Partners (Compact Details List) */}
+          {salesPartnerRows.length > 1 && (
+            <div className="pt-2 border-t border-slate-100 space-y-2">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Added Partners ({salesPartnerRows.length - 1})
+              </div>
+              <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-slate-50/40 overflow-hidden">
+                {salesPartnerRows.slice(0, -1).map((addedRow, aIdx) => {
+                  const partner = partnerOptions.find((p) => p.uid === addedRow.partnerUid) || null;
+                  const pct = parseFloat(addedRow.servicePercentage) || 0;
+                  const commAmt = (liveServicePayment * pct) / 100;
+                  return (
+                    <div
+                      key={aIdx}
+                      className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs hover:bg-slate-50 transition-colors"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                        <span className="font-semibold text-slate-800 truncate">
+                          {partner ? partner.name : 'No Partner Selected'}
+                        </span>
+                        {partner?.code && (
+                          <span className="text-[11px] text-slate-400 shrink-0">({partner.code})</span>
+                        )}
+                        {partner?.badge && (
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[9px] font-bold uppercase text-emerald-700 shrink-0">
+                            {partner.badge}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <span className="text-[11px] font-semibold text-slate-600">
+                          {pct}% <span className="text-emerald-600 font-bold">(₹{commAmt.toFixed(2)})</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              const res = await adminMasterAppointmentService.removeSalesPartner(id, aIdx);
+                              const savedList = Array.isArray(res?.data) ? res.data : [];
+                              const mapped = savedList.map((sp) => ({
+                                partnerUid: `${sp.partner_type}:${sp.partner_id}`,
+                                servicePercentage: String(sp.service_percentage ?? ''),
+                              }));
+                              setSalesPartnerRows([...mapped, { partnerUid: '', servicePercentage: '' }]);
+                              setOpenDropdownIdx(null);
+                              toast.success('Partner removed.');
+                            } catch (err) {
+                              toast.error(err.response?.data?.message || 'Failed to remove partner.');
+                            }
+                          }}
+                          title="Remove"
+                          className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       </div>
+      )
+      ) : (
+        salesPartnerRows.length > 1 && (
+          <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-xs space-y-3 text-xs">
+            <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-sm">
+                <Users className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                  Partner's Commission
+                </h2>
+                <p className="text-[11px] text-slate-400">
+                  Assigned partners and their Service Commission (%) for this appointment.
+                </p>
+              </div>
+            </div>
+
+            <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-slate-50/40 overflow-hidden">
+              {salesPartnerRows.slice(0, -1).map((addedRow, aIdx) => {
+                const partner = partnerOptions.find((p) => p.uid === addedRow.partnerUid) || null;
+                const pct = parseFloat(addedRow.servicePercentage) || 0;
+                const commAmt = (liveServicePayment * pct) / 100;
+                return (
+                  <div
+                    key={aIdx}
+                    className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                      <span className="font-semibold text-slate-800 truncate">
+                        {partner ? partner.name : 'Partner'}
+                      </span>
+                      {partner?.code && (
+                        <span className="text-[11px] text-slate-400 shrink-0">({partner.code})</span>
+                      )}
+                      {partner?.badge && (
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[9px] font-bold uppercase text-emerald-700 shrink-0">
+                          {partner.badge}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] font-semibold text-slate-600 shrink-0">
+                      {pct}% <span className="text-emerald-600 font-bold">(₹{commAmt.toFixed(2)})</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )
+      )}
 
       {/* ============================================================ */}
       {/* CARD 3: SERVICES & SESSION FEE ALLOCATION                    */}
@@ -792,13 +985,12 @@ export default function AdminAppointmentCollectionPage() {
                       </td>
                       <td className="py-2.5 px-3 text-center">
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                            item.status === 'paid'
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${item.status === 'paid'
                               ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                               : item.status === 'partial'
-                              ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                              : 'bg-slate-100 text-slate-600 border border-slate-200'
-                          }`}
+                                ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                : 'bg-slate-100 text-slate-600 border border-slate-200'
+                            }`}
                         >
                           {item.status}
                         </span>
@@ -960,11 +1152,10 @@ export default function AdminAppointmentCollectionPage() {
                       key={m.id}
                       type="button"
                       onClick={() => setPaymentMode(m.id)}
-                      className={`py-2 px-1 text-center rounded-xl border text-[11px] font-bold transition-all cursor-pointer ${
-                        paymentMode === m.id
+                      className={`py-2 px-1 text-center rounded-xl border text-[11px] font-bold transition-all cursor-pointer ${paymentMode === m.id
                           ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
                           : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                      }`}
+                        }`}
                     >
                       {m.label}
                     </button>

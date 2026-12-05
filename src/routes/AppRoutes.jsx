@@ -200,7 +200,7 @@ export default function AppRoutes() {
           <Route path="/superadmin/payouts/staff/create" element={<StaffPayoutCreatePage />} />
           <Route path="/superadmin/payouts/staff/edit/:id" element={<StaffPayoutCreatePage />} />
           <Route path="/superadmin/payouts/vendors" element={<VendorPayoutsPage />} />
-          <Route path="/superadmin/payouts/sales" element={<SalesPayoutsPage />} />
+          {/* <Route path="/superadmin/payouts/sales" element={<SalesPayoutsPage />} /> */}
           <Route path="/superadmin/payouts/ledger" element={<PayoutsLedgerPage />} />
 
           <Route path="/superadmin/profile" element={<SuperAdminProfilePage />} />

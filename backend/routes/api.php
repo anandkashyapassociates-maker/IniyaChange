@@ -418,6 +418,8 @@ Route::prefix('admin')
 
             // Patient Payment Collection, Retail Products & Transaction Receipts
             Route::post('/master-appointments/{id}/payments', [MasterAppointmentController::class, 'collectPayment']);
+            Route::post('/master-appointments/{id}/sales-partners', [MasterAppointmentController::class, 'addSalesPartner']);
+            Route::delete('/master-appointments/{id}/sales-partners/{index}', [MasterAppointmentController::class, 'removeSalesPartner']);
             Route::get('/master-appointments/{id}/payments', [MasterAppointmentController::class, 'getPayments']);
             Route::get('/master-appointments/{id}/payments/{paymentId}/receipt', [MasterAppointmentController::class, 'getPaymentReceipt']);
             Route::post('/master-appointments/{id}/products', [MasterAppointmentController::class, 'addProduct']);

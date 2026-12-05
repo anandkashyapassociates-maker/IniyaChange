@@ -28,6 +28,7 @@ class MasterAppointment extends Model
         'appointment_date',
         'sales_team_id',
         'sales_commission',
+        'sales_partners',
         'appointment_fees',
         'notes',
         'image',
@@ -124,6 +125,7 @@ class MasterAppointment extends Model
             'appointment_date' => 'date:Y-m-d',
             'appointment_fees' => 'decimal:2',
             'sales_commission' => 'decimal:2',
+            'sales_partners' => 'array',
         ];
     }
 
@@ -248,7 +250,7 @@ class MasterAppointment extends Model
         }
 
         if ($this->payments()->exists()) {
-            return (float) $this->payments()->selectRaw('COALESCE(SUM(COALESCE(service_discount, 0) + COALESCE(product_discount, 0)), 0) as total_disc')->value('total_disc');
+            return (float) $this->payments()->reorder()->selectRaw('COALESCE(SUM(COALESCE(service_discount, 0) + COALESCE(product_discount, 0)), 0) as total_disc')->value('total_disc');
         }
 
         return 0.0;
