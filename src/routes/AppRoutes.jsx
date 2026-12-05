@@ -95,6 +95,7 @@ import SellingProductsPage from '../pages/admin/selling/SellingProductsPage';
 import SellingProductStocksPage from '../pages/admin/selling/SellingProductStocksPage';
 import SellingProductStockDetailsPage from '../pages/admin/selling/SellingProductStockDetailsPage';
 import SellingProductSellPage from '../pages/admin/selling/SellingProductSellPage';
+import SellingProductBillingHistoryPage from '../pages/admin/selling/SellingProductBillingHistoryPage';
 
 // Portal Root
 import LandingPage from '../pages/LandingPage';
@@ -292,6 +293,7 @@ export default function AppRoutes() {
             <Route path="/admin/selling-products/stocks" element={<SellingProductStocksPage />} />
             <Route path="/admin/selling-products/stocks/:id" element={<SellingProductStockDetailsPage />} />
             <Route path="/admin/selling-products/sell" element={<SellingProductSellPage />} />
+            <Route path="/admin/selling-products/billing-history" element={<SellingProductBillingHistoryPage />} />
 
             {/* Reports Module */}
             <Route path="/admin/reports/appointments" element={<AppointmentReportsPage role="admin" defaultTab="appointments" />} />

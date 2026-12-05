@@ -303,7 +303,7 @@ export default function ProductSaleReceiptModal({ isOpen, onClose, sale }) {
                 </p>
                 {Array.isArray(sale.sales_partner_commissions) && sale.sales_partner_commissions.length > 0 && (
                   <p className="text-slate-500 text-[11px]">
-                    Sales Partner:{' '}
+                    Staff:{' '}
                     <strong className="text-slate-700">
                       {sale.sales_partner_commissions
                         .map((c) => c.name || 'Partner')
@@ -422,6 +422,48 @@ export default function ProductSaleReceiptModal({ isOpen, onClose, sale }) {
             </div>
 
             {/* Footer Signature */}
+            {Array.isArray(sale.payments) && sale.payments.length > 0 && (
+              <div className="space-y-2">
+                <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Payment Installments ({sale.payments.length})
+                </h4>
+                <div className="overflow-x-auto rounded-xl border border-slate-200">
+                  <table className="w-full text-left border-collapse text-[11px]">
+                    <thead>
+                      <tr className="bg-slate-100 text-[10px] font-bold uppercase text-slate-600 border-b border-slate-200">
+                        <th className="py-2 px-2.5">Installment Receipt #</th>
+                        <th className="py-2 px-2.5">Date</th>
+                        <th className="py-2 px-2.5">Mode</th>
+                        <th className="py-2 px-2.5 text-right">Received</th>
+                        <th className="py-2 px-2.5 text-right">Discount</th>
+                        <th className="py-2 px-2.5 text-right">Balance After</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {sale.payments.map((pay) => (
+                        <tr key={pay.id}>
+                          <td className="py-2 px-2.5 font-mono font-bold text-blue-700">{pay.receipt_number}</td>
+                          <td className="py-2 px-2.5 text-slate-600">{pay.payment_date}</td>
+                          <td className="py-2 px-2.5 uppercase font-mono text-[10px]">{pay.payment_mode}</td>
+                          <td className="py-2 px-2.5 text-right font-mono font-bold text-emerald-700">
+                            ₹{Number(pay.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          </td>
+                          <td className="py-2 px-2.5 text-right font-mono text-amber-700">
+                            {Number(pay.discount_amount || 0) > 0
+                              ? `₹${Number(pay.discount_amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                              : '—'}
+                          </td>
+                          <td className="py-2 px-2.5 text-right font-mono text-slate-600">
+                            ₹{Number(pay.balance_remaining || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
             <div className="pt-5 border-t border-slate-200 flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4 text-[11px] text-slate-500">
               <div>
                 <p className="font-semibold text-slate-700">Thank you for choosing {clinicName}.</p>

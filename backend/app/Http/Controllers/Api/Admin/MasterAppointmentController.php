@@ -864,6 +864,14 @@ class MasterAppointmentController extends Controller
             ], 422);
         }
 
+        $partnerKeys = collect($validated['sales_partners'] ?? [])
+            ->map(fn (array $sp) => ($sp['partner_type'] ?? 'sales_team') . ':' . (int) ($sp['partner_id'] ?? 0));
+        if ($partnerKeys->count() !== $partnerKeys->unique()->count()) {
+            return response()->json([
+                'message' => 'The same Sales Partner cannot be added more than once.',
+            ], 422);
+        }
+
         $paymentDate = $validated['payment_date'] ?? Carbon::today()->toDateString();
         $paymentMode = $validated['payment_mode'];
         $paymentNotes = $validated['payment_notes'] ?? null;
