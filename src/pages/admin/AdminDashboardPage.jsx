@@ -287,7 +287,7 @@ export default function AdminDashboardPage() {
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold shadow-md shadow-blue-900/20 transition-all cursor-pointer font-display"
                   >
                     <Calendar className="w-4 h-4 text-blue-200" />
-                    <span>My Assigned Sessions</span>
+                    <span>My Assigned Services</span>
                   </Link>
                   <Link
                     to="/admin/profile"
@@ -458,7 +458,7 @@ export default function AdminDashboardPage() {
             {/* STAFF CARD 2: Today's Active Consultations */}
             <Link to="/admin/my-appointments" className="block group">
               <StatCard
-                title="Today's Sessions"
+                title="Today's Services"
                 value={todaySessionsCount}
                 subtitle={`${inProgressCount} active • ${pendingCount} pending`}
                 icon={Clock}
@@ -490,7 +490,7 @@ export default function AdminDashboardPage() {
             {/* STAFF CARD 6: Completed Consultations */}
             <Link to="/admin/my-appointments" className="block group">
               <StatCard
-                title="Completed Sessions"
+                title="Completed Services"
                 value={completedCount}
                 subtitle={`${sessionCompletionRate}% personal completion rate`}
                 icon={CheckCircle2}
@@ -515,19 +515,19 @@ export default function AdminDashboardPage() {
               />
             </Link>
 
-            {/* STAFF CARD 5: Medical Inventory Stock (Information-only, managed by Admin) */}
-            <div className="block">
+            {/* STAFF CARD 5: Pending Commission */}
+            <Link to="/admin/my-payments" className="block">
               <StatCard
-                title="Supplies Stock"
-                value={totalInventory}
-                subtitle={lowStockCount > 0 ? `${lowStockCount} items depleted` : 'Adequate supply'}
-                icon={Boxes}
-                colorScheme={lowStockCount > 0 ? 'amber' : 'emerald'}
-                trend={lowStockCount > 0 ? `${lowStockCount} Depleted` : 'Healthy'}
-                trendColor={lowStockCount > 0 ? 'amber' : 'emerald'}
-                actionText="Supplies ↗"
+                title="Pending Commission"
+                value={totalStaffCommission > 0 ? `₹${totalStaffCommission.toLocaleString('en-IN')}` : '₹0'}
+                subtitle="Total pending commission"
+                icon={IndianRupee}
+                colorScheme="amber"
+                trend={totalStaffCommission > 0 ? 'Pending' : 'Settled'}
+                trendColor={totalStaffCommission > 0 ? 'amber' : 'emerald'}
+                actionText="Payments ↗"
               />
-            </div>
+            </Link>
           </div>
 
           {/* STAFF ROW 3: Cleared & Earned Commissions Matrix (2 Cards, col-6 / 2-col Grid with Mobile Responsive) */}

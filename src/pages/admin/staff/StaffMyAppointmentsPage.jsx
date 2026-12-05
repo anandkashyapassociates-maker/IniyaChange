@@ -413,7 +413,7 @@ export default function StaffMyAppointmentsPage() {
                 <th className="py-3 px-4">Clinic Branch</th>
                 <th className="py-3 px-4">Patient Details</th>
                 <th className="py-3 px-4">Treatment Details</th>
-                <th className="py-3 px-3 text-center">Photo</th>
+                <th className="py-3 px-3 text-center">Used Products</th>
                 <th className="py-3 px-3 text-center">Status</th>
                 <th className="py-3 px-3 text-right">Commission</th>
                 <th className="py-3 px-3 text-center">Action</th>
@@ -550,20 +550,21 @@ export default function StaffMyAppointmentsPage() {
                         {ses.treatment_details || '—'}
                       </td>
 
-                      {/* Photo Badge */}
-                      <td className="py-3.5 px-3 text-center whitespace-nowrap">
-                        {hasSessionImage ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
-                            <ImageIcon className="w-3 h-3 text-purple-600" />
-                            Session
-                          </span>
-                        ) : hasMasterImage ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
-                            <ImageIcon className="w-3 h-3 text-slate-400" />
-                            Master
-                          </span>
+                      {/* Used Products */}
+                      <td className="py-3.5 px-3 text-center">
+                        {Array.isArray(ses.used_products) && ses.used_products.length > 0 ? (
+                          <div className="flex flex-col items-center gap-1">
+                            {ses.used_products.map((up, uIdx) => (
+                              <span
+                                key={uIdx}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/70 w-fit whitespace-nowrap"
+                              >
+                                {up.product_name} ({up.quantity} {up.unit || 'Unit'})
+                              </span>
+                            ))}
+                          </div>
                         ) : (
-                          <span className="text-slate-300 text-[11px] italic">No image</span>
+                          <span className="text-slate-400 text-xs font-medium">--</span>
                         )}
                       </td>
 

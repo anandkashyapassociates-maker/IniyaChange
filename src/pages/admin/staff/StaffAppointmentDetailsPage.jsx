@@ -56,6 +56,14 @@ export default function StaffAppointmentDetailsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [lightboxImage, setLightboxImage] = useState(null);
 
+  // Consumables Fillers Product Usage State
+  const [consumableProducts, setConsumableProducts] = useState([]);
+  const [productSearch, setProductSearch] = useState('');
+  const [isProductDropdownOpen, setIsProductDropdownOpen] = useState(false);
+  const [selectedProductId, setSelectedProductId] = useState('');
+  const [usedQty, setUsedQty] = useState('1');
+  const [isAddingProduct, setIsAddingProduct] = useState(false);
+
   // Status & Payment Modal state
   const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
@@ -418,14 +426,14 @@ export default function StaffAppointmentDetailsPage() {
               </div>
             </div>
 
-            <div className="pt-2 border-t border-slate-100 flex items-center justify-between bg-emerald-50/60 p-2.5 rounded-xl border border-emerald-200/60">
+            {/* <div className="pt-2 border-t border-slate-100 flex items-center justify-between bg-emerald-50/60 p-2.5 rounded-xl border border-emerald-200/60">
               <span className="text-xs font-semibold text-emerald-800 flex items-center gap-1.5">
-                <IndianRupee className="w-3.5 h-3.5 text-emerald-600" /> Your Commission:
+                <IndianRupee className="w-3.5 h-3.5 text-emerald-600" /> Your Commission{Number(session.staff_percentage) > 0 ? ` (${session.staff_percentage}%)` : ''}:
               </span>
               <span className="text-base font-bold font-mono text-emerald-700">
-                {formatCurrency(session.staff_commission)}
+                {formatCurrency(session.earned_commission ?? session.staff_commission)}
               </span>
-            </div>
+            </div> */}
           </div>
         </div>
 
@@ -479,6 +487,179 @@ export default function StaffAppointmentDetailsPage() {
             )}
           </div>
         </div>
+      </div>
+
+      {/* Consumables Fillers Product Usage (Searchable) */}
+      <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-4">
+        <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+          <div className="flex items-center gap-2">
+            <Package className="w-4 h-4 text-indigo-600" />
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+              Use Consumables Fillers Product
+            </h3>
+          </div>
+          <span className="text-[11px] text-slate-400">
+            Auto-deducts from clinic inventory
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+          <div className="md:col-span-7 relative">
+            <label className="text-[11px] font-semibold text-slate-600 block mb-1">
+              Select Product (Consumables Fillers)
+            </label>
+            <button
+              type="button"
+              onClick={() => {
+                setIsProductDropdownOpen((prev) => !prev);
+                if (consumableProducts.length === 0) {
+                  staffAppointmentService.getConsumableProducts().then((res) => {
+                    if (res?.success && Array.isArray(res.data)) {
+                      setConsumableProducts(res.data);
+                    }
+                  }).catch(() => {});
+                }
+              }}
+              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between text-left hover:border-indigo-400 cursor-pointer"
+            >
+              <span className="truncate font-medium text-slate-800">
+                {(() => {
+                  const sel = consumableProducts.find((p) => String(p.id) === String(selectedProductId));
+                  return sel ? `${sel.product_name} (Stock: ${sel.quantity} ${sel.business_unit || ''})` : 'Search & select product...';
+                })()}
+              </span>
+              <span className="text-[10px] text-slate-400">▼</span>
+            </button>
+
+            {isProductDropdownOpen && (
+              <div className="absolute left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl z-30 overflow-hidden">
+                <div className="p-2 border-b border-slate-100 bg-slate-50">
+                  <input
+                    type="text"
+                    value={productSearch}
+                    onChange={(e) => setProductSearch(e.target.value)}
+                    placeholder="Search product name..."
+                    autoFocus
+                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+                <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
+                  {consumableProducts
+                    .filter((p) => !productSearch.trim() || p.product_name.toLowerCase().includes(productSearch.toLowerCase()))
+                    .map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedProductId(String(p.id));
+                          setIsProductDropdownOpen(false);
+                          setProductSearch('');
+                        }}
+                        className="w-full px-3 py-2 text-left text-xs hover:bg-indigo-50 flex items-center justify-between gap-2 cursor-pointer"
+                      >
+                        <span className="font-medium text-slate-800 truncate">{p.product_name}</span>
+                        <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded shrink-0">
+                          Stock: {p.quantity} {p.business_unit || ''}
+                        </span>
+                      </button>
+                    ))}
+                  {consumableProducts.filter((p) => !productSearch.trim() || p.product_name.toLowerCase().includes(productSearch.toLowerCase())).length === 0 && (
+                    <div className="p-3 text-center text-[11px] text-slate-400">No Consumables Fillers products found.</div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="md:col-span-2">
+            <label className="text-[11px] font-semibold text-slate-600 block mb-1">Qty</label>
+            <input
+              type="number"
+              min="1"
+              value={usedQty}
+              onChange={(e) => setUsedQty(e.target.value)}
+              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20"
+            />
+          </div>
+
+          <div className="md:col-span-3">
+            <button
+              type="button"
+              disabled={!selectedProductId || isAddingProduct}
+              onClick={async () => {
+                if (!selectedProductId) return;
+                setIsAddingProduct(true);
+                try {
+                  const res = await staffAppointmentService.addUsedProduct(id, {
+                    product_id: Number(selectedProductId),
+                    quantity: Math.max(1, parseInt(usedQty, 10) || 1),
+                  });
+                  if (res?.success) {
+                    toast.success(res.message || 'Product deducted & recorded.');
+                    setSessionData((prev) => (prev ? { ...prev, used_products: res.used_products } : prev));
+                    setSelectedProductId('');
+                    setUsedQty('1');
+                    const prodRes = await staffAppointmentService.getConsumableProducts();
+                    if (prodRes?.success && Array.isArray(prodRes.data)) {
+                      setConsumableProducts(prodRes.data);
+                    }
+                  }
+                } catch (err) {
+                  toast.error(err.response?.data?.message || 'Failed to add product.');
+                } finally {
+                  setIsAddingProduct(false);
+                }
+              }}
+              className="w-full px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isAddingProduct ? 'Saving...' : '+ Add Product'}
+            </button>
+          </div>
+        </div>
+
+        {Array.isArray(session.used_products) && session.used_products.length > 0 && (
+          <div className="pt-2 border-t border-slate-100 space-y-1.5">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Used Products ({session.used_products.length})
+            </div>
+            <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-slate-50/50 overflow-hidden">
+              {session.used_products.map((up, idx) => (
+                <div key={idx} className="px-3 py-2 flex items-center justify-between text-xs">
+                  <span className="font-semibold text-slate-800">{up.product_name}</span>
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-[11px] font-bold text-indigo-700">
+                      {up.quantity} {up.unit || 'Unit'}
+                    </span>
+                    {session.status !== 'completed' && session.status !== 'cancelled' && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const res = await staffAppointmentService.removeUsedProduct(id, idx);
+                          if (res?.success) {
+                            toast.success(res.message || 'Product removed & stock restored.');
+                            setSessionData((prev) => (prev ? { ...prev, used_products: res.used_products } : prev));
+                            const prodRes = await staffAppointmentService.getConsumableProducts();
+                            if (prodRes?.success && Array.isArray(prodRes.data)) {
+                              setConsumableProducts(prodRes.data);
+                            }
+                          }
+                        } catch (err) {
+                          toast.error(err.response?.data?.message || 'Failed to remove product.');
+                        }
+                      }}
+                      title="Remove & Restore Stock"
+                      className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Clinical Treatment & Consumables Allocated */}
