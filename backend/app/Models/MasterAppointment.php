@@ -23,6 +23,7 @@ class MasterAppointment extends Model
      */
     protected $fillable = [
         'appointment_number',
+        'booking_type',
         'clinic_id',
         'customer_id',
         'appointment_date',
@@ -128,13 +129,14 @@ class MasterAppointment extends Model
     }
 
     /**
-     * Generates a unique sequential Master Appointment Number.
-     * Format: MAPT-YYYYMMDD-0001
+     * Generates a unique sequential Master Appointment or Counselling Number.
+     * Format: MAPT-YYYYMMDD-0001 or CNS-YYYYMMDD-0001
      */
-    public static function generateUniqueNumber(?string $date = null): string
+    public static function generateUniqueNumber(?string $date = null, string $bookingType = 'appointment'): string
     {
         $dateStr = $date ? Carbon::parse($date)->format('Ymd') : Carbon::today()->format('Ymd');
-        $prefix = "MAPT-{$dateStr}-";
+        $typeCode = $bookingType === 'counselling' ? 'CNS' : 'MAPT';
+        $prefix = "{$typeCode}-{$dateStr}-";
 
         return DB::transaction(function () use ($prefix) {
             $latest = static::where('appointment_number', 'LIKE', "{$prefix}%")

@@ -563,7 +563,7 @@ export default function SuperAdminLayout() {
             {/* ======================================================== */}
             {/* SALES TEAM MANAGEMENT ACCORDION SECTION (Phase 5)         */}
             {/* ======================================================== */}
-            <div className="pt-2">
+            {/* <div className="pt-2">
               <button
                 type="button"
                 onClick={() => setSalesMenuOpen(!salesMenuOpen)}
@@ -588,10 +588,8 @@ export default function SuperAdminLayout() {
                 />
               </button>
 
-              {/* Collapsible Submenu */}
               {salesMenuOpen && (
                 <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1">
-                  {/* 1. Sales Member Creation */}
                   <NavLink
                     to="/superadmin/sales-members/create"
                     end
@@ -610,7 +608,6 @@ export default function SuperAdminLayout() {
                     <span>Sales Member Creation</span>
                   </NavLink>
 
-                  {/* 2. Sales Member Details */}
                   <NavLink
                     to="/superadmin/sales-members"
                     end
@@ -630,7 +627,7 @@ export default function SuperAdminLayout() {
                   </NavLink>
                 </div>
               )}
-            </div>
+            </div> */}
 
             {/* ======================================================== */}
             {/* INVENTORY MANAGEMENT ACCORDION SECTION (Superadmin Phase) */}

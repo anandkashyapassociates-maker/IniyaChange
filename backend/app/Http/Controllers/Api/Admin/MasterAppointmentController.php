@@ -59,6 +59,13 @@ class MasterAppointmentController extends Controller
             $query->where('clinic_id', $clinicInput);
         }
 
+        // Optional filter by booking_type ('appointment' | 'counselling')
+        if ($bookingType = $request->input('booking_type')) {
+            if (in_array($bookingType, ['appointment', 'counselling'], true)) {
+                $query->where('booking_type', $bookingType);
+            }
+        }
+
         // Search by appointment number, customer name/mobile, or sales member name/code
         if ($search = trim((string) $request->input('search'))) {
             $query->where(function ($q) use ($search) {
@@ -170,18 +177,27 @@ class MasterAppointmentController extends Controller
             || ($admin && ! empty($admin->staff_code))
             || ($request->user() && $request->user()->tokenCan('role:staff'));
 
+        $bookingTypeFilter = $request->input('booking_type');
+        $hasBookingTypeFilter = in_array($bookingTypeFilter, ['appointment', 'counselling'], true);
+
         $todayStr = Carbon::today()->toDateString();
         $masterQuery = MasterAppointment::query();
         if ($clinicId) {
             $masterQuery->where('clinic_id', $clinicId);
         }
+        if ($hasBookingTypeFilter) {
+            $masterQuery->where('booking_type', $bookingTypeFilter);
+        }
 
         $totalMasterAppointments = $isStaffUser ? 0 : (clone $masterQuery)->count();
         $todayMasterAppointments = $isStaffUser ? 0 : (clone $masterQuery)->whereDate('appointment_date', $todayStr)->count();
 
-        $sessionsQuery = AppointmentSession::whereHas('masterAppointment', function ($mq) use ($clinicId) {
+        $sessionsQuery = AppointmentSession::whereHas('masterAppointment', function ($mq) use ($clinicId, $hasBookingTypeFilter, $bookingTypeFilter) {
             if ($clinicId) {
                 $mq->where('clinic_id', $clinicId);
+            }
+            if ($hasBookingTypeFilter) {
+                $mq->where('booking_type', $bookingTypeFilter);
             }
         });
 
@@ -320,7 +336,14 @@ class MasterAppointmentController extends Controller
             }
         }
 
+        $bookingType = $request->input('booking_type', 'appointment');
+        if (! in_array($bookingType, ['appointment', 'counselling'], true)) {
+            $bookingType = 'appointment';
+        }
+        $isCounselling = $bookingType === 'counselling';
+
         $validated = $request->validate([
+            'booking_type' => ['nullable', 'string', 'in:appointment,counselling'],
             'customer_id' => ['required', 'exists:customers,id'],
             'appointment_date' => ['required', 'date', 'after_or_equal:today'],
             'sales_team_id' => ['nullable', 'exists:sales_members,id'],
@@ -328,9 +351,9 @@ class MasterAppointmentController extends Controller
             'appointment_fees' => ['required', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:5000'],
             'sessions' => ['required', 'array', 'min:1'],
-            'sessions.*.service_id' => ['required', 'exists:services,id'],
+            'sessions.*.service_id' => [$isCounselling ? 'nullable' : 'required', 'exists:services,id'],
             'sessions.*.consultation_fee' => ['required', 'numeric', 'min:0'],
-            'sessions.*.treatment_details' => ['nullable', 'string', 'max:5000'],
+            'sessions.*.treatment_details' => [$isCounselling ? 'required' : 'nullable', 'string', 'max:5000'],
             'sessions.*.session_date' => ['required', 'date', 'after_or_equal:today', 'after_or_equal:appointment_date'],
             'sessions.*.session_time' => ['required', 'string', 'max:20'],
             'sessions.*.duration_minutes' => ['nullable', 'integer', 'min:5', 'max:480'],
@@ -371,7 +394,7 @@ class MasterAppointmentController extends Controller
             }
         }
 
-        if (! $imagePath) {
+        if (! $isCounselling && ! $imagePath) {
             throw ValidationException::withMessages([
                 'image' => ['The appointment image is required.'],
             ]);
@@ -434,12 +457,13 @@ class MasterAppointmentController extends Controller
             }
         }
 
-        $masterAppointment = DB::transaction(function () use ($validated, $request, $imagePath, $clinicId) {
-            $appointmentNumber = MasterAppointment::generateUniqueNumber($validated['appointment_date']);
+        $masterAppointment = DB::transaction(function () use ($validated, $request, $imagePath, $clinicId, $bookingType) {
+            $appointmentNumber = MasterAppointment::generateUniqueNumber($validated['appointment_date'], $bookingType);
 
             $master = MasterAppointment::create([
                 'clinic_id' => $clinicId,
                 'appointment_number' => $appointmentNumber,
+                'booking_type' => $bookingType,
                 'customer_id' => $validated['customer_id'],
                 'appointment_date' => $validated['appointment_date'],
                 'sales_team_id' => $validated['sales_team_id'] ?? null,

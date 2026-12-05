@@ -52,6 +52,9 @@ export default function Sidebar({
   const isAppointmentsActive = location.pathname.startsWith('/admin/appointments');
   const [appointmentsOpen, setAppointmentsOpen] = useState(isAppointmentsActive);
 
+  const isCounsellingActive = location.pathname.startsWith('/admin/counselling');
+  const [counsellingOpen, setCounsellingOpen] = useState(isCounsellingActive);
+
   const isInReports = location.pathname.startsWith('/admin/inventory/reports') || location.pathname.startsWith('/admin/reports');
   const isInInventory = location.pathname.startsWith('/admin/inventory') && !isInReports;
   const isInSelling = location.pathname.startsWith('/admin/selling-products');
@@ -63,11 +66,20 @@ export default function Sidebar({
     if (isInClinicManagement) {
       setClinicManagementOpen(true);
       setAppointmentsOpen(false);
+      setCounsellingOpen(false);
       setInventoryOpen(false);
       setSellingOpen(false);
       setReportsOpen(false);
     } else if (isAppointmentsActive) {
       setAppointmentsOpen(true);
+      setCounsellingOpen(false);
+      setClinicManagementOpen(false);
+      setInventoryOpen(false);
+      setSellingOpen(false);
+      setReportsOpen(false);
+    } else if (isCounsellingActive) {
+      setCounsellingOpen(true);
+      setAppointmentsOpen(false);
       setClinicManagementOpen(false);
       setInventoryOpen(false);
       setSellingOpen(false);
@@ -77,21 +89,24 @@ export default function Sidebar({
       setInventoryOpen(false);
       setSellingOpen(false);
       setAppointmentsOpen(false);
+      setCounsellingOpen(false);
       setClinicManagementOpen(false);
     } else if (isInSelling) {
       setSellingOpen(true);
       setInventoryOpen(false);
       setReportsOpen(false);
       setAppointmentsOpen(false);
+      setCounsellingOpen(false);
       setClinicManagementOpen(false);
     } else if (isInInventory) {
       setInventoryOpen(true);
       setSellingOpen(false);
       setReportsOpen(false);
       setAppointmentsOpen(false);
+      setCounsellingOpen(false);
       setClinicManagementOpen(false);
     }
-  }, [isInClinicManagement, isAppointmentsActive, isInReports, isInSelling, isInInventory]);
+  }, [isInClinicManagement, isAppointmentsActive, isCounsellingActive, isInReports, isInSelling, isInInventory]);
 
   const superAdminNavItems = [
     {
@@ -164,11 +179,11 @@ export default function Sidebar({
                 label: 'Staff Details',
                 icon: UserCheck,
               },
-              {
-                to: '/admin/clinic-management/sales',
-                label: 'Sales Team Details',
-                icon: TrendingUp,
-              },
+              // {
+              //   to: '/admin/clinic-management/sales',
+              //   label: 'Sales Team Details',
+              //   icon: TrendingUp,
+              // },
             ],
           },
         ]
@@ -224,6 +239,29 @@ export default function Sidebar({
                 to: '/admin/appointments/calendar',
                 label: 'Service Calendar',
                 icon: CalendarDays,
+              },
+            ],
+          },
+          {
+            key: 'counselling',
+            label: 'Counselling',
+            icon: Stethoscope,
+            color: 'from-teal-500 to-cyan-600',
+            isDropdown: true,
+            isOpen: counsellingOpen,
+            onToggle: () => setCounsellingOpen((prev) => !prev),
+            basePath: '/admin/counselling',
+            children: [
+              {
+                to: '/admin/counselling/create',
+                label: 'Create Counselling',
+                icon: CalendarPlus,
+              },
+              {
+                to: '/admin/counselling',
+                label: 'Counselling Directory',
+                icon: ListFilter,
+                end: true,
               },
             ],
           },

@@ -39,6 +39,8 @@ export default function AdminAppointmentCollectionPage() {
 
   const [appointment, setAppointment] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
+  const isCounselling =
+    appointment?.booking_type === 'counselling' || location.state?.from === '/admin/counselling';
 
   const [serviceAmount, setServiceAmount] = useState('');
   const [serviceDiscount, setServiceDiscount] = useState('');
@@ -183,11 +185,10 @@ export default function AdminAppointmentCollectionPage() {
 
   useEffect(() => {
     setIsLoadingPartners(true);
-    Promise.all([
-      adminClinicManagementService.getSalesMembers({ per_page: 200 }).catch(() => null),
-      adminClinicManagementService.getStaff({ per_page: 200 }).catch(() => null),
-    ])
-      .then(([salesRes, staffRes]) => {
+    adminClinicManagementService
+      .getStaff({ per_page: 200 })
+      .catch(() => null)
+      .then((staffRes) => {
         const extractList = (res) => {
           if (!res) return [];
           if (Array.isArray(res.data)) return res.data;
@@ -195,15 +196,6 @@ export default function AdminAppointmentCollectionPage() {
           if (Array.isArray(res)) return res;
           return [];
         };
-        const salesList = extractList(salesRes).map((m) => ({
-          uid: `sales_team:${m.id}`,
-          partner_type: 'sales_team',
-          partner_id: m.id,
-          name: m.name || 'Unnamed',
-          code: m.sales_code || m.code || '',
-          phone: m.mobile || m.phone || '',
-          badge: 'Sales Team',
-        }));
         const staffList = extractList(staffRes).map((s) => ({
           uid: `staff:${s.id}`,
           partner_type: 'staff',
@@ -211,9 +203,9 @@ export default function AdminAppointmentCollectionPage() {
           name: s.name || 'Unnamed',
           code: s.staff_code || s.code || '',
           phone: s.mobile || s.phone || '',
-          badge: 'Staff',
+          badge: s.department || s.designation || 'Staff',
         }));
-        setPartnerOptions([...salesList, ...staffList]);
+        setPartnerOptions(staffList);
       })
       .finally(() => {
         setIsLoadingPartners(false);
@@ -329,6 +321,7 @@ export default function AdminAppointmentCollectionPage() {
       return;
     }
 
+
     // Build sales_partners payload from filled rows (no duplicate partners)
     const filledPartners = [];
     const seenPartnerUids = new Set();
@@ -363,6 +356,37 @@ export default function AdminAppointmentCollectionPage() {
           service_percentage: svcPct,
           product_percentage: 0,
         });
+
+    // Build sales_partners payload from filled rows (only when not in counselling mode)
+    const filledPartners = [];
+    if (!isCounselling) {
+      for (const row of salesPartnerRows) {
+        const hasAnyPct = row.servicePercentage !== '' && row.servicePercentage !== null;
+
+        if (!row.partnerUid && !hasAnyPct) {
+          continue;
+        }
+        if (!row.partnerUid) {
+          toast.warning('Please select a Sales Partner for all commission rows.');
+          return;
+        }
+        const svcPct = parseFloat(row.servicePercentage || 0);
+        if (Number.isNaN(svcPct) || svcPct < 0 || svcPct > 100) {
+          toast.warning('Service commission percentage must be between 0 and 100.');
+          return;
+        }
+        const partner = partnerOptions.find((p) => p.uid === row.partnerUid);
+        if (partner) {
+          filledPartners.push({
+            partner_type: partner.partner_type,
+            partner_id: partner.partner_id,
+            name: partner.name,
+            code: partner.code,
+            percentage: svcPct,
+            service_percentage: svcPct,
+            product_percentage: 0,
+          });
+        }
       }
     }
 
@@ -423,10 +447,11 @@ export default function AdminAppointmentCollectionPage() {
         <div className="flex items-center gap-2.5 flex-wrap">
           <Link
             to={`/admin/appointments/${id}`}
+            state={isCounselling ? { from: '/admin/counselling' } : undefined}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-all shadow-2xs"
           >
             <Eye className="w-3.5 h-3.5 text-indigo-600" />
-            <span>Appointment Details</span>
+            <span>{isCounselling ? 'Counselling Details' : 'Appointment Details'}</span>
           </Link>
           <button
             type="button"
@@ -509,13 +534,13 @@ export default function AdminAppointmentCollectionPage() {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
           <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200/90 shadow-2xs">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-              Total Appointment Fees
+              {isCounselling ? 'Total Counselling Fees' : 'Total Appointment Fees'}
             </span>
             <div className="text-xl font-black text-slate-900 font-mono mt-1">
               ₹{totalFees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </div>
             <span className="text-[11px] text-slate-500 block mt-0.5">
-              {sessions.length} Service Session(s)
+              {sessions.length} {isCounselling ? 'Counselling Session(s)' : 'Service Session(s)'}
             </span>
           </div>
 
@@ -572,10 +597,12 @@ export default function AdminAppointmentCollectionPage() {
         </div>
       </div>
 
-      {/* ============================================================ */}
-      {/* CARD 2: SALES PARTNER & SERVICE COMMISSION                   */}
-      {/* ============================================================ */}
-      <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-xs space-y-4 text-xs">
+      {!isCounselling && (
+        <>
+          {/* ============================================================ */}
+          {/* CARD 2: SALES PARTNER & SERVICE COMMISSION                   */}
+          {/* ============================================================ */}
+          <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-xs space-y-4 text-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-sm">
@@ -877,6 +904,8 @@ export default function AdminAppointmentCollectionPage() {
           )}
         </div>
       </div>
+        </>
+      )}
 
       {/* ============================================================ */}
       {/* CARD 4: NEW PAYMENT TRANSACTION                              */}
