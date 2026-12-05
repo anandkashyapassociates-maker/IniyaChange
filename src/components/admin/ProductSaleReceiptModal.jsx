@@ -297,8 +297,20 @@ export default function ProductSaleReceiptModal({ isOpen, onClose, sale }) {
                 </p>
                 <p className="text-slate-500 text-[11px]">
                   Issued By: <strong className="text-slate-700">{admin.name || 'Clinic Admin'}</strong>
-                  {salesMember ? ` • Sales: ${salesMember.name}` : ''}
+                  {salesMember && !(Array.isArray(sale.sales_partner_commissions) && sale.sales_partner_commissions.length > 0)
+                    ? ` • Sales: ${salesMember.name}`
+                    : ''}
                 </p>
+                {Array.isArray(sale.sales_partner_commissions) && sale.sales_partner_commissions.length > 0 && (
+                  <p className="text-slate-500 text-[11px]">
+                    Sales Partner:{' '}
+                    <strong className="text-slate-700">
+                      {sale.sales_partner_commissions
+                        .map((c) => c.name || 'Partner')
+                        .join(', ')}
+                    </strong>
+                  </p>
+                )}
               </div>
             </div>
 

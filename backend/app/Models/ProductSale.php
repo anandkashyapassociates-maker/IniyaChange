@@ -23,6 +23,7 @@ class ProductSale extends Model
         'customer_id',
         'admin_id',
         'sales_member_id',
+        'sales_partner_commissions',
         'sale_date',
         'subtotal',
         'discount_amount',
@@ -37,6 +38,7 @@ class ProductSale extends Model
 
     protected $casts = [
         'sale_date' => 'date:Y-m-d',
+        'sales_partner_commissions' => 'array',
         'subtotal' => 'decimal:2',
         'discount_amount' => 'decimal:2',
         'tax_amount' => 'decimal:2',

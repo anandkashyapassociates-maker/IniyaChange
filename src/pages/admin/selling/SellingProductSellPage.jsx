@@ -16,6 +16,9 @@ import {
   Receipt,
   Sparkles,
   CreditCard,
+  Users,
+  Percent,
+  ChevronDown,
 } from 'lucide-react';
 import DataTable from '../../../components/DataTable';
 import PatientSelectDropdown from '../../../components/admin/PatientSelectDropdown';
@@ -32,13 +35,17 @@ export default function SellingProductSellPage() {
   const [customers, setCustomers] = useState([]);
   const [products, setProducts] = useState([]);
   const [clinics, setClinics] = useState([]);
-  const [salesMembers, setSalesMembers] = useState([]);
+  const [partnerOptions, setPartnerOptions] = useState([]);
   const [isLoadingOptions, setIsLoadingOptions] = useState(true);
 
   // New Sale Form State
   const [clinicId, setClinicId] = useState('');
   const [customerId, setCustomerId] = useState('');
-  const [salesMemberId, setSalesMemberId] = useState('');
+  const [salesPartnerRows, setSalesPartnerRows] = useState([
+    { partnerUid: '', productPercentage: '' },
+  ]);
+  const [openDropdownIdx, setOpenDropdownIdx] = useState(null);
+  const [partnerSearch, setPartnerSearch] = useState('');
   const [saleDate, setSaleDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [paymentMode, setPaymentMode] = useState('cash');
   const [discountPercent, setDiscountPercent] = useState('0');
@@ -83,7 +90,26 @@ export default function SellingProductSellPage() {
       setCustomers(res?.customers || []);
       setProducts(res?.products || []);
       setClinics(clins);
-      setSalesMembers(res?.sales_members || []);
+
+      const salesList = (res?.sales_members || []).map((m) => ({
+        uid: `sales_team:${m.id}`,
+        partner_type: 'sales_team',
+        partner_id: m.id,
+        name: m.name || 'Unnamed',
+        code: m.sales_code || '',
+        phone: m.mobile || '',
+        badge: 'Sales Team',
+      }));
+      const staffList = (res?.staff || []).map((s) => ({
+        uid: `staff:${s.id}`,
+        partner_type: 'staff',
+        partner_id: s.id,
+        name: s.name || 'Unnamed',
+        code: s.staff_code || '',
+        phone: s.mobile || '',
+        badge: 'Staff',
+      }));
+      setPartnerOptions([...salesList, ...staffList]);
 
       if (user?.clinic_id) {
         setClinicId(String(user.clinic_id));
@@ -157,7 +183,7 @@ export default function SellingProductSellPage() {
         prev.map((item, idx) => (idx === existingIndex ? { ...item, quantity: currentQty + 1 } : item))
       );
     } else {
-      const defaultPrice = Number(product.selling_price ?? product.mrp ?? 0);
+      const defaultPrice = Number((Number(product.mrp || 0) > 0 ? product.mrp : product.selling_price) || 0);
       setCartItems((prev) => [
         ...prev,
         {
@@ -227,6 +253,13 @@ export default function SellingProductSellPage() {
     return Math.max(0, subtotal - discountRupees + taxRupees);
   }, [subtotal, discountRupees, taxRupees]);
 
+  const commissionBaseAmount = useMemo(() => {
+    if (paidAmount !== '' && paidAmount !== null && !Number.isNaN(Number(paidAmount))) {
+      return Math.max(0, Number(paidAmount));
+    }
+    return grandTotal;
+  }, [paidAmount, grandTotal]);
+
   useEffect(() => {
     if (!paidManuallyEdited) {
       setPaidAmount(grandTotal > 0 ? grandTotal.toFixed(2) : '');
@@ -240,7 +273,7 @@ export default function SellingProductSellPage() {
       return;
     }
     if (cartItems.length === 0) {
-      toast.warning('Please add at least one selling product.');
+      toast.warning('Please add at least one retail product.');
       return;
     }
 
@@ -251,12 +284,42 @@ export default function SellingProductSellPage() {
       }
     }
 
+    // Build sales_partners commission payload from filled rows
+    const filledPartners = [];
+    for (const row of salesPartnerRows) {
+      const hasPct = row.productPercentage !== '' && row.productPercentage !== null;
+      if (!row.partnerUid && !hasPct) {
+        continue;
+      }
+      if (!row.partnerUid) {
+        toast.warning('Please select a Sales Partner for all commission rows.');
+        return;
+      }
+      const prodPct = parseFloat(row.productPercentage || 0);
+      if (Number.isNaN(prodPct) || prodPct < 0 || prodPct > 100) {
+        toast.warning('Product commission percentage must be between 0 and 100.');
+        return;
+      }
+      const partner = partnerOptions.find((p) => p.uid === row.partnerUid);
+      if (partner) {
+        filledPartners.push({
+          partner_type: partner.partner_type,
+          partner_id: partner.partner_id,
+          name: partner.name,
+          code: partner.code,
+          product_percentage: prodPct,
+        });
+      }
+    }
+
     setIsSubmitting(true);
     try {
+      const firstSalesTeam = filledPartners.find((p) => p.partner_type === 'sales_team');
       const payload = {
         clinic_id: clinicId ? Number(clinicId) : undefined,
         customer_id: Number(customerId),
-        sales_member_id: salesMemberId ? Number(salesMemberId) : null,
+        sales_member_id: firstSalesTeam ? Number(firstSalesTeam.partner_id) : null,
+        sales_partners: filledPartners.length > 0 ? filledPartners : undefined,
         sale_date: saleDate,
         payment_mode: paymentMode,
         discount_percent: Number(discountPercent || 0),
@@ -279,7 +342,9 @@ export default function SellingProductSellPage() {
       // Reset cart & refresh options + sales history
       setCartItems([]);
       setCustomerId('');
-      setSalesMemberId('');
+      setSalesPartnerRows([{ partnerUid: '', productPercentage: '' }]);
+      setOpenDropdownIdx(null);
+      setPartnerSearch('');
       setDiscountPercent('0');
       setTaxPercent('0');
       setPaidAmount('');
@@ -314,7 +379,7 @@ export default function SellingProductSellPage() {
     },
     {
       header: 'RECEIPT & DATE',
-      className: 'w-[17%]',
+      className: 'w-[15%]',
       render: (s) => (
         <div>
           <span className="text-xs font-mono font-bold text-emerald-700 block">
@@ -335,7 +400,7 @@ export default function SellingProductSellPage() {
     },
     {
       header: 'PATIENT DETAILS',
-      className: 'w-[18%]',
+      className: 'w-[16%]',
       render: (s) => (
         <div className="min-w-0">
           <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5 truncate">
@@ -350,7 +415,7 @@ export default function SellingProductSellPage() {
     },
     {
       header: 'PRODUCTS SOLD (AUTO LESS)',
-      className: 'w-[28%]',
+      className: 'w-[22%]',
       render: (s) => (
         <div className="flex flex-wrap gap-1.5">
           {(s.items || []).map((item) => (
@@ -384,7 +449,7 @@ export default function SellingProductSellPage() {
     },
     {
       header: 'PAYMENT',
-      className: 'w-[11%]',
+      className: 'w-[10%]',
       render: (s) => (
         <div className="space-y-1">
           <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-[10px] font-bold uppercase">
@@ -403,8 +468,35 @@ export default function SellingProductSellPage() {
       ),
     },
     {
+      header: 'PARTNER & COMM.',
+      className: 'w-[13%]',
+      render: (s) => {
+        const comms = Array.isArray(s.sales_partner_commissions) ? s.sales_partner_commissions : [];
+        if (comms.length > 0) {
+          return (
+            <div className="space-y-0.5">
+              {comms.map((c, idx) => (
+                <div key={idx} className="text-[10px] text-slate-600 leading-tight">
+                  <span className="font-semibold text-slate-800">{c.name || 'Partner'}:</span>{' '}
+                  <span className="font-mono font-bold text-emerald-700">
+                    ₹{Number(c.commission_amount || c.product_commission_amount || 0).toFixed(2)}
+                  </span>{' '}
+                  <span className="text-slate-400">({c.product_percentage ?? 0}%)</span>
+                </div>
+              ))}
+            </div>
+          );
+        }
+        if (s.sales_member || s.salesMember) {
+          const sm = s.sales_member || s.salesMember;
+          return <span className="text-[11px] font-medium text-slate-700">{sm.name}</span>;
+        }
+        return <span className="text-slate-400 text-xs">—</span>;
+      },
+    },
+    {
       header: 'RECEIPT',
-      className: 'w-[12%] text-right',
+      className: 'w-[11%] text-right',
       render: (s) => (
         <button
           onClick={() => setReceiptModal({ isOpen: true, sale: s })}
@@ -430,13 +522,13 @@ export default function SellingProductSellPage() {
             Product Sell (Patient-Wise)
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Sell products to patients, generate official printable receipts, and automatically deduct sold quantities from the Selling Stock Ledger.
+            Sell Retail Products (from Inventory Management) to patients, generate official receipts, and automatically deduct sold quantities from Stock Ledger.
           </p>
         </div>
 
         <div className="flex items-center gap-2.5">
           <Link
-            to="/admin/selling-products/stocks"
+            to="/admin/inventory/stocks"
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 shadow-2xs"
           >
             <Boxes className="w-4 h-4 text-emerald-600" />
@@ -467,7 +559,7 @@ export default function SellingProductSellPage() {
 
         {/* Patient, Clinic, Date, Payment Mode */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-          <div className="lg:col-span-5">
+          <div className={!user?.clinic_id && clinics.length > 0 ? 'lg:col-span-4' : 'lg:col-span-6'}>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
               Select Patient <span className="text-rose-500">*</span>
             </label>
@@ -491,7 +583,7 @@ export default function SellingProductSellPage() {
             )}
           </div>
 
-          <div className="lg:col-span-2">
+          <div className={!user?.clinic_id && clinics.length > 0 ? 'lg:col-span-2' : 'lg:col-span-3'}>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
               Sale Date <span className="text-rose-500">*</span>
             </label>
@@ -507,7 +599,7 @@ export default function SellingProductSellPage() {
             </div>
           </div>
 
-          <div className="lg:col-span-2">
+          <div className={!user?.clinic_id && clinics.length > 0 ? 'lg:col-span-3' : 'lg:col-span-3'}>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
               Payment Mode <span className="text-rose-500">*</span>
             </label>
@@ -527,26 +619,8 @@ export default function SellingProductSellPage() {
             </div>
           </div>
 
-          <div className="lg:col-span-3">
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Sales Attribution <span className="text-slate-400 font-normal">(Optional)</span>
-            </label>
-            <select
-              value={salesMemberId}
-              onChange={(e) => setSalesMemberId(e.target.value)}
-              className="w-full px-3 py-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-500 focus:outline-none"
-            >
-              <option value="">-- Direct / Clinic Desk --</option>
-              {salesMembers.map((sm) => (
-                <option key={sm.id} value={sm.id}>
-                  {sm.name} ({sm.sales_code})
-                </option>
-              ))}
-            </select>
-          </div>
-
           {!user?.clinic_id && clinics.length > 0 && (
-            <div className="lg:col-span-4">
+            <div className="lg:col-span-3">
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Clinic Branch
               </label>
@@ -569,7 +643,7 @@ export default function SellingProductSellPage() {
         {/* Add Product Picker */}
         <div className="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/80 space-y-3">
           <label className="block text-xs font-bold text-slate-800">
-            Add Selling Product(s) to Patient Bill
+            Add Retail Product(s) to Patient Bill
           </label>
           <div className="flex flex-col sm:flex-row gap-3">
             <select
@@ -578,11 +652,11 @@ export default function SellingProductSellPage() {
               className="flex-1 px-4 py-2.5 text-xs rounded-xl border border-slate-200 bg-white focus:border-emerald-500 focus:outline-none"
             >
               <option value="">
-                {isLoadingOptions ? 'Loading selling products...' : '-- Select Selling Product --'}
+                {isLoadingOptions ? 'Loading retail products...' : '-- Select Retail Product --'}
               </option>
               {products.map((p) => {
                 const avail = Number(p.quantity ?? 0);
-                const price = Number(p.selling_price ?? p.mrp ?? 0);
+                const price = Number((Number(p.mrp || 0) > 0 ? p.mrp : p.selling_price) || 0);
                 const catPath = [p.category?.name, p.sub_category?.name || p.subCategory?.name, p.brand?.name]
                   .filter(Boolean)
                   .join(' › ');
@@ -609,7 +683,7 @@ export default function SellingProductSellPage() {
               <span>
                 Note: Products with <strong>0 stock</strong> are marked <strong>[OUT OF STOCK]</strong> and cannot be sold until stock is added.
               </span>
-              <Link to="/admin/selling-products/stocks" className="font-bold underline shrink-0">
+              <Link to="/admin/inventory/stocks" className="font-bold underline shrink-0">
                 Add Stock in Ledger →
               </Link>
             </p>
@@ -696,6 +770,204 @@ export default function SellingProductSellPage() {
               </table>
             </div>
           )}
+        </div>
+
+        {/* Sales Partner & Product Commission */}
+        <div className="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/80 space-y-3 text-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-200/80">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-xs">
+                <Users className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                  Sales Partner &amp; Product Commission <span className="text-slate-400 font-normal normal-case">(Optional)</span>
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Select Sales Partner / Staff and assign Product Commission (%) on paid product amount.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSalesPartnerRows((prev) => [...prev, { partnerUid: '', productPercentage: '' }]);
+                setOpenDropdownIdx(null);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors cursor-pointer w-fit"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Sales Partner</span>
+            </button>
+          </div>
+
+          <div className="space-y-2.5">
+            {salesPartnerRows.map((row, idx) => {
+              const selectedPartner = partnerOptions.find((p) => p.uid === row.partnerUid) || null;
+              const prodPctVal = parseFloat(row.productPercentage) || 0;
+              const prodCommissionRupees = (commissionBaseAmount * prodPctVal) / 100;
+
+              const filteredPartners = partnerOptions.filter((p) => {
+                if (!partnerSearch.trim()) return true;
+                const q = partnerSearch.toLowerCase();
+                return (
+                  (p.name && p.name.toLowerCase().includes(q)) ||
+                  (p.code && p.code.toLowerCase().includes(q)) ||
+                  (p.phone && p.phone.toLowerCase().includes(q)) ||
+                  (p.badge && p.badge.toLowerCase().includes(q))
+                );
+              });
+
+              return (
+                <div
+                  key={idx}
+                  className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start bg-white p-3.5 rounded-2xl border border-slate-200"
+                >
+                  {/* Searchable Sales Partner Selector */}
+                  <div className="md:col-span-6 relative">
+                    <label className="text-[10px] font-semibold text-slate-600 block mb-1">
+                      Sales Partner <span className="text-slate-400">(Sales Team / Staff)</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenDropdownIdx(openDropdownIdx === idx ? null : idx);
+                        setPartnerSearch('');
+                      }}
+                      className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl flex items-center justify-between gap-2 text-left hover:border-emerald-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 cursor-pointer"
+                    >
+                      <span className="truncate font-medium text-slate-800">
+                        {selectedPartner
+                          ? `${selectedPartner.name}${selectedPartner.code ? ` (${selectedPartner.code})` : ''}`
+                          : isLoadingOptions
+                            ? 'Loading partners...'
+                            : 'Select Sales Partner...'}
+                      </span>
+                      <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    </button>
+
+                    {selectedPartner && (
+                      <div className="mt-1.5 flex items-center gap-1.5 text-[10px] text-emerald-700 bg-emerald-50 px-2 py-1 rounded-md border border-emerald-200/70">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                        <span className="font-semibold truncate">{selectedPartner.name}</span>
+                        {selectedPartner.code && <span className="text-slate-500">({selectedPartner.code})</span>}
+                        <span className="ml-auto px-1.5 py-0.2 bg-white border border-emerald-200 rounded text-[9px] font-bold uppercase text-emerald-700">
+                          {selectedPartner.badge}
+                        </span>
+                      </div>
+                    )}
+
+                    {openDropdownIdx === idx && (
+                      <div className="absolute z-30 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden">
+                        <div className="p-2 border-b border-slate-100 flex items-center gap-1.5 bg-slate-50">
+                          <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <input
+                            type="text"
+                            autoFocus
+                            value={partnerSearch}
+                            onChange={(e) => setPartnerSearch(e.target.value)}
+                            placeholder="Search name, code, phone, team..."
+                            className="w-full text-xs bg-transparent focus:outline-hidden text-slate-800"
+                          />
+                        </div>
+                        <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
+                          {filteredPartners.length === 0 ? (
+                            <div className="p-3 text-center text-[11px] text-slate-400">
+                              No matching sales partner or staff found.
+                            </div>
+                          ) : (
+                            filteredPartners.map((p) => (
+                              <button
+                                key={p.uid}
+                                type="button"
+                                onClick={() => {
+                                  setSalesPartnerRows((prev) =>
+                                    prev.map((r, rIdx) => (rIdx === idx ? { ...r, partnerUid: p.uid } : r))
+                                  );
+                                  setOpenDropdownIdx(null);
+                                  setPartnerSearch('');
+                                }}
+                                className={`w-full px-3 py-2 text-left text-xs hover:bg-emerald-50 flex items-center justify-between gap-2 cursor-pointer ${
+                                  row.partnerUid === p.uid ? 'bg-emerald-50/80 font-bold text-emerald-800' : 'text-slate-700'
+                                }`}
+                              >
+                                <div className="min-w-0">
+                                  <div className="truncate font-medium">
+                                    {p.name} {p.code ? <span className="text-slate-400">({p.code})</span> : null}
+                                  </div>
+                                  {p.phone && <div className="text-[10px] text-slate-400">{p.phone}</div>}
+                                </div>
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase shrink-0 ${
+                                    p.partner_type === 'sales_team'
+                                      ? 'bg-emerald-100 text-emerald-700'
+                                      : 'bg-sky-100 text-sky-700'
+                                  }`}
+                                >
+                                  {p.badge}
+                                </span>
+                              </button>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Product Commission (%) */}
+                  <div className="md:col-span-5">
+                    <label className="text-[10px] font-semibold text-slate-600 block mb-1">
+                      Product Commission (%)
+                    </label>
+                    <div className="relative">
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        max="100"
+                        value={row.productPercentage}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setSalesPartnerRows((prev) =>
+                            prev.map((r, rIdx) => (rIdx === idx ? { ...r, productPercentage: val } : r))
+                          );
+                        }}
+                        placeholder="0"
+                        className="w-full pl-3 pr-7 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 font-mono font-bold text-slate-800"
+                      />
+                      <Percent className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2" />
+                    </div>
+                    <div className="mt-1 text-[10px] text-slate-500 font-mono">
+                      Product Comm:{' '}
+                      <strong className="text-emerald-700">
+                        ₹{prodCommissionRupees.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </strong>
+                    </div>
+                  </div>
+
+                  {/* Remove Row */}
+                  <div className="md:col-span-1 flex md:justify-end md:pt-5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSalesPartnerRows((prev) =>
+                          prev.length > 1
+                            ? prev.filter((_, rIdx) => rIdx !== idx)
+                            : [{ partnerUid: '', productPercentage: '' }]
+                        );
+                        if (openDropdownIdx === idx) setOpenDropdownIdx(null);
+                      }}
+                      title="Remove"
+                      className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
 
         {/* Billing Summary & Submit */}
