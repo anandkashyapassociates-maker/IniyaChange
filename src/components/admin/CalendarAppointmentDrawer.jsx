@@ -242,7 +242,8 @@ export default function CalendarAppointmentDrawer({
     0
   );
   const totalPaid = Number(master.total_paid ?? 0);
-  const balanceRemaining = Math.max(0, totalServicesFee - totalPaid);
+  const totalDiscount = Number(master.total_discount ?? 0);
+  const balanceRemaining = Math.max(0, Number((totalServicesFee - (totalPaid + totalDiscount)).toFixed(2)));
   const endTimeLabel = addMinutesToTime12h(startTime, durationMins);
 
   const handleServiceSelect = (newSvcId) => {
@@ -546,7 +547,16 @@ export default function CalendarAppointmentDrawer({
                 )}
                 <button
                   type="button"
-                  onClick={() => navigate(`/admin/appointments/${session.master_appointment_id}`)}
+                  onClick={() => {
+                    const isCns =
+                      master?.booking_type === 'counselling' ||
+                      session?.master_appointment?.booking_type === 'counselling' ||
+                      String(master?.appointment_number || '').startsWith('CNS-');
+                    navigate(
+                      `${isCns ? '/admin/counselling' : '/admin/appointments'}/${session.master_appointment_id}`,
+                      { state: { from: '/admin/appointments/calendar' } }
+                    );
+                  }}
                   className="text-blue-600 hover:underline inline-flex items-center gap-1 cursor-pointer"
                 >
                   <span>Master File</span>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   Calendar,
   Clock,
@@ -23,11 +23,19 @@ import { useToast } from '../../context/ToastContext';
 export default function AdminMasterAppointmentEditPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const toast = useToast();
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [appointment, setAppointment] = useState(null);
+  const isCounselling =
+    appointment?.booking_type === 'counselling' ||
+    String(appointment?.appointment_number || '').startsWith('CNS-') ||
+    location.pathname.startsWith('/admin/counselling') ||
+    location.state?.from === '/admin/counselling';
+  const basePath = isCounselling ? '/admin/counselling' : '/admin/appointments';
+  const directoryPath = isCounselling ? '/admin/counselling' : '/admin/appointments';
 
   // Dropdown options
   const [customers, setCustomers] = useState([]);
@@ -97,8 +105,8 @@ export default function AdminMasterAppointmentEditPage() {
       };
 
       const res = await adminMasterAppointmentService.update(id, payload);
-      toast.success(res.message || 'Master appointment updated successfully!');
-      navigate(`/admin/appointments/${id}`);
+      toast.success(res.message || (isCounselling ? 'Counselling details updated successfully!' : 'Master appointment updated successfully!'));
+      navigate(`${basePath}/${id}`, { state: { from: directoryPath } });
     } catch (err) {
       console.error(err);
       const msg = err.response?.data?.message || 'Failed to update master appointment.';
@@ -122,11 +130,15 @@ export default function AdminMasterAppointmentEditPage() {
     return (
       <div className="bg-white rounded-2xl p-8 text-center max-w-md mx-auto mt-12 border border-slate-100 shadow-sm">
         <AlertCircle className="w-12 h-12 text-rose-500 mx-auto mb-3" />
-        <h3 className="text-lg font-bold text-slate-900">Appointment Not Found</h3>
-        <p className="text-sm text-slate-500 mt-1">The requested appointment could not be found.</p>
+        <h3 className="text-lg font-bold text-slate-900">
+          {isCounselling ? 'Counselling Record Not Found' : 'Appointment Not Found'}
+        </h3>
+        <p className="text-sm text-slate-500 mt-1">
+          {isCounselling ? 'The requested counselling record could not be found.' : 'The requested appointment could not be found.'}
+        </p>
         <button
-          onClick={() => navigate('/admin/appointments')}
-          className="mt-5 px-5 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-semibold"
+          onClick={() => navigate(directoryPath)}
+          className="mt-5 px-5 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-semibold cursor-pointer"
         >
           Back to Directory
         </button>
@@ -142,30 +154,32 @@ export default function AdminMasterAppointmentEditPage() {
       <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <button
-            onClick={() => navigate(`/admin/appointments/${id}`)}
-            className="inline-flex items-center space-x-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 mb-2 transition-colors"
+            onClick={() => navigate(`${basePath}/${id}`, { state: { from: directoryPath } })}
+            className="inline-flex items-center space-x-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 mb-2 transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Back to Appointment Details</span>
+            <span>{isCounselling ? 'Back to Counselling Details' : 'Back to Appointment Details'}</span>
           </button>
           <div className="flex items-center space-x-2.5">
             <h1 className="text-2xl font-bold text-slate-900">
-              Edit Master Appointment: {appointment.appointment_number}
+              {isCounselling ? 'Edit Counselling' : 'Edit Master Appointment'}: {appointment.appointment_number}
             </h1>
             <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-              {sessions.length} Sessions Attached
+              {sessions.length} {isCounselling ? 'Session' : 'Sessions Attached'}
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Update master booking metadata, assigned sales team, customer attribution, and total consultation fees.
+            {isCounselling
+              ? 'Update patient selection, counselling date, and consultation notes.'
+              : 'Update master booking metadata, assigned sales team, customer attribution, and total consultation fees.'}
           </p>
         </div>
 
         <div className="flex items-center space-x-3 w-full sm:w-auto">
           <button
             type="button"
-            onClick={() => navigate(`/admin/appointments/${id}`)}
-            className="flex-1 sm:flex-initial px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
+            onClick={() => navigate(`${basePath}/${id}`, { state: { from: directoryPath } })}
+            className="flex-1 sm:flex-initial px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
           >
             Cancel
           </button>
@@ -278,10 +292,10 @@ export default function AdminMasterAppointmentEditPage() {
             </div>
             <button
               type="button"
-              onClick={() => navigate(`/admin/appointments/${id}`)}
-              className="text-xs font-semibold text-indigo-600 hover:underline inline-flex items-center space-x-1"
+              onClick={() => navigate(`${basePath}/${id}`, { state: { from: directoryPath } })}
+              className="text-xs font-semibold text-indigo-600 hover:underline inline-flex items-center space-x-1 cursor-pointer"
             >
-              <span>Manage Sessions on Details Page</span>
+              <span>{isCounselling ? 'Manage Session on Details Page' : 'Manage Sessions on Details Page'}</span>
               <Eye className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -329,8 +343,8 @@ export default function AdminMasterAppointmentEditPage() {
         <div className="flex items-center justify-end space-x-4 pt-2">
           <button
             type="button"
-            onClick={() => navigate(`/admin/appointments/${id}`)}
-            className="px-5 py-2.5 text-sm font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors"
+            onClick={() => navigate(`${basePath}/${id}`, { state: { from: directoryPath } })}
+            className="px-5 py-2.5 text-sm font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors cursor-pointer"
           >
             Cancel
           </button>

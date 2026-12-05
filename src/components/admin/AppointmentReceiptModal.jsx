@@ -172,10 +172,21 @@ export default function AppointmentReceiptModal({
               : 0))
   );
 
+  const appointmentTotalDiscount = Number(
+    appointment.total_discount !== undefined && appointment.total_discount !== null
+      ? appointment.total_discount
+      : (Array.isArray(appointment.payments) && appointment.payments.length > 0
+          ? appointment.payments.reduce(
+              (acc, p) => acc + Number(p.service_discount || 0) + Number(p.product_discount || 0),
+              0
+            )
+          : 0)
+  );
+
   const appointmentBalanceRemaining = Number(
     appointment.balance_remaining !== undefined && appointment.balance_remaining !== null
       ? appointment.balance_remaining
-      : Math.max(0, totalAmount - appointmentTotalPaid)
+      : Math.max(0, totalAmount - (appointmentTotalPaid + appointmentTotalDiscount))
   );
 
   // Financials depending on receipt mode

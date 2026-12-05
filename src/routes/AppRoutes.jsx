@@ -189,6 +189,7 @@ export default function AppRoutes() {
           <Route path="/superadmin/inventory/stocks/:id" element={<SuperAdminStockDetailsPage />} />
           <Route path="/superadmin/inventory/reports" element={<SuperAdminInventoryReportsPage />} />
           <Route path="/superadmin/reports/appointments" element={<AppointmentReportsPage role="superadmin" defaultTab="appointments" />} />
+          <Route path="/superadmin/reports/counselling" element={<AppointmentReportsPage role="superadmin" reportMode="counselling" />} />
           <Route path="/superadmin/reports/sessions" element={<AppointmentReportsPage role="superadmin" defaultTab="sessions" />} />
           <Route path="/superadmin/reports" element={<Navigate to="/superadmin/reports/appointments" replace />} />
           <Route path="/superadmin/inventory/low-stock" element={<Navigate to="/superadmin/inventory/stocks" replace />} />
@@ -261,6 +262,9 @@ export default function AppRoutes() {
             {/* Counselling Management */}
             <Route path="/admin/counselling" element={<AdminMasterAppointmentsPage mode="counselling" />} />
             <Route path="/admin/counselling/create" element={<AdminCounsellingCreatePage />} />
+            <Route path="/admin/counselling/:id" element={<AdminMasterAppointmentDetailsPage />} />
+            <Route path="/admin/counselling/:id/collection" element={<AdminAppointmentCollectionPage />} />
+            <Route path="/admin/counselling/:id/edit" element={<AdminMasterAppointmentEditPage />} />
 
             {/* Patient Directory */}
             <Route path="/admin/customers" element={<AdminCustomersPage />} />

@@ -35,12 +35,15 @@ export default function AdminAppointmentCollectionPage() {
   const location = useLocation();
   const toast = useToast();
 
-  const backTarget = location.state?.from || `/admin/appointments/${id}`;
-
   const [appointment, setAppointment] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const isCounselling =
-    appointment?.booking_type === 'counselling' || location.state?.from === '/admin/counselling';
+    appointment?.booking_type === 'counselling' ||
+    String(appointment?.appointment_number || '').startsWith('CNS-') ||
+    location.pathname.startsWith('/admin/counselling') ||
+    location.state?.from === '/admin/counselling';
+  const basePath = isCounselling ? '/admin/counselling' : '/admin/appointments';
+  const backTarget = location.state?.from || (isCounselling ? '/admin/counselling' : `/admin/appointments/${id}`);
 
   const [serviceAmount, setServiceAmount] = useState('');
   const [serviceDiscount, setServiceDiscount] = useState('');
@@ -160,8 +163,11 @@ export default function AdminAppointmentCollectionPage() {
           setAppointment(apptRes.data);
           prefillBalances(apptRes.data);
         } else {
-          toast.error('Appointment not found.');
-          navigate('/admin/appointments');
+          const fallbackDir = location.pathname.startsWith('/admin/counselling')
+            ? '/admin/counselling'
+            : '/admin/appointments';
+          toast.error(fallbackDir === '/admin/counselling' ? 'Counselling record not found.' : 'Appointment not found.');
+          navigate(fallbackDir);
           return;
         }
 
@@ -378,8 +384,8 @@ export default function AdminAppointmentCollectionPage() {
 
         <div className="flex items-center gap-2.5 flex-wrap">
           <Link
-            to={`/admin/appointments/${id}`}
-            state={isCounselling ? { from: '/admin/counselling' } : undefined}
+            to={`${basePath}/${id}`}
+            state={{ from: isCounselling ? '/admin/counselling' : '/admin/appointments' }}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-all shadow-2xs"
           >
             <Eye className="w-3.5 h-3.5 text-indigo-600" />
@@ -1063,7 +1069,7 @@ export default function AdminAppointmentCollectionPage() {
                   <th className="py-2.5 px-3">Mode</th>
                   <th className="py-2.5 px-3 text-right">Received (₹)</th>
                   <th className="py-2.5 px-3 text-right">Discount (₹)</th>
-                  <th className="py-2.5 px-3">Commissions</th>
+                  {!isCounselling && <th className="py-2.5 px-3">Commissions</th>}
                   <th className="py-2.5 px-3 text-right">Balance After</th>
                   <th className="py-2.5 px-3">Notes</th>
                   <th className="py-2.5 px-3 text-center">Receipt</th>
@@ -1096,30 +1102,32 @@ export default function AdminAppointmentCollectionPage() {
                           <span className="text-slate-400">—</span>
                         )}
                       </td>
-                      <td className="py-2.5 px-3">
-                        {comms.length === 0 ? (
-                          <span className="text-slate-400">—</span>
-                        ) : (
-                          <div className="space-y-0.5">
-                            {comms.map((c, idx) => {
-                              const svcAmt =
-                                c.service_commission_amount !== undefined
-                                  ? Number(c.service_commission_amount || 0)
-                                  : Number(c.commission_amount || 0);
-                              const svcPct = c.service_percentage ?? c.percentage ?? 0;
-                              return (
-                                <div key={idx} className="text-[10px] text-slate-600">
-                                  <span className="font-semibold text-slate-800">{c.name || 'Partner'}:</span>{' '}
-                                  <span className="font-mono text-emerald-700 font-bold">
-                                    ₹{svcAmt.toFixed(2)}
-                                  </span>{' '}
-                                  <span className="text-slate-400">({svcPct}%)</span>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </td>
+                      {!isCounselling && (
+                        <td className="py-2.5 px-3">
+                          {comms.length === 0 ? (
+                            <span className="text-slate-400">—</span>
+                          ) : (
+                            <div className="space-y-0.5">
+                              {comms.map((c, idx) => {
+                                const svcAmt =
+                                  c.service_commission_amount !== undefined
+                                    ? Number(c.service_commission_amount || 0)
+                                    : Number(c.commission_amount || 0);
+                                const svcPct = c.service_percentage ?? c.percentage ?? 0;
+                                return (
+                                  <div key={idx} className="text-[10px] text-slate-600">
+                                    <span className="font-semibold text-slate-800">{c.name || 'Partner'}:</span>{' '}
+                                    <span className="font-mono text-emerald-700 font-bold">
+                                      ₹{svcAmt.toFixed(2)}
+                                    </span>{' '}
+                                    <span className="text-slate-400">({svcPct}%)</span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </td>
+                      )}
                       <td className="py-2.5 px-3 text-right font-mono text-slate-600">
                         ₹{Number(p.balance_remaining || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </td>

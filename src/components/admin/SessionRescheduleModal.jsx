@@ -11,6 +11,7 @@ export default function SessionRescheduleModal({
   session,
   staffList = [],
   inventoryProducts = [],
+  isCounselling = false,
   onSuccess,
 }) {
   const toast = useToast();
@@ -124,7 +125,9 @@ export default function SessionRescheduleModal({
                 Reschedule Session #{session.session_number}
               </h3>
               <p className="text-xs text-blue-100">
-                Update date, time, assigned doctor, commission &amp; supplies
+                {isCounselling
+                  ? 'Update counselling date & time'
+                  : 'Update date, time, assigned doctor, commission & supplies'}
               </p>
             </div>
           </div>
@@ -187,12 +190,14 @@ export default function SessionRescheduleModal({
                     {session.staff?.name || 'Unassigned'}
                   </span>
                 </div>
-                <div>
-                  <span className="font-medium text-slate-500">Commission:</span>{' '}
-                  <span className="font-semibold text-slate-800 font-mono">
-                    ₹{Number(session.staff_commission || 0).toFixed(2)}
-                  </span>
-                </div>
+                {!isCounselling && (
+                  <div>
+                    <span className="font-medium text-slate-500">Commission:</span>{' '}
+                    <span className="font-semibold text-slate-800 font-mono">
+                      ₹{Number(session.staff_commission || 0).toFixed(2)}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -231,23 +236,25 @@ export default function SessionRescheduleModal({
 
 
             {/* Product Used: Editable Multi-Select Dropdown */}
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                  <Package className="w-3.5 h-3.5 text-indigo-600" />
-                  <span>Product Used / Supplies (Optional)</span>
-                </label>
-                <span className="text-[10px] text-slate-400 font-medium">
-                  Select &bull; Unselect Allowed
-                </span>
+            {!isCounselling && (
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                    <Package className="w-3.5 h-3.5 text-indigo-600" />
+                    <span>Product Used / Supplies (Optional)</span>
+                  </label>
+                  <span className="text-[10px] text-slate-400 font-medium">
+                    Select &bull; Unselect Allowed
+                  </span>
+                </div>
+                <ProductMultiSelectDropdown
+                  products={inventoryProducts}
+                  selectedIds={selectedProductIds}
+                  onChange={(newIds) => setSelectedProductIds(newIds)}
+                  placeholder="-- Select or Search Supplies / Consumables --"
+                />
               </div>
-              <ProductMultiSelectDropdown
-                products={inventoryProducts}
-                selectedIds={selectedProductIds}
-                onChange={(newIds) => setSelectedProductIds(newIds)}
-                placeholder="-- Select or Search Supplies / Consumables --"
-              />
-            </div>
+            )}
 
             {/* Reschedule Reason */}
             <div>

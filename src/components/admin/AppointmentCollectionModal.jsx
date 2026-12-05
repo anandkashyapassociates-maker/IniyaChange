@@ -78,9 +78,23 @@ export default function AppointmentCollectionModal({
     return sessions.reduce((acc, s) => acc + Number(s.payment_amount || 0), 0);
   }, [appointment, sessions]);
 
+  const totalDiscount = useMemo(() => {
+    if (!appointment) return 0;
+    if (appointment.total_discount !== undefined) {
+      return Number(appointment.total_discount || 0);
+    }
+    if (Array.isArray(appointment.payments) && appointment.payments.length > 0) {
+      return appointment.payments.reduce(
+        (acc, p) => acc + Number(p.service_discount || 0) + Number(p.product_discount || 0),
+        0
+      );
+    }
+    return 0;
+  }, [appointment]);
+
   const balanceRemaining = useMemo(() => {
-    return Math.max(0, totalFees - totalPaid);
-  }, [totalFees, totalPaid]);
+    return Math.max(0, Number((totalFees - (totalPaid + totalDiscount)).toFixed(2)));
+  }, [totalFees, totalPaid, totalDiscount]);
 
   // Load payment history when modal opens
   useEffect(() => {
