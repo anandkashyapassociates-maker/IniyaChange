@@ -323,6 +323,7 @@ export default function ProductSaleReceiptModal({ isOpen, onClose, sale }) {
                     <th className="py-3 px-3">Product Description</th>
                     <th className="py-3 px-3 text-center">Qty</th>
                     <th className="py-3 px-3 text-right">Unit Price</th>
+                    <th className="py-3 px-3 text-center">GST (%)</th>
                     <th className="py-3 px-3 text-right">Discount</th>
                     <th className="py-3 px-3 text-right">Line Total</th>
                   </tr>
@@ -332,6 +333,7 @@ export default function ProductSaleReceiptModal({ isOpen, onClose, sale }) {
                     const cat = item.product?.category?.name;
                     const subCat = item.product?.sub_category?.name || item.product?.subCategory?.name;
                     const brand = item.product?.brand?.name;
+                    const itemGst = item.gst_percentage ?? item.product?.gst_percentage;
 
                     return (
                       <tr key={item.id || idx} className="hover:bg-slate-50/70">
@@ -355,6 +357,15 @@ export default function ProductSaleReceiptModal({ isOpen, onClose, sale }) {
                         </td>
                         <td className="py-3 px-3 text-right font-mono text-slate-700">
                           ₹{Number(item.unit_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="py-3 px-3 text-center font-mono text-slate-600">
+                          {itemGst !== null && itemGst !== undefined ? (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200/70 text-[10px] font-bold">
+                              {Number(itemGst)}%
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
                         </td>
                         <td className="py-3 px-3 text-right font-mono text-slate-500">
                           ₹{Number(item.discount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}

@@ -139,18 +139,26 @@ export default function SellingProductBillingHistoryPage() {
       className: 'w-[22%]',
       render: (s) => (
         <div className="flex flex-wrap gap-1.5">
-          {(s.items || []).map((item) => (
-            <span
-              key={item.id}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200/80 text-[11px] font-medium"
-            >
-              <Package className="w-3 h-3 text-emerald-600 shrink-0" />
-              <span>{item.product_name}</span>
-              <strong className="font-mono text-emerald-900">
-                × {item.quantity} {item.business_unit || ''}
-              </strong>
-            </span>
-          ))}
+          {(s.items || []).map((item) => {
+            const gstVal = item.gst_percentage ?? item.product?.gst_percentage;
+            return (
+              <span
+                key={item.id}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200/80 text-[11px] font-medium"
+              >
+                <Package className="w-3 h-3 text-emerald-600 shrink-0" />
+                <span>{item.product_name}</span>
+                <strong className="font-mono text-emerald-900">
+                  × {item.quantity} {item.business_unit || ''}
+                </strong>
+                {gstVal !== null && gstVal !== undefined && (
+                  <span className="ml-0.5 px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 border border-blue-200/70 font-mono text-[9px] font-bold">
+                    GST {Number(gstVal)}%
+                  </span>
+                )}
+              </span>
+            );
+          })}
         </div>
       ),
     },

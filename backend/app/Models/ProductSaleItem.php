@@ -19,6 +19,7 @@ class ProductSaleItem extends Model
         'business_unit',
         'quantity',
         'unit_price',
+        'gst_percentage',
         'discount',
         'total_price',
     ];
@@ -26,6 +27,7 @@ class ProductSaleItem extends Model
     protected $casts = [
         'quantity' => 'integer',
         'unit_price' => 'decimal:2',
+        'gst_percentage' => 'decimal:2',
         'discount' => 'decimal:2',
         'total_price' => 'decimal:2',
     ];
