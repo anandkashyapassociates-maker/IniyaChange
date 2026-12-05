@@ -69,6 +69,7 @@ class ProductSaleController extends Controller
                 'buy_price',
                 'mrp',
                 'selling_price',
+                'gst_percentage',
                 'average_price',
                 'low_stock_threshold',
                 'product_type',
@@ -120,7 +121,7 @@ class ProductSaleController extends Controller
             'customer:id,name,mobile,email,gender,age,address',
             'admin:id,name,email',
             'salesMember:id,sales_code,name',
-            'items.product:id,product_name,sku,business_unit,category_id,sub_category_id,brand_id',
+            'items.product:id,product_name,sku,business_unit,gst_percentage,category_id,sub_category_id,brand_id',
             'items.product.category:id,name',
             'items.product.subCategory:id,name',
             'items.product.brand:id,name',
@@ -250,6 +251,7 @@ class ProductSaleController extends Controller
             'items.*.product_id' => ['required', 'integer', 'exists:inventory_products,id'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
             'items.*.unit_price' => ['required', 'numeric', 'min:0'],
+            'items.*.gst_percentage' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'items.*.discount' => ['nullable', 'numeric', 'min:0'],
         ], [
             'customer_id.required' => 'Please select a patient.',
@@ -319,6 +321,9 @@ class ProductSaleController extends Controller
                 $unitPrice = round((float) $item['unit_price'], 2);
                 $lineDiscount = round((float) ($item['discount'] ?? 0), 2);
                 $lineTotal = max(0.0, round(($qty * $unitPrice) - $lineDiscount, 2));
+                $gstPct = isset($item['gst_percentage']) && $item['gst_percentage'] !== ''
+                    ? round((float) $item['gst_percentage'], 2)
+                    : ($product->gst_percentage !== null ? round((float) $product->gst_percentage, 2) : null);
 
                 $subtotal += $lineTotal;
                 $preparedItems[] = [
@@ -328,6 +333,7 @@ class ProductSaleController extends Controller
                     'business_unit' => $product->business_unit,
                     'quantity' => $qty,
                     'unit_price' => $unitPrice,
+                    'gst_percentage' => $gstPct,
                     'discount' => $lineDiscount,
                     'total_price' => $lineTotal,
                 ];
@@ -434,6 +440,7 @@ class ProductSaleController extends Controller
                     'business_unit' => $pItem['business_unit'],
                     'quantity' => $qty,
                     'unit_price' => $pItem['unit_price'],
+                    'gst_percentage' => $pItem['gst_percentage'],
                     'discount' => $pItem['discount'],
                     'total_price' => $pItem['total_price'],
                 ]);

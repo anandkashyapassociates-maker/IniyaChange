@@ -179,6 +179,14 @@ export default function AdminProductsPage() {
               </span>
               <span>•</span>
               <span className="font-mono">{new Date(p.created_at).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+              {p.gst_percentage !== null && p.gst_percentage !== undefined && (
+                <>
+                  <span>•</span>
+                  <span className="px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 border border-blue-200/70 font-mono text-[10px] font-bold">
+                    GST {Number(p.gst_percentage)}%
+                  </span>
+                </>
+              )}
             </div>
           </div>
         </div>

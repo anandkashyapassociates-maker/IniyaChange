@@ -43,8 +43,6 @@ export default function SellingProductSellPage() {
   const [partnerSearch, setPartnerSearch] = useState('');
   const [saleDate, setSaleDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [paymentMode, setPaymentMode] = useState('cash');
-  const [discountPercent, setDiscountPercent] = useState('0');
-  const [taxPercent, setTaxPercent] = useState('0');
   const [paidAmount, setPaidAmount] = useState('');
   const [paidManuallyEdited, setPaidManuallyEdited] = useState(false);
   const [notes, setNotes] = useState('');
@@ -131,7 +129,11 @@ export default function SellingProductSellPage() {
           brand_name: product.brand?.name || '',
           quantity: 1,
           unit_price: defaultPrice,
-          discount: 0,
+          gst_percentage:
+            product.gst_percentage !== null && product.gst_percentage !== undefined
+              ? Number(product.gst_percentage)
+              : null,
+          discount_percent: 0,
         },
       ]);
     }
@@ -152,6 +154,15 @@ export default function SellingProductSellPage() {
           }
           return { ...item, quantity: num };
         }
+        if (field === 'discount_percent') {
+          if (value === '') return { ...item, discount_percent: '' };
+          const pct = parseFloat(value);
+          if (!Number.isNaN(pct)) {
+            if (pct < 0) return { ...item, discount_percent: 0 };
+            if (pct > 100) return { ...item, discount_percent: 100 };
+          }
+          return { ...item, discount_percent: value };
+        }
         return { ...item, [field]: value };
       })
     );
@@ -161,32 +172,36 @@ export default function SellingProductSellPage() {
     setCartItems((prev) => prev.filter((_, idx) => idx !== index));
   };
 
+  const getItemDiscountAmount = useCallback((item) => {
+    const gross = Number(item.quantity || 0) * Number(item.unit_price || 0);
+    const pct = Math.min(100, Math.max(0, Number(item.discount_percent || 0)));
+    return Number(((gross * pct) / 100).toFixed(2));
+  }, []);
+
   // Totals
-  const subtotal = useMemo(
+  const totalDiscountAmount = useMemo(
     () =>
-      cartItems.reduce((sum, item) => {
-        const qty = Number(item.quantity || 0);
-        const price = Number(item.unit_price || 0);
-        const disc = Number(item.discount || 0);
-        return sum + Math.max(0, qty * price - disc);
-      }, 0),
-    [cartItems]
+      Number(
+        cartItems.reduce((sum, item) => sum + getItemDiscountAmount(item), 0).toFixed(2)
+      ),
+    [cartItems, getItemDiscountAmount]
   );
 
-  const discountRupees = useMemo(() => {
-    const pct = Math.min(100, Math.max(0, Number(discountPercent || 0)));
-    return Math.round(subtotal * (pct / 100) * 100) / 100;
-  }, [subtotal, discountPercent]);
+  const subtotal = useMemo(
+    () =>
+      Number(
+        cartItems
+          .reduce((sum, item) => {
+            const gross = Number(item.quantity || 0) * Number(item.unit_price || 0);
+            const discAmt = getItemDiscountAmount(item);
+            return sum + Math.max(0, Number((gross - discAmt).toFixed(2)));
+          }, 0)
+          .toFixed(2)
+      ),
+    [cartItems, getItemDiscountAmount]
+  );
 
-  const taxRupees = useMemo(() => {
-    const pct = Math.max(0, Number(taxPercent || 0));
-    const taxableBase = Math.max(0, subtotal - discountRupees);
-    return Math.round(taxableBase * (pct / 100) * 100) / 100;
-  }, [subtotal, discountRupees, taxPercent]);
-
-  const grandTotal = useMemo(() => {
-    return Math.max(0, subtotal - discountRupees + taxRupees);
-  }, [subtotal, discountRupees, taxRupees]);
+  const grandTotal = subtotal;
 
   const commissionBaseAmount = useMemo(() => {
     if (paidAmount !== '' && paidAmount !== null && !Number.isNaN(Number(paidAmount))) {
@@ -263,17 +278,18 @@ export default function SellingProductSellPage() {
         sales_partners: filledPartners.length > 0 ? filledPartners : undefined,
         sale_date: saleDate,
         payment_mode: paymentMode,
-        discount_percent: Number(discountPercent || 0),
-        tax_percent: Number(taxPercent || 0),
-        discount_amount: discountRupees,
-        tax_amount: taxRupees,
+        discount_percent: 0,
+        tax_percent: 0,
+        discount_amount: 0,
+        tax_amount: 0,
         paid_amount: paidAmount !== '' ? Number(paidAmount) : grandTotal,
         notes: notes.trim() || null,
         items: cartItems.map((item) => ({
           product_id: Number(item.product_id),
           quantity: Number(item.quantity),
           unit_price: Number(item.unit_price || 0),
-          discount: Number(item.discount || 0),
+          gst_percentage: item.gst_percentage ?? null,
+          discount: getItemDiscountAmount(item),
         })),
       };
 
@@ -286,8 +302,6 @@ export default function SellingProductSellPage() {
       setSalesPartnerRows([{ partnerUid: '', productPercentage: '' }]);
       setOpenDropdownIdx(null);
       setPartnerSearch('');
-      setDiscountPercent('0');
-      setTaxPercent('0');
       setPaidAmount('');
       setPaidManuallyEdited(false);
       setNotes('');
@@ -458,9 +472,13 @@ export default function SellingProductSellPage() {
                 const catPath = [p.category?.name, p.sub_category?.name || p.subCategory?.name, p.brand?.name]
                   .filter(Boolean)
                   .join(' › ');
+                const gstTag =
+                  p.gst_percentage !== null && p.gst_percentage !== undefined && Number(p.gst_percentage) > 0
+                    ? ` | GST: ${Number(p.gst_percentage)}%`
+                    : '';
                 return (
                   <option key={p.id} value={p.id} disabled={avail <= 0}>
-                    {p.product_name} {catPath ? `(${catPath})` : ''} — ₹{price.toFixed(2)} | Stock: {avail} {p.business_unit}{' '}
+                    {p.product_name} {catPath ? `(${catPath})` : ''} — ₹{price.toFixed(2)}{gstTag} | Stock: {avail} {p.business_unit}{' '}
                     {avail <= 0 ? '[OUT OF STOCK]' : ''}
                   </option>
                 );
@@ -497,17 +515,17 @@ export default function SellingProductSellPage() {
                     <th className="py-2.5 px-3 text-center">Available</th>
                     <th className="py-2.5 px-3 text-center w-28">Sell Qty</th>
                     <th className="py-2.5 px-3 text-right w-32">Unit Price (₹)</th>
-                    <th className="py-2.5 px-3 text-right w-28">Discount (₹)</th>
+                    <th className="py-2.5 px-3 text-center w-24">GST (%)</th>
+                    <th className="py-2.5 px-3 text-center w-32">Discount (%)</th>
                     <th className="py-2.5 px-3 text-right">Line Total</th>
                     <th className="py-2.5 px-3 text-center w-14">Remove</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {cartItems.map((item, idx) => {
-                    const lineTotal = Math.max(
-                      0,
-                      Number(item.quantity || 0) * Number(item.unit_price || 0) - Number(item.discount || 0)
-                    );
+                    const grossAmount = Number(item.quantity || 0) * Number(item.unit_price || 0);
+                    const itemDiscountAmt = getItemDiscountAmount(item);
+                    const lineTotal = Math.max(0, Number((grossAmount - itemDiscountAmt).toFixed(2)));
                     return (
                       <tr key={item.product_id}>
                         <td className="py-2.5 px-3">
@@ -539,15 +557,37 @@ export default function SellingProductSellPage() {
                             className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-right font-mono font-bold"
                           />
                         </td>
+                        <td className="py-2.5 px-3 text-center">
+                          {item.gst_percentage !== null && item.gst_percentage !== undefined ? (
+                            <span
+                              className="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200/80 font-mono text-[11px] font-bold"
+                              title="Included in Unit Price (Display Only)"
+                            >
+                              {Number(item.gst_percentage)}%
+                            </span>
+                          ) : (
+                            <span className="text-slate-400 font-mono">—</span>
+                          )}
+                        </td>
                         <td className="py-2.5 px-3">
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={item.discount}
-                            onChange={(e) => updateCartItem(idx, 'discount', e.target.value)}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-right font-mono"
-                          />
+                          <div className="relative">
+                            <input
+                              type="number"
+                              min="0"
+                              max="100"
+                              step="0.01"
+                              value={item.discount_percent}
+                              onChange={(e) => updateCartItem(idx, 'discount_percent', e.target.value)}
+                              placeholder="0"
+                              className="w-full pl-2.5 pr-6 py-1.5 rounded-lg border border-slate-200 text-right font-mono font-semibold text-slate-800"
+                            />
+                            <Percent className="w-3 h-3 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          </div>
+                          {itemDiscountAmt > 0 && (
+                            <span className="block text-right text-[10px] font-mono font-semibold text-rose-600 mt-0.5">
+                              - ₹{itemDiscountAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </span>
+                          )}
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono font-black text-slate-900">
                           ₹{lineTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
@@ -788,8 +828,8 @@ export default function SellingProductSellPage() {
 
         {/* Billing Summary & Submit */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-end">
-          <div className="lg:col-span-6 space-y-3">
-            <div>
+          <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-12 gap-3 text-xs items-end">
+            <div className="sm:col-span-12">
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Notes / Prescription Remarks <span className="text-slate-400 font-normal">(Optional)</span>
               </label>
@@ -802,74 +842,58 @@ export default function SellingProductSellPage() {
               />
             </div>
 
-            <div className="grid grid-cols-3 gap-3 text-xs">
-              <div>
-                <label className="block font-semibold text-slate-600 mb-1">Extra Discount (%)</label>
-                <div className="relative">
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.01"
-                    value={discountPercent}
-                    onChange={(e) => setDiscountPercent(e.target.value)}
-                    className="w-full pl-3 pr-7 py-2 rounded-xl border border-slate-200 bg-slate-50 font-mono"
-                  />
-                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400">%</span>
-                </div>
-                <span className="block text-[10px] font-mono text-rose-600 mt-1">
-                  - ₹{discountRupees.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            <div className="sm:col-span-6">
+              <label className="block font-semibold text-slate-600 mb-1">
+                Discounted Amount (₹)
+              </label>
+              <div
+                className={`w-full px-3 py-2.5 rounded-xl border font-mono font-bold flex items-center justify-between ${
+                  totalDiscountAmount > 0
+                    ? 'border-rose-200 bg-rose-50/60 text-rose-700'
+                    : 'border-slate-200 bg-slate-50/80 text-slate-500'
+                }`}
+              >
+                <span className="text-[11px] font-sans font-medium opacity-80">Calculated</span>
+                <span>
+                  {totalDiscountAmount > 0 ? '- ' : ''}₹
+                  {totalDiscountAmount.toLocaleString('en-IN', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
                 </span>
               </div>
-              <div>
-                <label className="block font-semibold text-slate-600 mb-1">Tax / GST (%)</label>
-                <div className="relative">
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.01"
-                    value={taxPercent}
-                    onChange={(e) => setTaxPercent(e.target.value)}
-                    className="w-full pl-3 pr-7 py-2 rounded-xl border border-slate-200 bg-slate-50 font-mono"
-                  />
-                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400">%</span>
-                </div>
-                <span className="block text-[10px] font-mono text-slate-500 mt-1">
-                  + ₹{taxRupees.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-              </div>
-              <div>
-                <label className="block font-semibold text-slate-600 mb-1">Paid Amount (₹)</label>
-                <input
-                  type="number"
-                  min="0"
-                  max={grandTotal}
-                  step="0.01"
-                  value={paidAmount}
-                  onChange={(e) => {
-                    setPaidManuallyEdited(true);
-                    const val = e.target.value;
-                    if (val === '') {
+            </div>
+
+            <div className="sm:col-span-6">
+              <label className="block font-semibold text-slate-600 mb-1">Paid Amount (₹)</label>
+              <input
+                type="number"
+                min="0"
+                max={grandTotal}
+                step="0.01"
+                value={paidAmount}
+                onChange={(e) => {
+                  setPaidManuallyEdited(true);
+                  const val = e.target.value;
+                  if (val === '') {
+                    setPaidAmount('');
+                    return;
+                  }
+                  const num = parseFloat(val);
+                  if (!Number.isNaN(num)) {
+                    if (num < 0) {
                       setPaidAmount('');
                       return;
                     }
-                    const num = parseFloat(val);
-                    if (!Number.isNaN(num)) {
-                      if (num < 0) {
-                        setPaidAmount('');
-                        return;
-                      }
-                      if (num > grandTotal) {
-                        setPaidAmount(grandTotal > 0 ? grandTotal.toFixed(2) : '0');
-                        return;
-                      }
+                    if (num > grandTotal) {
+                      setPaidAmount(grandTotal > 0 ? grandTotal.toFixed(2) : '0');
+                      return;
                     }
-                    setPaidAmount(val);
-                  }}
-                  className="w-full px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50/50 font-mono font-bold text-emerald-800"
-                />
-              </div>
+                  }
+                  setPaidAmount(val);
+                }}
+                className="w-full px-3 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50/50 font-mono font-bold text-emerald-800"
+              />
             </div>
           </div>
 
