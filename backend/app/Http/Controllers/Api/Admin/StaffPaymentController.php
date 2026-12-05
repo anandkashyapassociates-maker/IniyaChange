@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AppointmentPayment;
 use App\Models\AppointmentSession;
 use App\Models\Payout;
 use App\Models\Staff;
@@ -125,6 +126,24 @@ class StaffPaymentController extends Controller
         $completedSessionsCount = (clone $staffSessions)
             ->where('status', AppointmentSession::STATUS_COMPLETED)
             ->count();
+
+        // Include Partner's Commission from AppointmentPayments for this staff member
+        $partnerCommTotal = 0.0;
+        $partnerCommCount = 0;
+        $paymentsWithPartners = AppointmentPayment::whereNotNull('sales_partner_commissions')->get(['id', 'sales_partner_commissions']);
+        foreach ($paymentsWithPartners as $pmt) {
+            if (! is_array($pmt->sales_partner_commissions)) {
+                continue;
+            }
+            foreach ($pmt->sales_partner_commissions as $sp) {
+                if (($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === (int) $staffId) {
+                    $partnerCommTotal += (float) ($sp['commission_amount'] ?? 0);
+                    $partnerCommCount++;
+                }
+            }
+        }
+        $totalSessionCommission = round($totalSessionCommission + $partnerCommTotal, 2);
+        $completedSessionsCount += $partnerCommCount;
 
         $perPage = min((int) $request->input('per_page', 15), 100);
         $paginated = $query->orderBy('payout_date', 'desc')

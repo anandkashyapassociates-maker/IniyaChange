@@ -896,7 +896,7 @@ export default function SuperAdminLayout() {
                   </NavLink>
 
                   {/* 3. Sales Payouts */}
-                  <NavLink
+                  {/* <NavLink
                     to="/superadmin/payouts/sales"
                     end
                     onClick={() => setMobileMenuOpen(false)}
@@ -910,7 +910,7 @@ export default function SuperAdminLayout() {
                   >
                     <Users className="w-3.5 h-3.5 shrink-0" />
                     <span>Sales Payouts</span>
-                  </NavLink>
+                  </NavLink> */}
 
                   {/* 4. Payouts Ledger */}
                   <NavLink
