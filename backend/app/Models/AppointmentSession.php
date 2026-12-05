@@ -78,6 +78,7 @@ class AppointmentSession extends Model
         'staff_commission',
         'inventory_product_id',
         'inventory_product_ids',
+        'used_products',
         'status',
         'payment_amount',
         'payment_date',
@@ -160,6 +161,7 @@ class AppointmentSession extends Model
             'session_date' => 'date:Y-m-d',
             'staff_commission' => 'decimal:2',
             'inventory_product_ids' => 'array',
+            'used_products' => 'array',
             'payment_amount' => 'decimal:2',
             'payment_date' => 'date:Y-m-d',
         ];

@@ -149,6 +149,20 @@ class AppointmentReportController extends Controller
             ')
             ->first();
 
+        $partnerCommSum = 0.0;
+        $paymentsWithPartners = \App\Models\AppointmentPayment::whereNotNull('sales_partner_commissions')
+            ->get(['id', 'sales_partner_commissions']);
+        foreach ($paymentsWithPartners as $pmt) {
+            if (! is_array($pmt->sales_partner_commissions)) {
+                continue;
+            }
+            foreach ($pmt->sales_partner_commissions as $sp) {
+                if (($sp['partner_type'] ?? null) === 'staff') {
+                    $partnerCommSum += (float) ($sp['commission_amount'] ?? 0);
+                }
+            }
+        }
+
         $summary = [
             'total_appointments' => $totalAppointments,
             'total_fees' => $totalFees,
@@ -159,7 +173,7 @@ class AppointmentReportController extends Controller
             'pending_sessions' => (int) ($sessionStats->pending_sessions ?? 0),
             'cancelled_sessions' => (int) ($sessionStats->cancelled_sessions ?? 0),
             'total_patient_paid' => (float) ($sessionStats->total_patient_paid ?? 0),
-            'total_staff_commission' => (float) ($sessionStats->total_staff_commission ?? 0),
+            'total_staff_commission' => round((float) ($sessionStats->total_staff_commission ?? 0) + $partnerCommSum, 2),
         ];
 
         // Paginate results
@@ -179,6 +193,31 @@ class AppointmentReportController extends Controller
 
             $totalPaid = (float) $sessions->sum('payment_amount');
             $totalCommission = (float) $sessions->sum('staff_commission');
+
+            // Include Partner's Commission from AppointmentPayments
+            $appointment->loadMissing('payments:id,master_appointment_id,sales_partner_commissions');
+            foreach ($appointment->payments as $pmt) {
+                if (! is_array($pmt->sales_partner_commissions)) {
+                    continue;
+                }
+                foreach ($pmt->sales_partner_commissions as $sp) {
+                    if (($sp['partner_type'] ?? null) === 'staff') {
+                        $totalCommission += (float) ($sp['commission_amount'] ?? 0);
+                    }
+                }
+            }
+            $totalCommission = round($totalCommission, 2);
+
+            // Collect used_products across all sessions
+            $usedProducts = [];
+            foreach ($sessions as $s) {
+                if (is_array($s->used_products)) {
+                    foreach ($s->used_products as $up) {
+                        $usedProducts[] = $up;
+                    }
+                }
+            }
+            $appointment->used_products = $usedProducts;
 
             $overallStatus = 'pending';
             if ($totalCount > 0 && $completedCount === $totalCount) {

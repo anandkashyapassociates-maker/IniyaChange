@@ -86,6 +86,10 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
   const [receiptModal, setReceiptModal] = useState({ isOpen: false, appointment: null, payment: null, type: 'master' });
 
   const handleOpenCollectionModal = (row) => {
+    if (Array.isArray(row.sessions) && row.sessions.length > 0 && !row.sessions.some((s) => s.status === 'completed')) {
+      toast.warning('At least one service must be completed before collecting payment.');
+      return;
+    }
     navigate(`/admin/appointments/${row.id}/collection`, {
       state: { from: isCounsellingMode ? '/admin/counselling' : '/admin/appointments' },
     });

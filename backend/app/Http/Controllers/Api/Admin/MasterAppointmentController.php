@@ -886,6 +886,13 @@ class MasterAppointmentController extends Controller
 
         $totalFees = (float) $master->recalculateFees();
         $sessions = $master->sessions()->with('service')->orderBy('session_number')->get();
+
+        if ($sessions->count() > 0 && ! $sessions->contains('status', 'completed')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'At least one service must be completed before collecting payment.',
+            ], 422);
+        }
         $products = $master->products()->orderBy('id')->get();
 
         $totalServiceFees = (float) $sessions->sum(fn ($s) => (float) ($s->consultation_fee ?? $s->service?->price ?? 0.0));

@@ -33,6 +33,21 @@ export const staffAppointmentService = {
     const response = await adminApi.post(`/admin/my-appointments/${id}/image`, formDataOrPayload);
     return response.data;
   },
+
+  async getConsumableProducts() {
+    const response = await adminApi.get('/admin/my-appointments/consumable-products');
+    return response.data;
+  },
+
+  async addUsedProduct(id, payload) {
+    const response = await adminApi.post(`/admin/my-appointments/${id}/used-products`, payload);
+    return response.data;
+  },
+
+  async removeUsedProduct(id, index) {
+    const response = await adminApi.delete(`/admin/my-appointments/${id}/used-products/${index}`);
+    return response.data;
+  },
 };
 
 export default staffAppointmentService;

@@ -549,6 +549,7 @@ export default function AdminMasterAppointmentDetailsPage() {
                 <th className="py-3 px-4 min-w-[140px]">Assigned Staff</th>
                 <th className="py-3 px-4 min-w-[140px]">Reassign Staff</th>
                 <th className="py-3 px-4 min-w-[140px]">Executed By</th>
+                <th className="py-3 px-4 min-w-[150px] text-center">Used Products</th>
                 <th className="py-3 px-4 min-w-[160px]">Clinic Branch</th>
                 <th className="py-3 px-4 whitespace-nowrap">Commission</th>
                 <th className="py-3 px-4 whitespace-nowrap">Status</th>
@@ -668,6 +669,24 @@ export default function AdminMasterAppointmentDetailsPage() {
                           </span>
                         );
                       })()}
+                    </td>
+
+                    {/* Used Products */}
+                    <td className="py-3.5 px-4 text-center">
+                      {Array.isArray(ses.used_products) && ses.used_products.length > 0 ? (
+                        <div className="flex flex-col items-center gap-1">
+                          {ses.used_products.map((up, uIdx) => (
+                            <span
+                              key={uIdx}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/70 w-fit whitespace-nowrap"
+                            >
+                              {up.product_name} ({up.quantity} {up.unit || 'Unit'})
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-slate-400 text-xs font-medium">--</span>
+                      )}
                     </td>
 
                     {/* Clinic Branch */}

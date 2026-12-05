@@ -271,7 +271,10 @@ Route::prefix('admin')
         // ==========================================
         Route::prefix('my-appointments')->group(function () {
             Route::get('/', [StaffAppointmentController::class, 'index']);
+            Route::get('/consumable-products', [StaffAppointmentController::class, 'consumableProducts']);
             Route::get('/{id}', [StaffAppointmentController::class, 'show']);
+            Route::post('/{id}/used-products', [StaffAppointmentController::class, 'addUsedProduct']);
+            Route::delete('/{id}/used-products/{index}', [StaffAppointmentController::class, 'removeUsedProduct']);
             Route::patch('/{id}/status', [StaffAppointmentController::class, 'updateStatus']);
             Route::post('/{id}/image', [StaffAppointmentController::class, 'uploadImage']);
         });

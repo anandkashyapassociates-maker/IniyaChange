@@ -656,7 +656,7 @@ export default function AppointmentReportsPage({
         </div>
 
         {/* Filter Inputs Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
+        <div className={`grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 ${activeTab === 'appointments' ? 'xl:grid-cols-5' : 'xl:grid-cols-6'} gap-3`}>
           {/* 1. Search */}
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -745,7 +745,7 @@ export default function AppointmentReportsPage({
 
           {/* 5. Tab Specific Filter: Sales Referral OR Clinical Service */}
           {activeTab === 'appointments' ? (
-            <div>
+            /* <div>
               <select
                 value={selectedSalesTeamId}
                 onChange={(e) => {
@@ -761,7 +761,8 @@ export default function AppointmentReportsPage({
                   </option>
                 ))}
               </select>
-            </div>
+            </div> */
+            null
           ) : (
             <div>
               <select
@@ -890,8 +891,9 @@ export default function AppointmentReportsPage({
                   <th className="py-3.5 px-4">Booking Date</th>
                   <th className="py-3.5 px-4">Clinic &amp; Branch</th>
                   <th className="py-3.5 px-4">Patient Profile</th>
-                  <th className="py-3.5 px-4">Referral Sales Member</th>
-                  <th className="py-3.5 px-4 text-right whitespace-nowrap">Sales Team Commission</th>
+                  {/* <th className="py-3.5 px-4">Referral Sales Member</th>
+                  <th className="py-3.5 px-4 text-right whitespace-nowrap">Sales Team Commission</th> */}
+                  <th className="py-3.5 px-4 text-center">Used Products</th>
                   <th className="py-3.5 px-4 text-right">Consultation Fees</th>
                   <th className="py-3.5 px-4 text-center">Services Execution</th>
                   <th className="py-3.5 px-4 text-right">Patient Paid</th>
@@ -963,7 +965,7 @@ export default function AppointmentReportsPage({
                       </td>
 
                       {/* Sales Team Referral */}
-                      <td className="py-3.5 px-4">
+                      {/* <td className="py-3.5 px-4">
                         {item.sales_team ? (
                           <div>
                             <p className="font-semibold text-slate-800">{item.sales_team.name}</p>
@@ -974,11 +976,29 @@ export default function AppointmentReportsPage({
                         ) : (
                           <span className="text-[11px] text-slate-400 italic">Direct / None</span>
                         )}
-                      </td>
+                      </td> */}
 
                       {/* Sales Team Commission */}
-                      <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                      {/* <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
                         {formatCurrency(item.sales_commission || 0)}
+                      </td> */}
+
+                      {/* Used Products */}
+                      <td className="py-3.5 px-4 text-center">
+                        {Array.isArray(item.used_products) && item.used_products.length > 0 ? (
+                          <div className="flex flex-col items-center gap-1">
+                            {item.used_products.map((up, uIdx) => (
+                              <span
+                                key={uIdx}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/70 w-fit whitespace-nowrap"
+                              >
+                                {up.product_name} ({up.quantity} {up.unit || 'Unit'})
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-slate-400 text-xs font-medium">--</span>
+                        )}
                       </td>
 
                       {/* Fees */}

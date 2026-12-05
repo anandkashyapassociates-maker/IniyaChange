@@ -157,7 +157,7 @@ class StaffPaymentController extends Controller
             'summary' => [
                 'total_payout_amount' => $totalPayoutAmount,
                 'total_paid_amount' => $totalPaidAmount,
-                'total_balance_amount' => $totalBalanceAmount,
+                'total_balance_amount' => $totalBalanceAmount > 0 ? $totalBalanceAmount : max(0.0, round($totalSessionCommission - $totalPaidAmount, 2)),
                 'total_cash_disbursed' => $totalCashDisbursed,
                 'total_bank_disbursed' => $totalBankDisbursed,
                 'total_vouchers_count' => $totalVouchersCount,
@@ -204,9 +204,10 @@ class StaffPaymentController extends Controller
                     $sq->where('staff_id', $staffId)->whereNull('executed_by_staff_id');
                 });
         })->with([
-            'masterAppointment:id,appointment_number,appointment_date,customer_id,clinic_id',
+            'masterAppointment:id,appointment_number,appointment_date,customer_id,clinic_id,appointment_fees,sales_partners',
             'masterAppointment.customer:id,name,mobile,email',
             'masterAppointment.clinic:id,name,branch_name,clinic_code',
+            'masterAppointment.payments:id,master_appointment_id,amount,service_amount,product_amount,sales_partner_commissions',
             'service:id,name,price',
         ]);
 
@@ -261,6 +262,51 @@ class StaffPaymentController extends Controller
             ->orderBy('session_time', 'asc')
             ->orderBy('id', 'desc')
             ->paginate($perPage);
+
+        $paginated->getCollection()->transform(function ($session) use ($staffId) {
+            $master = $session->masterAppointment;
+            $apptFee = (float) ($session->consultation_fee ?? $session->service?->price ?? $master?->appointment_fees ?? 0);
+
+            $staffPct = 0.0;
+            if ($master && is_array($master->sales_partners)) {
+                foreach ($master->sales_partners as $sp) {
+                    if (($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === (int) $staffId) {
+                        $staffPct = (float) ($sp['service_percentage'] ?? 0);
+                        break;
+                    }
+                }
+            }
+
+            $earnedComm = 0.0;
+            if ($master && $master->relationLoaded('payments')) {
+                foreach ($master->payments as $pmt) {
+                    if (! is_array($pmt->sales_partner_commissions)) {
+                        continue;
+                    }
+                    foreach ($pmt->sales_partner_commissions as $sp) {
+                        if (($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === (int) $staffId) {
+                            $earnedComm += (float) ($sp['commission_amount'] ?? 0);
+                            if ($staffPct <= 0) {
+                                $staffPct = (float) ($sp['service_percentage'] ?? $sp['percentage'] ?? 0);
+                            }
+                        }
+                    }
+                }
+            }
+
+            $expectedComm = $staffPct > 0 ? round(($apptFee * $staffPct) / 100, 2) : (float) ($session->staff_commission ?? 0);
+            $finalEarned = $earnedComm > 0 ? round($earnedComm, 2) : (float) ($session->staff_commission ?? 0);
+            $commBalance = max(0.0, round($expectedComm - $finalEarned, 2));
+
+            $session->appointment_fee = $apptFee;
+            $session->paid_amount = (float) ($master?->total_paid ?? $session->payment_amount ?? 0);
+            $session->due_amount = (float) ($master?->balance_remaining ?? max(0.0, $apptFee - $session->paid_amount));
+            $session->staff_percentage = $staffPct;
+            $session->earned_commission = $finalEarned;
+            $session->commission_balance = $commBalance;
+
+            return $session;
+        });
 
         return response()->json([
             'sessions' => $paginated,

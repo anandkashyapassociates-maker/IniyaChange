@@ -166,6 +166,27 @@ class AdminDashboardController extends Controller
             $todayStaffCommission = (float) (clone $sessionsQuery)->whereDate('session_date', $todayStr)
                 ->where('status', AppointmentSession::STATUS_COMPLETED)
                 ->sum('staff_commission');
+
+            if ($isStaffUser && $adminId) {
+                $partnerPayments = \App\Models\AppointmentPayment::whereNotNull('sales_partner_commissions')
+                    ->get(['id', 'payment_date', 'sales_partner_commissions']);
+                foreach ($partnerPayments as $pmt) {
+                    if (! is_array($pmt->sales_partner_commissions)) {
+                        continue;
+                    }
+                    foreach ($pmt->sales_partner_commissions as $sp) {
+                        if (($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === (int) $adminId) {
+                            $amt = (float) ($sp['commission_amount'] ?? 0);
+                            $totalStaffCommission += $amt;
+                            if ($pmt->payment_date && \Carbon\Carbon::parse($pmt->payment_date)->toDateString() === $todayStr) {
+                                $todayStaffCommission += $amt;
+                            }
+                        }
+                    }
+                }
+                $totalStaffCommission = round($totalStaffCommission, 2);
+                $todayStaffCommission = round($todayStaffCommission, 2);
+            }
         }
 
         // Payment Modes Breakdown (Filtered for staff member if logged in as staff; clinic-wise for admin)
@@ -283,7 +304,7 @@ class AdminDashboardController extends Controller
             })
                 ->withCount(['sessions' => function ($sq) use ($clinicId) {
                     if ($clinicId) {
-                        $sq->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
+                        $sq->whereHas('masterAppointment', fn($mq) => $mq->where('clinic_id', $clinicId));
                     }
                 }])
                 ->orderByDesc('sessions_count')
@@ -454,7 +475,7 @@ class AdminDashboardController extends Controller
                 $sessionQ = AppointmentSession::whereBetween('session_date', [$start, $end]);
                 if ($clinicId) {
                     $masterQ->where('clinic_id', $clinicId);
-                    $sessionQ->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
+                    $sessionQ->whereHas('masterAppointment', fn($mq) => $mq->where('clinic_id', $clinicId));
                 }
                 $revenue = (float) $masterQ->sum('appointment_fees');
                 $collections = (float) $sessionQ
@@ -468,7 +489,7 @@ class AdminDashboardController extends Controller
                 'value' => $displayVal,
                 'revenue' => $revenue,
                 'collections' => $collections,
-                'display' => '₹'.number_format($displayVal),
+                'display' => '₹' . number_format($displayVal),
             ];
         }
 
@@ -493,7 +514,7 @@ class AdminDashboardController extends Controller
                 $sessionQ = AppointmentSession::whereBetween('session_date', [$wStart, $wEnd]);
                 if ($clinicId) {
                     $masterQ->where('clinic_id', $clinicId);
-                    $sessionQ->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
+                    $sessionQ->whereHas('masterAppointment', fn($mq) => $mq->where('clinic_id', $clinicId));
                 }
                 $rev = (float) $masterQ->sum('appointment_fees');
                 $col = (float) $sessionQ
@@ -508,7 +529,7 @@ class AdminDashboardController extends Controller
                 'value' => $val,
                 'revenue' => $rev,
                 'collections' => $col,
-                'display' => '₹'.number_format($val),
+                'display' => '₹' . number_format($val),
             ];
         }
 
@@ -540,7 +561,7 @@ class AdminDashboardController extends Controller
                 $sessionQ = AppointmentSession::whereBetween('session_date', [$qStart, $qEnd]);
                 if ($clinicId) {
                     $masterQ->where('clinic_id', $clinicId);
-                    $sessionQ->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
+                    $sessionQ->whereHas('masterAppointment', fn($mq) => $mq->where('clinic_id', $clinicId));
                 }
                 $qRev = (float) $masterQ->sum('appointment_fees');
                 $qCol = (float) $sessionQ
@@ -554,7 +575,7 @@ class AdminDashboardController extends Controller
                 'value' => $qVal,
                 'revenue' => $qRev,
                 'collections' => $qCol,
-                'display' => '₹'.number_format($qVal),
+                'display' => '₹' . number_format($qVal),
             ];
         }
 
