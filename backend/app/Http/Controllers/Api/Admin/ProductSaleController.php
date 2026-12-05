@@ -11,6 +11,7 @@ use App\Models\InventoryStockLog;
 use App\Models\ProductSale;
 use App\Models\ProductSaleItem;
 use App\Models\SalesMember;
+use App\Models\Staff;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -32,17 +33,22 @@ class ProductSaleController extends Controller
             ->orderBy('name', 'asc')
             ->get();
 
-        $productsQuery = InventoryProduct::selling()
-            ->where('status', 'active')
+        $productsQuery = InventoryProduct::where('status', 'active')
+            ->whereHas('category', function ($q) {
+                $q->where('slug', 'like', '%retail%')
+                    ->orWhere('name', 'like', '%retail%');
+            })
             ->with([
-                'category:id,name',
+                'category:id,name,slug',
                 'subCategory:id,parent_id,name',
                 'brand:id,name',
                 'clinic:id,clinic_code,name,branch_name',
             ]);
 
         if ($clinicId) {
-            $productsQuery->where('clinic_id', $clinicId);
+            $productsQuery->where(function ($q) use ($clinicId) {
+                $q->where('clinic_id', $clinicId)->orWhereNull('clinic_id');
+            });
         }
 
         $products = $productsQuery
@@ -82,7 +88,16 @@ class ProductSaleController extends Controller
         }
         $salesMembers = $salesMembersQuery
             ->orderBy('name', 'asc')
-            ->get(['id', 'clinic_id', 'sales_code', 'name', 'department']);
+            ->get(['id', 'clinic_id', 'sales_code', 'name', 'mobile', 'department', 'designation']);
+
+        $staffQuery = Staff::where('is_active', true)
+            ->where('status', Staff::STATUS_ACTIVE);
+        if ($clinicId) {
+            $staffQuery->where('clinic_id', $clinicId);
+        }
+        $staff = $staffQuery
+            ->orderBy('name', 'asc')
+            ->get(['id', 'clinic_id', 'staff_code', 'name', 'mobile', 'department', 'designation']);
 
         return response()->json([
             'success' => true,
@@ -90,6 +105,7 @@ class ProductSaleController extends Controller
             'products' => $products,
             'clinics' => $clinics,
             'sales_members' => $salesMembers,
+            'staff' => $staff,
         ]);
     }
 
@@ -214,6 +230,12 @@ class ProductSaleController extends Controller
             'tax_amount' => ['nullable', 'numeric', 'min:0'],
             'paid_amount' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:1000'],
+            'sales_partners' => ['nullable', 'array'],
+            'sales_partners.*.partner_type' => ['required_with:sales_partners', 'string', 'in:sales_team,staff'],
+            'sales_partners.*.partner_id' => ['required_with:sales_partners', 'integer', 'min:1'],
+            'sales_partners.*.name' => ['nullable', 'string', 'max:255'],
+            'sales_partners.*.code' => ['nullable', 'string', 'max:100'],
+            'sales_partners.*.product_percentage' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer', 'exists:inventory_products,id'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
@@ -241,17 +263,22 @@ class ProductSaleController extends Controller
                 $requestedQtyByProduct[$pid] = ($requestedQtyByProduct[$pid] ?? 0) + (int) $item['quantity'];
             }
 
-            // Lock all involved Selling products
+            // Lock all involved Retail products
             $lockedProducts = [];
             foreach ($requestedQtyByProduct as $pid => $totalReqQty) {
-                $product = InventoryProduct::selling()
+                $product = InventoryProduct::with('category:id,name,slug')
                     ->where('id', $pid)
                     ->lockForUpdate()
                     ->first();
 
-                if (! $product) {
+                $isRetailCategory = $product && $product->category && (
+                    str_contains(strtolower((string) $product->category->slug), 'retail')
+                    || str_contains(strtolower((string) $product->category->name), 'retail')
+                );
+
+                if (! $product || ! $isRetailCategory) {
                     throw ValidationException::withMessages([
-                        'items' => ['One or more selected products are not valid Selling Products.'],
+                        'items' => ['One or more selected products do not belong to the Retail Products category.'],
                     ]);
                 }
 
@@ -313,6 +340,27 @@ class ProductSaleController extends Controller
                 ? 'paid'
                 : ($paidAmount > 0 ? 'partial' : 'pending');
 
+            $salesPartnerCommissions = collect($validated['sales_partners'] ?? [])
+                ->map(function (array $sp) use ($paidAmount) {
+                    $productPct = round((float) ($sp['product_percentage'] ?? 0), 2);
+                    $productCommAmt = round(($paidAmount * $productPct) / 100, 2);
+
+                    return [
+                        'partner_type' => $sp['partner_type'],
+                        'partner_id' => (int) $sp['partner_id'],
+                        'name' => $sp['name'] ?? null,
+                        'code' => $sp['code'] ?? null,
+                        'product_percentage' => $productPct,
+                        'product_commission_amount' => $productCommAmt,
+                        'commission_amount' => $productCommAmt,
+                    ];
+                })
+                ->values()
+                ->all();
+
+            $firstSalesTeamId = collect($salesPartnerCommissions)
+                ->firstWhere('partner_type', 'sales_team')['partner_id'] ?? null;
+
             $numbers = ProductSale::generateNumbers($saleDate);
 
             $sale = ProductSale::create([
@@ -321,7 +369,8 @@ class ProductSaleController extends Controller
                 'clinic_id' => $clinicId,
                 'customer_id' => $customer->id,
                 'admin_id' => $admin?->id,
-                'sales_member_id' => $validated['sales_member_id'] ?? null,
+                'sales_member_id' => $validated['sales_member_id'] ?? $firstSalesTeamId,
+                'sales_partner_commissions' => ! empty($salesPartnerCommissions) ? $salesPartnerCommissions : null,
                 'sale_date' => $saleDate,
                 'subtotal' => round($subtotal, 2),
                 'discount_amount' => $overallDiscount,
@@ -374,7 +423,7 @@ class ProductSaleController extends Controller
                     'buy_price' => $product->buy_price,
                     'mrp' => $pItem['unit_price'],
                     'average_price' => $product->average_price,
-                    'type' => 'sale',
+                    'type' => 'issue',
                     'notes' => "Auto-less on Product Sell Receipt {$sale->receipt_number} • Patient: {$customer->name}",
                     'created_at' => $logTimestamp,
                     'updated_at' => $logTimestamp,
