@@ -183,11 +183,10 @@ export default function AdminAppointmentCollectionPage() {
 
   useEffect(() => {
     setIsLoadingPartners(true);
-    Promise.all([
-      adminClinicManagementService.getSalesMembers({ per_page: 200 }).catch(() => null),
-      adminClinicManagementService.getStaff({ per_page: 200 }).catch(() => null),
-    ])
-      .then(([salesRes, staffRes]) => {
+    adminClinicManagementService
+      .getStaff({ per_page: 200 })
+      .catch(() => null)
+      .then((staffRes) => {
         const extractList = (res) => {
           if (!res) return [];
           if (Array.isArray(res.data)) return res.data;
@@ -195,15 +194,6 @@ export default function AdminAppointmentCollectionPage() {
           if (Array.isArray(res)) return res;
           return [];
         };
-        const salesList = extractList(salesRes).map((m) => ({
-          uid: `sales_team:${m.id}`,
-          partner_type: 'sales_team',
-          partner_id: m.id,
-          name: m.name || 'Unnamed',
-          code: m.sales_code || m.code || '',
-          phone: m.mobile || m.phone || '',
-          badge: 'Sales Team',
-        }));
         const staffList = extractList(staffRes).map((s) => ({
           uid: `staff:${s.id}`,
           partner_type: 'staff',
@@ -211,9 +201,9 @@ export default function AdminAppointmentCollectionPage() {
           name: s.name || 'Unnamed',
           code: s.staff_code || s.code || '',
           phone: s.mobile || s.phone || '',
-          badge: 'Staff',
+          badge: s.department || s.designation || 'Staff',
         }));
-        setPartnerOptions([...salesList, ...staffList]);
+        setPartnerOptions(staffList);
       })
       .finally(() => {
         setIsLoadingPartners(false);

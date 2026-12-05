@@ -163,11 +163,11 @@ export default function Sidebar({
                 label: 'Staff Details',
                 icon: UserCheck,
               },
-              {
-                to: '/admin/clinic-management/sales',
-                label: 'Sales Team Details',
-                icon: TrendingUp,
-              },
+              // {
+              //   to: '/admin/clinic-management/sales',
+              //   label: 'Sales Team Details',
+              //   icon: TrendingUp,
+              // },
             ],
           },
         ]

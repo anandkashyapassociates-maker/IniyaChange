@@ -164,10 +164,10 @@ export default function AppRoutes() {
           <Route path="/superadmin/vendor-management/create" element={<Navigate to="/superadmin/vendors/create" replace />} />
 
           {/* Phase 5: Sales Team Management Submodule Routes */}
-          <Route path="/superadmin/sales-members" element={<SalesMemberDetailsPage />} />
+          {/* <Route path="/superadmin/sales-members" element={<SalesMemberDetailsPage />} />
           <Route path="/superadmin/sales-members/create" element={<SalesMemberCreationPage />} />
           <Route path="/superadmin/sales-team" element={<Navigate to="/superadmin/sales-members" replace />} />
-          <Route path="/superadmin/sales-team/create" element={<Navigate to="/superadmin/sales-members/create" replace />} />
+          <Route path="/superadmin/sales-team/create" element={<Navigate to="/superadmin/sales-members/create" replace />} /> */}
           
           {/* Backward Compatibility Aliases */}
           <Route path="/superadmin/admins" element={<Navigate to="/superadmin/admin-management/details" replace />} />
@@ -244,7 +244,7 @@ export default function AppRoutes() {
             {/* Clinic Management Module (Branch Scoped Staff & Sales Team) */}
             <Route path="/admin/clinic-management" element={<Navigate to="/admin/clinic-management/staff" replace />} />
             <Route path="/admin/clinic-management/staff" element={<AdminClinicStaffPage />} />
-            <Route path="/admin/clinic-management/sales" element={<AdminClinicSalesPage />} />
+            {/* <Route path="/admin/clinic-management/sales" element={<AdminClinicSalesPage />} /> */}
 
             {/* Appointments Management */}
             <Route path="/admin/appointments" element={<AdminMasterAppointmentsPage />} />
