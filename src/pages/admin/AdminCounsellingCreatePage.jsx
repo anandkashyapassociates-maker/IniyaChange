@@ -3,8 +3,6 @@ import { useNavigate, useLocation, useSearchParams, Link, Navigate } from 'react
 import {
   Stethoscope,
   User,
-  Plus,
-  Trash2,
   ArrowLeft,
   Layers,
   AlertCircle,
@@ -150,32 +148,6 @@ export default function AdminCounsellingCreatePage() {
     }
   };
 
-  const handleAddSlot = () => {
-    const last = sessions[sessions.length - 1];
-    let nextTime = '11:00';
-    if (last?.session_time) {
-      const [h, m] = last.session_time.split(':').map(Number);
-      const totalMins = h * 60 + m + 30;
-      nextTime = `${String(Math.floor(totalMins / 60) % 24).padStart(2, '0')}:${String(totalMins % 60).padStart(2, '0')}`;
-    }
-    setSessions((prev) => [
-      ...prev,
-      {
-        service_price: '0',
-        session_time: nextTime,
-        staff_id: staffList[0]?.id ? String(staffList[0].id) : '',
-      },
-    ]);
-  };
-
-  const handleRemoveSlot = (index) => {
-    if (sessions.length <= 1) {
-      toast.warning('At least one counselling session is required.');
-      return;
-    }
-    setSessions((prev) => prev.filter((_, idx) => idx !== index));
-  };
-
   const handleSlotChange = (index, field, value) => {
     setSessions((prev) => {
       const copy = [...prev];
@@ -229,7 +201,7 @@ export default function AdminCounsellingCreatePage() {
 
     setSaving(true);
     try {
-      const processedSessions = sessions.map((s) => ({
+      const processedSessions = sessions.slice(0, 1).map((s) => ({
         service_id: null,
         consultation_fee: s.service_price !== '' ? Number(s.service_price) : 0,
         treatment_details: 'Counselling Consultation',
@@ -487,23 +459,14 @@ export default function AdminCounsellingCreatePage() {
                   2. Counselling Schedule &amp; Counsellor Assignment
                 </h2>
                 <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
-                  Topic, counsellor/doctor assignment, time slot, and room
+                  Consultation fee, doctor assignment, and scheduled time
                 </p>
               </div>
             </div>
-
-            <button
-              type="button"
-              onClick={handleAddSlot}
-              className="inline-flex items-center justify-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700 text-white text-xs sm:text-sm font-semibold shadow-md shadow-teal-500/20 transition-all cursor-pointer w-full sm:w-auto"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add Another Slot</span>
-            </button>
           </div>
 
           <div className="space-y-4 sm:space-y-6">
-            {sessions.map((ses, index) => (
+            {sessions.slice(0, 1).map((ses, index) => (
               <div
                 key={index}
                 className="p-4 sm:p-6 lg:p-7 rounded-2xl sm:rounded-3xl border border-slate-200/90 bg-white hover:border-cyan-300 shadow-xs sm:shadow-sm transition-all space-y-6"
@@ -515,7 +478,7 @@ export default function AdminCounsellingCreatePage() {
                     </div>
                     <div>
                       <h3 className="font-bold text-sm sm:text-base text-slate-900 font-display">
-                        Counselling Session {index + 1}
+                        Counselling Session
                       </h3>
                       <span className="text-[11px] sm:text-xs text-cyan-700 font-semibold">Pending Counselling</span>
                     </div>
@@ -525,16 +488,6 @@ export default function AdminCounsellingCreatePage() {
                     <div className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm font-bold font-mono">
                       ₹{Number(ses.service_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                     </div>
-                    {sessions.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveSlot(index)}
-                        className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl cursor-pointer"
-                        title="Remove slot"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
                   </div>
                 </div>
 
