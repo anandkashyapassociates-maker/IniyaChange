@@ -330,42 +330,6 @@ export default function AdminAppointmentCollectionPage() {
       return;
     }
 
-
-    // Build sales_partners payload from filled rows (no duplicate partners)
-    const filledPartners = [];
-    const seenPartnerUids = new Set();
-    for (const row of salesPartnerRows) {
-      const hasAnyPct = row.servicePercentage !== '' && row.servicePercentage !== null;
-
-      if (!row.partnerUid && !hasAnyPct) {
-        continue;
-      }
-      if (!row.partnerUid) {
-        toast.warning('Please select a Sales Partner for all commission rows.');
-        return;
-      }
-      if (seenPartnerUids.has(row.partnerUid)) {
-        toast.warning('Same Sales Partner cannot be selected more than once.');
-        return;
-      }
-      seenPartnerUids.add(row.partnerUid);
-      const svcPct = parseFloat(row.servicePercentage || 0);
-      if (Number.isNaN(svcPct) || svcPct < 0 || svcPct > 100) {
-        toast.warning('Service commission percentage must be between 0 and 100.');
-        return;
-      }
-      const partner = partnerOptions.find((p) => p.uid === row.partnerUid);
-      if (partner) {
-        filledPartners.push({
-          partner_type: partner.partner_type,
-          partner_id: partner.partner_id,
-          name: partner.name,
-          code: partner.code,
-          percentage: svcPct,
-          service_percentage: svcPct,
-          product_percentage: 0,
-        });
-
     // Build sales_partners payload from filled rows (only when not in counselling mode)
     const filledPartners = [];
     if (!isCounselling) {
@@ -806,31 +770,16 @@ export default function AdminAppointmentCollectionPage() {
                                 {p.phone && <div className="text-[10px] text-slate-400">{p.phone}</div>}
                               </div>
                               <span
-                                className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase shrink-0 ${p.partner_type === 'sales_team'
+                                className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase shrink-0 ${
+                                  p.partner_type === 'sales_team'
                                     ? 'bg-emerald-100 text-emerald-700'
                                     : 'bg-sky-100 text-sky-700'
-                                  }`}
+                                }`}
                               >
-                                <div className="min-w-0">
-                                  <div className="truncate font-medium">
-                                    {p.name} {p.code ? <span className="text-slate-400">({p.code})</span> : null}
-                                  </div>
-                                  {p.phone && <div className="text-[10px] text-slate-400">{p.phone}</div>}
-                                </div>
-                                <span
-                                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase shrink-0 ${
-                                    isSelectedElsewhere
-                                      ? 'bg-slate-200 text-slate-500'
-                                      : p.partner_type === 'sales_team'
-                                        ? 'bg-emerald-100 text-emerald-700'
-                                        : 'bg-sky-100 text-sky-700'
-                                  }`}
-                                >
-                                  {isSelectedElsewhere ? 'Already Added' : p.badge}
-                                </span>
-                              </button>
-                            );
-                          })
+                                {p.badge}
+                              </span>
+                            </button>
+                          ))
                         )}
                       </div>
                     </div>
