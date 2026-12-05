@@ -57,6 +57,7 @@ import AdminProfilePage from '../pages/admin/AdminProfilePage';
 import AdminChangePasswordPage from '../pages/admin/AdminChangePasswordPage';
 import AdminMasterAppointmentsPage from '../pages/admin/AdminMasterAppointmentsPage';
 import AdminMasterAppointmentCreatePage from '../pages/admin/AdminMasterAppointmentCreatePage';
+import AdminCounsellingCreatePage from '../pages/admin/AdminCounsellingCreatePage';
 import AdminMasterAppointmentEditPage from '../pages/admin/AdminMasterAppointmentEditPage';
 import AdminMasterAppointmentDetailsPage from '../pages/admin/AdminMasterAppointmentDetailsPage';
 import AdminAppointmentCollectionPage from '../pages/admin/AdminAppointmentCollectionPage';
@@ -249,12 +250,17 @@ export default function AppRoutes() {
             {/* Appointments Management */}
             <Route path="/admin/appointments" element={<AdminMasterAppointmentsPage />} />
             <Route path="/admin/appointments/create" element={<AdminMasterAppointmentCreatePage />} />
+            <Route path="/admin/appointments/counselling/create" element={<Navigate to="/admin/counselling/create" replace />} />
             <Route path="/admin/appointments/calendar/add-service" element={<AdminCalendarAddServicePage />} />
             <Route path="/admin/appointments/services" element={<Navigate to="/admin/appointments" replace />} />
             <Route path="/admin/services" element={<Navigate to="/admin/appointments" replace />} />
             <Route path="/admin/appointments/:id" element={<AdminMasterAppointmentDetailsPage />} />
             <Route path="/admin/appointments/:id/collection" element={<AdminAppointmentCollectionPage />} />
             <Route path="/admin/appointments/:id/edit" element={<AdminMasterAppointmentEditPage />} />
+
+            {/* Counselling Management */}
+            <Route path="/admin/counselling" element={<AdminMasterAppointmentsPage mode="counselling" />} />
+            <Route path="/admin/counselling/create" element={<AdminCounsellingCreatePage />} />
 
             {/* Patient Directory */}
             <Route path="/admin/customers" element={<AdminCustomersPage />} />

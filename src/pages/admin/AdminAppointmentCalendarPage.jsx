@@ -116,6 +116,17 @@ const getSessionCardTheme = (ses) => {
       pillText: 'IN PROGRESS',
     };
   }
+  const isCounselling =
+    master?.booking_type === 'counselling' ||
+    String(master?.appointment_number || '').startsWith('CNS-');
+  if (isCounselling) {
+    return {
+      card: 'bg-cyan-50/95 border-cyan-200 border-l-cyan-600 hover:bg-cyan-100/80 text-slate-900',
+      dot: 'bg-cyan-600',
+      pill: 'bg-white text-cyan-800 border border-cyan-200',
+      pillText: 'COUNSELLING',
+    };
+  }
   return {
     card: 'bg-indigo-50/90 border-indigo-200 border-l-indigo-600 hover:bg-indigo-100/80 text-slate-900',
     dot: 'bg-indigo-600',
@@ -783,6 +794,9 @@ export default function AdminAppointmentCalendarPage() {
                 <span className="w-2.5 h-2.5 rounded-sm bg-indigo-500" /> Pending / New
               </span>
               <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-sm bg-cyan-500" /> Counselling
+              </span>
+              <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-sm bg-purple-600" /> In Progress
               </span>
               <span className="inline-flex items-center gap-1.5">
@@ -1326,6 +1340,22 @@ export default function AdminAppointmentCalendarPage() {
                 className="w-full text-left px-4 py-2.5 hover:bg-blue-50 text-slate-800 font-medium transition-colors cursor-pointer"
               >
                 New Appointment
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const params = new URLSearchParams({
+                    date: slotMenu.dateStr,
+                    time: slotMenu.time24,
+                    from: 'calendar',
+                    ...(slotMenu.staff.id !== 'unassigned' ? { staff_id: String(slotMenu.staff.id) } : {}),
+                  });
+                  navigate(`/admin/counselling/create?${params.toString()}`);
+                }}
+                className="w-full text-left px-4 py-2.5 hover:bg-cyan-50 text-slate-800 font-medium transition-colors cursor-pointer"
+              >
+                New Counselling
               </button>
 
               <button

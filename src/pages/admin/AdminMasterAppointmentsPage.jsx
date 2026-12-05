@@ -26,7 +26,8 @@ import AppointmentReceiptModal from '../../components/admin/AppointmentReceiptMo
 import { useToast } from '../../context/ToastContext';
 import { useAdminAuth } from '../../features/auth/AdminAuthContext';
 
-export default function AdminMasterAppointmentsPage() {
+export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
+  const isCounsellingMode = mode === 'counselling';
   const navigate = useNavigate();
   const toast = useToast();
   const { user } = useAdminAuth();
@@ -86,7 +87,7 @@ export default function AdminMasterAppointmentsPage() {
 
   const handleOpenCollectionModal = (row) => {
     navigate(`/admin/appointments/${row.id}/collection`, {
-      state: { from: '/admin/appointments' },
+      state: { from: isCounsellingMode ? '/admin/counselling' : '/admin/appointments' },
     });
   };
 
@@ -130,6 +131,7 @@ export default function AdminMasterAppointmentsPage() {
         const params = {
           page,
           per_page: 10,
+          booking_type: isCounsellingMode ? 'counselling' : 'appointment',
         };
         if (search.trim()) params.search = search.trim();
         if (dateFilter) params.date = dateFilter;
@@ -155,13 +157,15 @@ export default function AdminMasterAppointmentsPage() {
         setLoading(false);
       }
     },
-    [search, dateFilter, statusFilter, clinicFilter, customerIdFilter, salesTeamIdFilter]
+    [search, dateFilter, statusFilter, clinicFilter, customerIdFilter, salesTeamIdFilter, isCounsellingMode]
   );
 
   // Fetch aggregate stats
   const fetchStats = useCallback(async () => {
     try {
-      const params = {};
+      const params = {
+        booking_type: isCounsellingMode ? 'counselling' : 'appointment',
+      };
       if (clinicFilter && clinicFilter !== 'all') params.clinic_id = clinicFilter;
       const res = await adminMasterAppointmentService.getStats(params);
       if (res.success && res.data) {
@@ -170,7 +174,7 @@ export default function AdminMasterAppointmentsPage() {
     } catch (err) {
       console.error(err);
     }
-  }, [clinicFilter]);
+  }, [clinicFilter, isCounsellingMode]);
 
   useEffect(() => {
     fetchAppointments(1);
@@ -205,6 +209,20 @@ export default function AdminMasterAppointmentsPage() {
     }
   };
 
+  const getRowTotalFee = (row) => {
+    const baseFee = Number(row?.appointment_fees || 0);
+    if (Array.isArray(row?.sessions) && row.sessions.length > 0) {
+      const sessionsSum = row.sessions.reduce((acc, s) => {
+        const fee = Number(s?.consultation_fee ?? s?.service?.price ?? s?.payment_amount ?? 0);
+        return acc + (Number.isNaN(fee) ? 0 : fee);
+      }, 0);
+      if (sessionsSum > 0) {
+        return sessionsSum;
+      }
+    }
+    return Number.isNaN(baseFee) ? 0 : baseFee;
+  };
+
   // DataTable column definitions
   const columns = [
     {
@@ -231,18 +249,34 @@ export default function AdminMasterAppointmentsPage() {
       },
     },
     {
-      header: 'APPOINTMENT #',
+      header: isCounsellingMode ? 'COUNSELLING #' : 'APPOINTMENT #',
       className: 'font-semibold text-xs',
-      render: (row) => (
-        <button
-          onClick={() => navigate(`/admin/appointments/${row.id}`)}
-          className="text-left group cursor-pointer"
-        >
-          <span className="inline-block px-2.5 py-1 text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200/80 rounded-lg group-hover:bg-blue-100 group-hover:border-blue-300 transition-colors">
-            {row.appointment_number}
-          </span>
-        </button>
-      ),
+      render: (row) => {
+        const isCounselling =
+          row.booking_type === 'counselling' ||
+          String(row.appointment_number || '').startsWith('CNS-');
+        return (
+          <button
+            onClick={() => navigate(`/admin/appointments/${row.id}`)}
+            className="text-left group cursor-pointer space-y-1"
+          >
+            <span
+              className={`inline-block px-2.5 py-1 text-xs font-bold rounded-lg border transition-colors ${
+                isCounselling
+                  ? 'text-cyan-800 bg-cyan-50 border-cyan-200/80 group-hover:bg-cyan-100'
+                  : 'text-blue-700 bg-blue-50 border-blue-200/80 group-hover:bg-blue-100 group-hover:border-blue-300'
+              }`}
+            >
+              {row.appointment_number}
+            </span>
+            {isCounselling && (
+              <span className="block text-[10px] font-bold uppercase tracking-wider text-cyan-700">
+                Counselling
+              </span>
+            )}
+          </button>
+        );
+      },
     },
     {
       header: 'CUSTOMER',
@@ -257,16 +291,7 @@ export default function AdminMasterAppointmentsPage() {
       header: 'FEES (₹)',
       className: 'text-right',
       render: (row) => {
-        let totalFee = Number(row.appointment_fees || 0);
-        if (Array.isArray(row.sessions) && row.sessions.length > 0) {
-          const sessionsSum = row.sessions.reduce((acc, s) => {
-            const p = s.consultation_fee ?? s.service?.price ?? s.payment_amount ?? 0;
-            return acc + (isNaN(p) ? 0 : p);
-          }, 0);
-          if (sessionsSum > 0) {
-            totalFee = sessionsSum;
-          }
-        }
+        const totalFee = getRowTotalFee(row);
         return (
           <span className="font-bold text-slate-900 text-sm font-mono">
             ₹{totalFee.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
@@ -278,14 +303,7 @@ export default function AdminMasterAppointmentsPage() {
       header: 'COLLECTION (₹)',
       className: 'text-right whitespace-nowrap',
       render: (row) => {
-        let totalFee = Number(row.appointment_fees || 0);
-        if (Array.isArray(row.sessions) && row.sessions.length > 0) {
-          const sessionsSum = row.sessions.reduce((acc, s) => {
-            const p = s.consultation_fee ?? s.service?.price ?? s.payment_amount ?? 0;
-            return acc + Number(p || 0);
-          }, 0);
-          if (sessionsSum > 0) totalFee = sessionsSum;
-        }
+        const totalFee = getRowTotalFee(row);
 
         let paid = Number(row.total_paid || 0);
         if (row.total_paid === undefined) {
@@ -296,8 +314,21 @@ export default function AdminMasterAppointmentsPage() {
           }
         }
         const balance = Math.max(0, totalFee - paid);
-        const isPaid = balance <= 0 && totalFee > 0;
+        const hasCollectibleFee = totalFee > 0;
+        const isPaid = balance <= 0 && hasCollectibleFee;
         const isPartial = paid > 0 && balance > 0;
+
+        if (!hasCollectibleFee) {
+          return (
+            <div className="flex flex-col items-end gap-1">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-50 text-slate-600 border border-slate-200">
+                <span>No Fee</span>
+                <span className="font-mono text-slate-500 text-[11px]">₹0.00</span>
+              </span>
+              <span className="text-[10px] font-medium text-slate-400">Free / No Dues</span>
+            </div>
+          );
+        }
 
         return (
           <div className="flex flex-col items-end gap-1">
@@ -453,9 +484,13 @@ export default function AdminMasterAppointmentsPage() {
       <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2 mb-2">
-            <div className="inline-flex items-center space-x-1.5 text-xs font-medium text-blue-600 bg-blue-50 border border-blue-100 px-2.5 py-0.5 rounded-full">
+            <div className={`inline-flex items-center space-x-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full border ${
+              isCounsellingMode
+                ? 'text-cyan-700 bg-cyan-50 border-cyan-200'
+                : 'text-blue-600 bg-blue-50 border-blue-100'
+            }`}>
               <Calendar className="w-3.5 h-3.5" />
-              <span>Schedule & Multiple Sessions Management</span>
+              <span>{isCounsellingMode ? 'Patient Consultation & Counselling' : 'Schedule & Multiple Sessions Management'}</span>
             </div>
             {user?.clinic && (
               <span className="inline-flex items-center gap-1.5 px-3 py-0.5 text-xs font-bold rounded-full bg-teal-50 text-teal-700 border border-teal-200">
@@ -464,9 +499,13 @@ export default function AdminMasterAppointmentsPage() {
               </span>
             )}
           </div>
-          <h1 className="text-2xl font-bold text-slate-900">Appointments Directory</h1>
+          <h1 className="text-2xl font-bold text-slate-900">
+            {isCounsellingMode ? 'Counselling Directory' : 'Appointments Directory'}
+          </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Manage master appointments, dynamic session schedules, staff commissions, and reschedule history.
+            {isCounsellingMode
+              ? 'Manage patient counselling schedules, consultation fees, doctor assignments & payment receipts.'
+              : 'Manage master appointments, dynamic session schedules, staff commissions, and reschedule history.'}
           </p>
         </div>
 
@@ -479,11 +518,15 @@ export default function AdminMasterAppointmentsPage() {
             <span>Calendar View</span>
           </button>
           <button
-            onClick={() => navigate('/admin/appointments/create')}
-            className="flex-1 md:flex-initial inline-flex items-center justify-center space-x-2 px-5 py-2.5 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-md shadow-blue-500/20 transition-all"
+            onClick={() => navigate(isCounsellingMode ? '/admin/counselling/create' : '/admin/appointments/create')}
+            className={`flex-1 md:flex-initial inline-flex items-center justify-center space-x-2 px-5 py-2.5 text-sm font-semibold text-white rounded-xl shadow-md transition-all cursor-pointer ${
+              isCounsellingMode
+                ? 'bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700 shadow-cyan-500/20'
+                : 'bg-blue-600 hover:bg-blue-700 shadow-blue-500/20'
+            }`}
           >
             <Plus className="w-4 h-4" />
-            <span>New Master Appointment</span>
+            <span>{isCounsellingMode ? 'New Counselling' : 'New Master Appointment'}</span>
           </button>
         </div>
       </div>
@@ -724,7 +767,11 @@ export default function AdminMasterAppointmentsPage() {
           loading={loading}
           pagination={pagination}
           onPageChange={(page) => fetchAppointments(page)}
-          emptyMessage="No master appointments found matching your search or filters."
+          emptyMessage={
+            isCounsellingMode
+              ? 'No counselling records found matching your search or filters.'
+              : 'No master appointments found matching your search or filters.'
+          }
         />
       </div>
 
