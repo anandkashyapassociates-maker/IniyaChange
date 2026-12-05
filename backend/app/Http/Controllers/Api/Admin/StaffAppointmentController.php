@@ -198,6 +198,42 @@ class StaffAppointmentController extends Controller
             ], 404);
         }
 
+        // Compute staff's commission from Partner's Commission (earned from payments, or expected from sales_partners)
+        $staffId = $request->user()?->id;
+        $master = $session->masterAppointment;
+        $earnedComm = 0.0;
+        $staffPct = 0.0;
+        if ($master) {
+            if (is_array($master->sales_partners)) {
+                foreach ($master->sales_partners as $sp) {
+                    if (($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === (int) $staffId) {
+                        $staffPct = (float) ($sp['service_percentage'] ?? 0);
+                        break;
+                    }
+                }
+            }
+            $master->loadMissing('payments:id,master_appointment_id,sales_partner_commissions');
+            foreach ($master->payments as $pmt) {
+                if (! is_array($pmt->sales_partner_commissions)) {
+                    continue;
+                }
+                foreach ($pmt->sales_partner_commissions as $sp) {
+                    if (($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === (int) $staffId) {
+                        $earnedComm += (float) ($sp['commission_amount'] ?? 0);
+                        if ($staffPct <= 0) {
+                            $staffPct = (float) ($sp['service_percentage'] ?? $sp['percentage'] ?? 0);
+                        }
+                    }
+                }
+            }
+            if ($earnedComm <= 0 && $staffPct > 0) {
+                $svcFee = (float) ($session->consultation_fee ?? $session->service?->price ?? $master->appointment_fees ?? 0);
+                $earnedComm = round(($svcFee * $staffPct) / 100, 2);
+            }
+        }
+        $session->staff_percentage = $staffPct;
+        $session->earned_commission = $earnedComm > 0 ? round($earnedComm, 2) : (float) ($session->staff_commission ?? 0);
+
         return response()->json([
             'session' => $session,
             'appointment' => $session->masterAppointment,
@@ -230,6 +266,39 @@ class StaffAppointmentController extends Controller
             ], 404);
         }
 
+        // Compute staff's commission from Partner's Commission (earned from payments, or expected from sales_partners)
+        $staffId = $request->user()?->id;
+        $master = $session->masterAppointment;
+        $earnedComm = 0.0;
+        $staffPct = 0.0;
+        if ($master) {
+            if (is_array($master->sales_partners)) {
+                foreach ($master->sales_partners as $sp) {
+                    if (($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === (int) $staffId) {
+                        $staffPct = (float) ($sp['service_percentage'] ?? 0);
+                        break;
+                    }
+                }
+            }
+            $master->loadMissing('payments:id,master_appointment_id,sales_partner_commissions');
+            foreach ($master->payments as $pmt) {
+                if (! is_array($pmt->sales_partner_commissions)) {
+                    continue;
+                }
+                foreach ($pmt->sales_partner_commissions as $sp) {
+                    if (($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === (int) $staffId) {
+                        $earnedComm += (float) ($sp['commission_amount'] ?? 0);
+                        if ($staffPct <= 0) {
+                            $staffPct = (float) ($sp['service_percentage'] ?? $sp['percentage'] ?? 0);
+                        }
+                    }
+                }
+            }
+            if ($earnedComm <= 0 && $staffPct > 0) {
+                $svcFee = (float) ($session->consultation_fee ?? $session->service?->price ?? $master->appointment_fees ?? 0);
+                $earnedComm = round(($svcFee * $staffPct) / 100, 2);
+            }
+        }
         // Only allow status updates when current status is pending or in_progress.
         // Once marked completed or cancelled, staff cannot modify it.
         if (in_array($session->status, [AppointmentSession::STATUS_COMPLETED, AppointmentSession::STATUS_CANCELLED], true)) {
@@ -310,6 +379,39 @@ class StaffAppointmentController extends Controller
             ], 404);
         }
 
+        // Compute staff's commission from Partner's Commission (earned from payments, or expected from sales_partners)
+        $staffId = $request->user()?->id;
+        $master = $session->masterAppointment;
+        $earnedComm = 0.0;
+        $staffPct = 0.0;
+        if ($master) {
+            if (is_array($master->sales_partners)) {
+                foreach ($master->sales_partners as $sp) {
+                    if (($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === (int) $staffId) {
+                        $staffPct = (float) ($sp['service_percentage'] ?? 0);
+                        break;
+                    }
+                }
+            }
+            $master->loadMissing('payments:id,master_appointment_id,sales_partner_commissions');
+            foreach ($master->payments as $pmt) {
+                if (! is_array($pmt->sales_partner_commissions)) {
+                    continue;
+                }
+                foreach ($pmt->sales_partner_commissions as $sp) {
+                    if (($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === (int) $staffId) {
+                        $earnedComm += (float) ($sp['commission_amount'] ?? 0);
+                        if ($staffPct <= 0) {
+                            $staffPct = (float) ($sp['service_percentage'] ?? $sp['percentage'] ?? 0);
+                        }
+                    }
+                }
+            }
+            if ($earnedComm <= 0 && $staffPct > 0) {
+                $svcFee = (float) ($session->consultation_fee ?? $session->service?->price ?? $master->appointment_fees ?? 0);
+                $earnedComm = round(($svcFee * $staffPct) / 100, 2);
+            }
+        }
         $sessionImagePath = null;
 
         if ($request->hasFile('image')) {
@@ -331,7 +433,7 @@ class StaffAppointmentController extends Controller
                     if ($session->image && Storage::disk('public')->exists($session->image)) {
                         Storage::disk('public')->delete($session->image);
                     }
-                    $fileName = 'appointment_sessions/'.Str::random(40).'.'.$type;
+                    $fileName = 'appointment_sessions/' . Str::random(40) . '.' . $type;
                     Storage::disk('public')->put($fileName, $data);
                     $sessionImagePath = $fileName;
                 }
@@ -360,6 +462,176 @@ class StaffAppointmentController extends Controller
                 'inventoryProduct:id,product_name,business_unit',
                 'masterAppointment.customer',
             ]),
+        ]);
+    }
+
+    /**
+     * List active inventory products whose category product_type is 'Consumables Fillers'.
+     */
+    public function consumableProducts(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $staff = $user instanceof \App\Models\Staff ? $user : null;
+        if (! $staff) {
+            return response()->json(['message' => 'Access restricted to staff members only.'], 403);
+        }
+
+        $query = \App\Models\InventoryProduct::whereHas('category', function ($q) {
+            $q->where('product_type', 'Consumables Fillers');
+        })->where('status', 'active')->where('quantity', '>', 0);
+
+        if ($staff->clinic_id) {
+            $query->where('clinic_id', $staff->clinic_id);
+        }
+
+        $products = $query->orderBy('product_name', 'asc')
+            ->get(['id', 'product_name', 'business_unit', 'quantity', 'category_id']);
+
+        return response()->json([
+            'success' => true,
+            'data' => $products,
+        ]);
+    }
+
+    /**
+     * Deduct a Consumables Fillers product from inventory and record it on the session.
+     */
+    public function addUsedProduct(Request $request, string|int $id): JsonResponse
+    {
+        $user = $request->user();
+        $staff = $user instanceof \App\Models\Staff ? $user : null;
+        if (! $staff) {
+            return response()->json(['message' => 'Access restricted to staff members only.'], 403);
+        }
+
+        $validated = $request->validate([
+            'product_id' => ['required', 'integer', 'exists:inventory_products,id'],
+            'quantity' => ['required', 'integer', 'min:1'],
+        ]);
+
+        $session = AppointmentSession::forStaff($staff->id)
+            ->where(function ($q) use ($id) {
+                $q->where('id', $id)->orWhere('master_appointment_id', $id);
+            })
+            ->first();
+
+        if (! $session) {
+            return response()->json(['message' => 'Appointment session not found or not assigned to you.'], 404);
+        }
+
+        if (in_array($session->status, [AppointmentSession::STATUS_COMPLETED, AppointmentSession::STATUS_CANCELLED], true)) {
+            return response()->json(['message' => 'Cannot modify used products once the service is completed or closed.'], 422);
+        }
+
+        $product = \App\Models\InventoryProduct::with('category')->findOrFail($validated['product_id']);
+        $catType = $product->category?->product_type ?? '';
+        $catName = $product->category?->name ?? '';
+        if (! in_array($catType, ['Consumables Fillers', 'Consumable'], true) && $catName !== 'Consumables Fillers') {
+            return response()->json(['message' => 'Only Consumables Fillers products can be used here.'], 422);
+        }
+
+        $qty = (int) $validated['quantity'];
+        if ((int) $product->quantity < $qty) {
+            return response()->json([
+                'message' => "Insufficient stock for {$product->product_name}. Available: {$product->quantity}.",
+            ], 422);
+        }
+
+        $beforeQty = (int) $product->quantity;
+        $product->quantity = $beforeQty - $qty;
+        $product->save();
+
+        \App\Models\InventoryStockLog::create([
+            'product_id' => $product->id,
+            'admin_id' => $product->created_by_admin_id ?? $staff->admin_id ?? 1,
+            'clinic_id' => $product->clinic_id,
+            'type' => 'out',
+            'quantity' => $qty,
+            'previous_quantity' => $beforeQty,
+            'new_quantity' => $product->quantity,
+            'notes' => "Used in Session #{$session->session_number} by {$staff->name}",
+        ]);
+
+        $used = is_array($session->used_products) ? $session->used_products : [];
+        $used[] = [
+            'product_id' => $product->id,
+            'product_name' => $product->product_name,
+            'unit' => $product->business_unit ?? 'Unit',
+            'quantity' => $qty,
+            'used_by_staff_id' => $staff->id,
+            'used_by_name' => $staff->name,
+            'used_at' => now()->toDateTimeString(),
+        ];
+        $session->used_products = $used;
+        $session->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => "{$product->product_name} ({$qty}) deducted from inventory and recorded.",
+            'used_products' => $session->used_products,
+        ]);
+    }
+
+    /**
+     * Remove a used product from the session and restore its quantity back to inventory.
+     */
+    public function removeUsedProduct(Request $request, string|int $id, int $index): JsonResponse
+    {
+        $user = $request->user();
+        $staff = $user instanceof \App\Models\Staff ? $user : null;
+        if (! $staff) {
+            return response()->json(['message' => 'Access restricted to staff members only.'], 403);
+        }
+
+        $session = AppointmentSession::forStaff($staff->id)
+            ->where(function ($q) use ($id) {
+                $q->where('id', $id)->orWhere('master_appointment_id', $id);
+            })
+            ->first();
+
+        if (! $session) {
+            return response()->json(['message' => 'Appointment session not found or not assigned to you.'], 404);
+        }
+
+        if (in_array($session->status, [AppointmentSession::STATUS_COMPLETED, AppointmentSession::STATUS_CANCELLED], true)) {
+            return response()->json(['message' => 'Cannot modify used products once the service is completed or closed.'], 422);
+        }
+
+        $used = is_array($session->used_products) ? $session->used_products : [];
+        if (! array_key_exists($index, $used)) {
+            return response()->json(['message' => 'Used product entry not found.'], 404);
+        }
+
+        $removed = $used[$index];
+        array_splice($used, $index, 1);
+        $session->used_products = array_values($used);
+        $session->save();
+
+        if (! empty($removed['product_id']) && ! empty($removed['quantity'])) {
+            $product = \App\Models\InventoryProduct::find($removed['product_id']);
+            if ($product) {
+                $restoreQty = (int) $removed['quantity'];
+                $beforeQty = (int) $product->quantity;
+                $product->quantity = $beforeQty + $restoreQty;
+                $product->save();
+
+                \App\Models\InventoryStockLog::create([
+                    'product_id' => $product->id,
+                    'admin_id' => $product->created_by_admin_id ?? $staff->admin_id ?? 1,
+                    'clinic_id' => $product->clinic_id,
+                    'type' => 'in',
+                    'quantity' => $restoreQty,
+                    'previous_quantity' => $beforeQty,
+                    'new_quantity' => $product->quantity,
+                    'notes' => "Restored from Session #{$session->session_number} by {$staff->name}",
+                ]);
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Product removed and stock restored to inventory.',
+            'used_products' => $session->used_products,
         ]);
     }
 }
