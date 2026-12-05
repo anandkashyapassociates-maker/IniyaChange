@@ -84,6 +84,35 @@ export const sellingProductService = {
     const response = await adminApi.get(`/admin/selling-products/sales/${id}`);
     return response.data;
   },
+
+  async collectSalePayment(id, data) {
+    const response = await adminApi.post(`/admin/selling-products/sales/${id}/payments`, data);
+    return response.data;
+  },
 };
+
+export function mapSalePartnerOptions(res, { staffOnly = false } = {}) {
+  const salesList = staffOnly
+    ? []
+    : (res?.sales_members || []).map((m) => ({
+        uid: `sales_team:${m.id}`,
+        partner_type: 'sales_team',
+        partner_id: m.id,
+        name: m.name || 'Unnamed',
+        code: m.sales_code || '',
+        phone: m.mobile || '',
+        badge: 'Sales Team',
+      }));
+  const staffList = (res?.staff || []).map((s) => ({
+    uid: `staff:${s.id}`,
+    partner_type: 'staff',
+    partner_id: s.id,
+    name: s.name || 'Unnamed',
+    code: s.staff_code || '',
+    phone: s.mobile || '',
+    badge: 'Staff',
+  }));
+  return [...salesList, ...staffList];
+}
 
 export default sellingProductService;

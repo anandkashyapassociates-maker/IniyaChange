@@ -10,6 +10,7 @@ use App\Models\InventoryProduct;
 use App\Models\InventoryStockLog;
 use App\Models\ProductSale;
 use App\Models\ProductSaleItem;
+use App\Models\ProductSalePayment;
 use App\Models\SalesMember;
 use App\Models\Staff;
 use Carbon\Carbon;
@@ -110,11 +111,11 @@ class ProductSaleController extends Controller
     }
 
     /**
-     * List patient-wise selling product sales & receipts.
+     * Eager load relationships for ProductSale payloads.
      */
-    public function index(Request $request): JsonResponse
+    private function saleWithRelations(): array
     {
-        $query = ProductSale::with([
+        return [
             'clinic:id,clinic_code,name,branch_name,location,address,city,state,postal_code,phone,email',
             'customer:id,name,mobile,email,gender,age,address',
             'admin:id,name,email',
@@ -123,7 +124,16 @@ class ProductSaleController extends Controller
             'items.product.category:id,name',
             'items.product.subCategory:id,name',
             'items.product.brand:id,name',
-        ]);
+            'payments.admin:id,name,email',
+        ];
+    }
+
+    /**
+     * List patient-wise selling product sales & receipts.
+     */
+    public function index(Request $request): JsonResponse
+    {
+        $query = ProductSale::with($this->saleWithRelations());
 
         $user = $request->user();
         if ($user && ! empty($user->clinic_id)) {
@@ -340,6 +350,14 @@ class ProductSaleController extends Controller
                 ? 'paid'
                 : ($paidAmount > 0 ? 'partial' : 'pending');
 
+            $partnerKeys = collect($validated['sales_partners'] ?? [])
+                ->map(fn (array $sp) => ($sp['partner_type'] ?? 'staff') . ':' . (int) ($sp['partner_id'] ?? 0));
+            if ($partnerKeys->count() !== $partnerKeys->unique()->count()) {
+                throw ValidationException::withMessages([
+                    'sales_partners' => ['The same partner cannot be added more than once.'],
+                ]);
+            }
+
             $salesPartnerCommissions = collect($validated['sales_partners'] ?? [])
                 ->map(function (array $sp) use ($paidAmount) {
                     $productPct = round((float) ($sp['product_percentage'] ?? 0), 2);
@@ -382,6 +400,24 @@ class ProductSaleController extends Controller
                 'receipt_status' => 'ready',
                 'notes' => $validated['notes'] ?? null,
             ]);
+
+            if ($paidAmount > 0) {
+                ProductSalePayment::create([
+                    'receipt_number' => ProductSalePayment::generateReceiptNumber($saleDate),
+                    'product_sale_id' => $sale->id,
+                    'admin_id' => $admin?->id,
+                    'amount' => $paidAmount,
+                    'discount_amount' => 0,
+                    'payment_date' => $saleDate,
+                    'payment_mode' => $validated['payment_mode'],
+                    'payment_notes' => 'Initial payment at sale' . (! empty($validated['notes']) ? ' — ' . $validated['notes'] : ''),
+                    'total_bill_amount' => $totalAmount,
+                    'previous_paid_amount' => 0,
+                    'current_paid_amount' => $paidAmount,
+                    'balance_remaining' => max(0.0, round($totalAmount - $paidAmount, 2)),
+                    'sales_partner_commissions' => ! empty($salesPartnerCommissions) ? $salesPartnerCommissions : null,
+                ]);
+            }
 
             $now = Carbon::now();
             $logTimestamp = Carbon::parse($saleDate)->setTimeFrom($now);
@@ -444,16 +480,7 @@ class ProductSaleController extends Controller
         return response()->json([
             'success' => true,
             'message' => "Product sale completed & Receipt {$sale->receipt_number} generated. Stock automatically deducted.",
-            'sale' => $sale->load([
-                'clinic:id,clinic_code,name,branch_name,location,address,city,state,postal_code,phone,email',
-                'customer:id,name,mobile,email,gender,age,address',
-                'admin:id,name,email',
-                'salesMember:id,sales_code,name',
-                'items.product:id,product_name,sku,business_unit,category_id,sub_category_id,brand_id',
-                'items.product.category:id,name',
-                'items.product.subCategory:id,name',
-                'items.product.brand:id,name',
-            ]),
+            'sale' => $sale->load($this->saleWithRelations()),
         ], 201);
     }
 
@@ -462,16 +489,7 @@ class ProductSaleController extends Controller
      */
     public function show(Request $request, int $id): JsonResponse
     {
-        $sale = ProductSale::with([
-            'clinic:id,clinic_code,name,branch_name,location,address,city,state,postal_code,phone,email',
-            'customer:id,name,mobile,email,gender,age,address',
-            'admin:id,name,email',
-            'salesMember:id,sales_code,name',
-            'items.product:id,product_name,sku,business_unit,category_id,sub_category_id,brand_id',
-            'items.product.category:id,name',
-            'items.product.subCategory:id,name',
-            'items.product.brand:id,name',
-        ])->findOrFail($id);
+        $sale = ProductSale::with($this->saleWithRelations())->findOrFail($id);
 
         $user = $request->user();
         if ($user && ! empty($user->clinic_id) && ! empty($sale->clinic_id) && (int) $sale->clinic_id !== (int) $user->clinic_id) {
@@ -484,5 +502,158 @@ class ProductSaleController extends Controller
             'success' => true,
             'sale' => $sale,
         ]);
+    }
+
+    /**
+     * Collect remaining/partial installment payment for an existing Product Sale.
+     */
+    public function collectPayment(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'amount' => ['nullable', 'numeric', 'min:0'],
+            'discount_amount' => ['nullable', 'numeric', 'min:0'],
+            'payment_date' => ['nullable', 'date'],
+            'payment_mode' => ['required', 'string', 'max:50'],
+            'payment_notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $admin = $request->user();
+        $amount = round((float) ($validated['amount'] ?? 0), 2);
+        $discount = round((float) ($validated['discount_amount'] ?? 0), 2);
+        $totalSettledNow = round($amount + $discount, 2);
+
+        if ($totalSettledNow <= 0) {
+            throw ValidationException::withMessages([
+                'amount' => ['Please enter a received amount or discount greater than ₹0.00.'],
+            ]);
+        }
+
+        $paymentDate = ! empty($validated['payment_date'])
+            ? Carbon::parse($validated['payment_date'])->toDateString()
+            : Carbon::today()->toDateString();
+        $paymentMode = $validated['payment_mode'];
+        $paymentNotes = $validated['payment_notes'] ?? null;
+
+        [$payment, $sale] = DB::transaction(function () use (
+            $id,
+            $admin,
+            $amount,
+            $discount,
+            $totalSettledNow,
+            $paymentDate,
+            $paymentMode,
+            $paymentNotes
+        ) {
+            $sale = ProductSale::where('id', $id)->lockForUpdate()->firstOrFail();
+
+            if ($admin && ! empty($admin->clinic_id) && ! empty($sale->clinic_id) && (int) $sale->clinic_id !== (int) $admin->clinic_id) {
+                abort(403, 'Unauthorized. This sale belongs to a different clinic.');
+            }
+
+            $totalBefore = round((float) ($sale->total_amount ?? 0), 2);
+            $previousPaid = round((float) ($sale->paid_amount ?? 0), 2);
+            $balanceBefore = max(0.0, round($totalBefore - $previousPaid, 2));
+
+            if ($balanceBefore <= 0.009) {
+                throw ValidationException::withMessages([
+                    'amount' => ['This product sale bill is already fully paid.'],
+                ]);
+            }
+
+            if ($totalSettledNow > ($balanceBefore + 0.01)) {
+                throw ValidationException::withMessages([
+                    'amount' => ['Payment + discount (₹' . number_format($totalSettledNow, 2) . ') exceeds the remaining balance of ₹' . number_format($balanceBefore, 2) . '.'],
+                ]);
+            }
+
+            $newTotalAmount = max(0.0, round($totalBefore - $discount, 2));
+            $newSaleDiscount = round((float) ($sale->discount_amount ?? 0) + $discount, 2);
+            $newPaidAmount = round($previousPaid + $amount, 2);
+            $balanceAfter = max(0.0, round($newTotalAmount - $newPaidAmount, 2));
+            $paymentStatus = $balanceAfter <= 0.01 ? 'paid' : ($newPaidAmount > 0 ? 'partial' : 'pending');
+
+            // Automatically apply the Sales Partner & Commission (%) saved when the bill was created
+            $existingPartners = collect($sale->sales_partner_commissions ?? []);
+            $installmentCommissions = $existingPartners
+                ->map(function (array $sp) use ($amount) {
+                    $productPct = round((float) ($sp['product_percentage'] ?? 0), 2);
+                    $productCommAmt = round(($amount * $productPct) / 100, 2);
+
+                    return [
+                        'partner_type' => $sp['partner_type'] ?? 'sales_team',
+                        'partner_id' => (int) ($sp['partner_id'] ?? 0),
+                        'name' => $sp['name'] ?? null,
+                        'code' => $sp['code'] ?? null,
+                        'product_percentage' => $productPct,
+                        'product_commission_amount' => $productCommAmt,
+                        'commission_amount' => $productCommAmt,
+                    ];
+                })
+                ->values()
+                ->all();
+
+            $finalCommissions = $existingPartners
+                ->map(function (array $sp, int $idx) use ($installmentCommissions) {
+                    $icAmt = (float) ($installmentCommissions[$idx]['commission_amount'] ?? 0);
+                    $prevAmt = (float) ($sp['commission_amount'] ?? $sp['product_commission_amount'] ?? 0);
+                    $newAmt = round($prevAmt + $icAmt, 2);
+
+                    return array_merge($sp, [
+                        'product_commission_amount' => $newAmt,
+                        'commission_amount' => $newAmt,
+                    ]);
+                })
+                ->values()
+                ->all();
+
+            $firstSalesTeamId = $sale->sales_member_id;
+
+            $receiptNumber = ProductSalePayment::generateReceiptNumber($paymentDate);
+
+            $payment = ProductSalePayment::create([
+                'receipt_number' => $receiptNumber,
+                'product_sale_id' => $sale->id,
+                'admin_id' => $admin?->id,
+                'amount' => $amount,
+                'discount_amount' => $discount,
+                'payment_date' => $paymentDate,
+                'payment_mode' => $paymentMode,
+                'payment_notes' => $paymentNotes,
+                'total_bill_amount' => $newTotalAmount,
+                'previous_paid_amount' => $previousPaid,
+                'current_paid_amount' => $newPaidAmount,
+                'balance_remaining' => $balanceAfter,
+                'sales_partner_commissions' => ! empty($installmentCommissions) ? $installmentCommissions : null,
+            ]);
+
+            $sale->update([
+                'discount_amount' => $newSaleDiscount,
+                'total_amount' => $newTotalAmount,
+                'paid_amount' => $newPaidAmount,
+                'payment_status' => $paymentStatus,
+                'sales_member_id' => $firstSalesTeamId,
+                'sales_partner_commissions' => ! empty($finalCommissions) ? $finalCommissions : null,
+            ]);
+
+            return [$payment, $sale];
+        });
+
+        $discountSuffix = $discount > 0 ? ' + Discount ₹' . number_format($discount, 2) : '';
+        if ($admin) {
+            AdminActivityLog::record(
+                'admin',
+                $admin->id,
+                'product_sale_payment_collected',
+                "Admin '{$admin->name}' collected due payment of ₹" . number_format($amount, 2) . $discountSuffix . " ({$paymentMode}) for Product Sale {$sale->receipt_number}. Installment Receipt: {$payment->receipt_number}",
+                $request
+            );
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Payment of ₹' . number_format($amount, 2) . $discountSuffix . " recorded. Installment Receipt {$payment->receipt_number} generated.",
+            'payment' => $payment->load('admin:id,name,email'),
+            'sale' => $sale->fresh($this->saleWithRelations()),
+        ], 201);
     }
 }

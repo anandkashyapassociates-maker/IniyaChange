@@ -31,6 +31,7 @@ import {
   TrendingUp,
   ShoppingBag,
   Receipt,
+  History,
 } from 'lucide-react';
 
 import { getImageUrl } from '../utils/imageUrl';
@@ -294,8 +295,13 @@ export default function Sidebar({
   const sellingProductSubItems = [
     {
       to: '/admin/selling-products/sell',
-      label: 'Product Sell',
+      label: 'Product Billing',
       icon: Receipt,
+    },
+    {
+      to: '/admin/selling-products/billing-history',
+      label: 'Billing History',
+      icon: History,
     },
   ];
 
@@ -500,7 +506,7 @@ export default function Sidebar({
                       <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-400 via-teal-500 to-green-600 text-white flex items-center justify-center shrink-0 icon-3d shadow-md group-hover:scale-110 group-hover:-translate-y-0.5 transition-all duration-300">
                         <ShoppingBag className="w-4 h-4 drop-shadow-sm" />
                       </div>
-                      <span className="truncate group-hover:translate-x-0.5 transition-transform">Selling Product</span>
+                      <span className="truncate group-hover:translate-x-0.5 transition-transform">Retail Products</span>
                     </div>
                     <ChevronDown
                       className={`w-4 h-4 transition-transform duration-200 ${

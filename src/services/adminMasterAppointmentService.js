@@ -95,6 +95,14 @@ export const adminMasterAppointmentService = {
     return adminApi.post(`/admin/master-appointments/${masterId}/payments`, data).then(r => r.data);
   },
 
+  addSalesPartner(masterId, data) {
+    return adminApi.post(`/admin/master-appointments/${masterId}/sales-partners`, data).then(r => r.data);
+  },
+
+  removeSalesPartner(masterId, index) {
+    return adminApi.delete(`/admin/master-appointments/${masterId}/sales-partners/${index}`).then(r => r.data);
+  },
+
   getPayments(masterId) {
     return adminApi.get(`/admin/master-appointments/${masterId}/payments`).then(r => r.data);
   },

@@ -71,6 +71,11 @@ class ProductSale extends Model
         return $this->hasMany(ProductSaleItem::class, 'product_sale_id');
     }
 
+    public function payments(): HasMany
+    {
+        return $this->hasMany(ProductSalePayment::class, 'product_sale_id')->orderByDesc('id');
+    }
+
     public function stockLogs(): HasMany
     {
         return $this->hasMany(InventoryStockLog::class, 'product_sale_id');
