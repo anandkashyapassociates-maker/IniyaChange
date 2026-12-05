@@ -62,6 +62,9 @@ export default function AdminMasterAppointmentDetailsPage() {
 
   const [loading, setLoading] = useState(true);
   const [appointment, setAppointment] = useState(null);
+  const isCounselling =
+    appointment?.booking_type === 'counselling' ||
+    String(appointment?.appointment_number || '').startsWith('CNS-');
   const [staffList, setStaffList] = useState([]);
   const [inventoryProducts, setInventoryProducts] = useState([]);
   const [servicesTree, setServicesTree] = useState([]);
@@ -1161,6 +1164,7 @@ export default function AdminMasterAppointmentDetailsPage() {
         onClose={() => setReassignSession(null)}
         session={reassignSession}
         staffList={staffList}
+        isCounselling={isCounselling}
         onSuccess={() => fetchDetails()}
       />
 

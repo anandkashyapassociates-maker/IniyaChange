@@ -10,6 +10,7 @@ export default function SessionReassignStaffModal({
   onClose,
   session,
   staffList = [],
+  isCounselling = false,
   onSuccess,
 }) {
   const toast = useToast();
@@ -44,6 +45,9 @@ export default function SessionReassignStaffModal({
 
   if (!isOpen || !session || isStaff) return null;
 
+  const counsellingMode = Boolean(
+    isCounselling || session?.master_appointment?.booking_type === 'counselling'
+  );
   const isPending = session.status === 'pending';
 
   const currentStaff = session.executed_by || session.executedBy || session.staff;
@@ -60,7 +64,7 @@ export default function SessionReassignStaffModal({
       return;
     }
 
-    if (staffCommission === '' || isNaN(Number(staffCommission)) || Number(staffCommission) < 0) {
+    if (!counsellingMode && (staffCommission === '' || isNaN(Number(staffCommission)) || Number(staffCommission) < 0)) {
       setError('Please enter a valid staff commission (₹0 or greater).');
       return;
     }
@@ -71,7 +75,7 @@ export default function SessionReassignStaffModal({
     try {
       const res = await adminMasterAppointmentService.reassignStaff(session.id, {
         staff_id: Number(selectedStaffId),
-        staff_commission: Number(staffCommission),
+        staff_commission: counsellingMode ? 0 : Number(staffCommission),
         reason: reason.trim() || undefined,
       });
 
@@ -163,12 +167,14 @@ export default function SessionReassignStaffModal({
                 </div>
               </div>
 
-              <div className="text-right">
-                <span className="text-[10px] uppercase font-bold text-slate-400 block">Commission</span>
-                <span className="font-bold text-slate-800 font-mono text-sm">
-                  ₹{Number(session.staff_commission || 0).toFixed(2)}
-                </span>
-              </div>
+              {!counsellingMode && (
+                <div className="text-right">
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Commission</span>
+                  <span className="font-bold text-slate-800 font-mono text-sm">
+                    ₹{Number(session.staff_commission || 0).toFixed(2)}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -194,30 +200,32 @@ export default function SessionReassignStaffModal({
           </div>
 
           {/* Staff Commission */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Staff Commission (₹) <span className="text-rose-500">*</span>
-            </label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 font-semibold text-xs sm:text-sm">
-                ₹
+          {!counsellingMode && (
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Staff Commission (₹) <span className="text-rose-500">*</span>
+              </label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 font-semibold text-xs sm:text-sm">
+                  ₹
+                </div>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={staffCommission}
+                  onChange={(e) => setStaffCommission(e.target.value)}
+                  placeholder="0.00"
+                  disabled={!isPending || loading}
+                  required
+                  className="w-full pl-8 pr-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 transition-colors font-mono disabled:bg-slate-100 disabled:cursor-not-allowed"
+                />
               </div>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={staffCommission}
-                onChange={(e) => setStaffCommission(e.target.value)}
-                placeholder="0.00"
-                disabled={!isPending || loading}
-                required
-                className="w-full pl-8 pr-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 transition-colors font-mono disabled:bg-slate-100 disabled:cursor-not-allowed"
-              />
+              <p className="text-[11px] text-slate-400 mt-1">
+                Fixed commission allocated to this staff practitioner upon completing this session.
+              </p>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">
-              Fixed commission allocated to this staff practitioner upon completing this session.
-            </p>
-          </div>
+          )}
 
           {/* Reassignment Reason */}
           <div>
