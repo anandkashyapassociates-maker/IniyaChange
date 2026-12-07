@@ -5,7 +5,6 @@ import {
   Plus,
   Eye,
   Edit3,
-  Trash2,
   CalendarDays,
   Search,
   Layers,
@@ -236,6 +235,19 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
     return Number.isNaN(baseFee) ? 0 : baseFee;
   };
 
+  const getRowPaidAmount = (row) => {
+    if (row?.total_paid !== undefined && row?.total_paid !== null) {
+      return Number(row.total_paid || 0);
+    }
+    if (Array.isArray(row?.payments) && row.payments.length > 0) {
+      return row.payments.reduce((acc, p) => acc + Number(p.amount || 0), 0);
+    }
+    if (Array.isArray(row?.sessions)) {
+      return row.sessions.reduce((acc, s) => acc + Number(s.payment_amount || 0), 0);
+    }
+    return 0;
+  };
+
   // DataTable column definitions
   const columns = [
     {
@@ -319,15 +331,7 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
       className: 'text-right whitespace-nowrap',
       render: (row) => {
         const totalFee = getRowTotalFee(row);
-
-        let paid = Number(row.total_paid || 0);
-        if (row.total_paid === undefined) {
-          if (Array.isArray(row.payments) && row.payments.length > 0) {
-            paid = row.payments.reduce((acc, p) => acc + Number(p.amount || 0), 0);
-          } else if (Array.isArray(row.sessions)) {
-            paid = row.sessions.reduce((acc, s) => acc + Number(s.payment_amount || 0), 0);
-          }
-        }
+        const paid = getRowPaidAmount(row);
         let discount = Number(row.total_discount || 0);
         if (row.total_discount === undefined && Array.isArray(row.payments) && row.payments.length > 0) {
           discount = row.payments.reduce(
@@ -479,46 +483,44 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
     {
       header: 'ACTIONS',
       className: 'text-center w-28',
-      render: (row) => (
-        <div className="flex items-center justify-center space-x-1.5">
-          <button
-            onClick={() => handleOpenReceipt(null, row)}
-            className="p-1.5 text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
-            title="Download / Print Payment Receipt (₹)"
-          >
-            <ReceiptIndianRupee className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() =>
-              navigate(`${getRowBasePath(row)}/${row.id}`, {
-                state: { from: getRowDirectoryPath(row) },
-              })
-            }
-            className="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-            title="View Details & Sessions"
-          >
-            <Eye className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() =>
-              navigate(`${getRowBasePath(row)}/${row.id}/edit`, {
-                state: { from: getRowDirectoryPath(row) },
-              })
-            }
-            className="p-1.5 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer"
-            title={isCounsellingMode ? 'Edit Counselling' : 'Edit Master Appointment'}
-          >
-            <Edit3 className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => setDeleteId(row.id)}
-            className="p-1.5 text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded-lg transition-colors"
-            title="Delete Master Appointment"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-        </div>
-      ),
+      render: (row) => {
+        const showReceiptIcon = getRowPaidAmount(row) > 0;
+        return (
+          <div className="flex items-center justify-center space-x-1.5">
+            {showReceiptIcon && (
+              <button
+                onClick={() => handleOpenReceipt(null, row)}
+                className="p-1.5 text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
+                title="Download / Print Payment Receipt (₹)"
+              >
+                <ReceiptIndianRupee className="w-4 h-4" />
+              </button>
+            )}
+            <button
+              onClick={() =>
+                navigate(`${getRowBasePath(row)}/${row.id}`, {
+                  state: { from: getRowDirectoryPath(row) },
+                })
+              }
+              className="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+              title="View Details & Sessions"
+            >
+              <Eye className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() =>
+                navigate(`${getRowBasePath(row)}/${row.id}/edit`, {
+                  state: { from: getRowDirectoryPath(row) },
+                })
+              }
+              className="p-1.5 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer"
+              title={isCounsellingMode ? 'Edit Counselling' : 'Edit Master Appointment'}
+            >
+              <Edit3 className="w-4 h-4" />
+            </button>
+          </div>
+        );
+      },
     },
   ];
 

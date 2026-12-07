@@ -14,6 +14,7 @@ import {
   Check,
   Upload,
   Building2,
+  Trash2,
 } from 'lucide-react';
 import adminMasterAppointmentService from '../../services/adminMasterAppointmentService';
 import PatientSelectDropdown from '../../components/admin/PatientSelectDropdown';
@@ -126,6 +127,7 @@ export default function AdminCounsellingCreatePage() {
 
   const handleImageChange = (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     if (!file.type.startsWith('image/')) {
       toast.error('Please select a valid image file (PNG, JPG, JPEG, WEBP).');
@@ -134,6 +136,9 @@ export default function AdminCounsellingCreatePage() {
     if (file.size > 10 * 1024 * 1024) {
       toast.error('Image size cannot exceed 10MB.');
       return;
+    }
+    if (imagePreview) {
+      URL.revokeObjectURL(imagePreview);
     }
     setImageFile(file);
     setImagePreview(URL.createObjectURL(file));

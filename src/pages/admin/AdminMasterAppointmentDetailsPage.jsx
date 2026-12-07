@@ -444,14 +444,16 @@ export default function AdminMasterAppointmentDetailsPage() {
               <span>{isPaidInFull ? 'Payment Ledger (₹)' : 'Collect Payment (₹)'}</span>
             </button>
           )}
-          <button
-            type="button"
-            onClick={handleOpenMasterReceipt}
-            className="flex-1 md:flex-initial inline-flex items-center justify-center space-x-2 px-4 py-2.5 text-sm font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-all shadow-xs cursor-pointer whitespace-nowrap"
-          >
-            <ReceiptIndianRupee className="w-4 h-4" />
-            <span>Payment Receipt</span>
-          </button>
+          {totalPaid > 0 && (
+            <button
+              type="button"
+              onClick={handleOpenMasterReceipt}
+              className="flex-1 md:flex-initial inline-flex items-center justify-center space-x-2 px-4 py-2.5 text-sm font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-all shadow-xs cursor-pointer whitespace-nowrap"
+            >
+              <ReceiptIndianRupee className="w-4 h-4" />
+              <span>Payment Receipt</span>
+            </button>
+          )}
           {isCounselling ? (
             <button
               type="button"
@@ -678,7 +680,9 @@ export default function AdminMasterAppointmentDetailsPage() {
                 <th className="py-3 px-4 whitespace-nowrap">Status</th>
                 <th className="py-3 px-4 text-center whitespace-nowrap">Reassign Staff</th>
                 <th className="py-3 px-4 text-center whitespace-nowrap">Reschedule</th>
-                <th className="py-3 px-3 text-center whitespace-nowrap">View</th>
+                {totalPaid > 0 && (
+                  <th className="py-3 px-3 text-center whitespace-nowrap">View</th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -965,17 +969,19 @@ export default function AdminMasterAppointmentDetailsPage() {
                       </div>
                     </td>
 
-                    {/* Dedicated Column: View Receipt (Icon Only, as before) */}
-                    <td className="py-3 px-3 text-center whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenSessionReceipt(ses)}
-                        title="View Payment Receipt (₹)"
-                        className="p-1.5 text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
-                      >
-                        <ReceiptIndianRupee className="w-4 h-4" />
-                      </button>
-                    </td>
+                    {/* Dedicated Column: View Receipt (Icon Only, shown once payment is made) */}
+                    {totalPaid > 0 && (
+                      <td className="py-3 px-3 text-center whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenSessionReceipt(ses)}
+                          title="View Payment Receipt (₹)"
+                          className="p-1.5 text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
+                        >
+                          <ReceiptIndianRupee className="w-4 h-4" />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 );
               })}
