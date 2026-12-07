@@ -85,35 +85,43 @@ export default function DataTable({
       </div>
 
       {/* Pagination controls */}
-      {pagination && pagination.total > 0 && (
-        <div className="p-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 bg-slate-50/40">
-          <div>
-            Showing <span className="font-semibold text-slate-800 font-mono tabular-numbers">{pagination.from || 1}</span> to{' '}
-            <span className="font-semibold text-slate-800 font-mono tabular-numbers">{pagination.to || data.length}</span> of{' '}
-            <span className="font-semibold text-slate-800 font-mono tabular-numbers">{pagination.total}</span> entries
-          </div>
+      {pagination && pagination.total > 0 && (() => {
+        const currentPage = Number(pagination.current_page ?? pagination.page ?? 1);
+        const lastPage = Number(pagination.last_page ?? pagination.totalPages ?? 1);
+        const handlePageChange = onPageChange || pagination.onPageChange;
 
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={() => onPageChange(pagination.current_page - 1)}
-              disabled={pagination.current_page <= 1}
-              className="p-1.5 border border-slate-200 bg-white rounded-lg hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-2xs cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4 text-slate-600" />
-            </button>
-            <span className="px-3 py-1 font-medium text-slate-700 bg-white border border-slate-200 rounded-lg shadow-2xs font-mono text-xs tabular-numbers">
-              Page {pagination.current_page} of {pagination.last_page}
-            </span>
-            <button
-              onClick={() => onPageChange(pagination.current_page + 1)}
-              disabled={pagination.current_page >= pagination.last_page}
-              className="p-1.5 border border-slate-200 bg-white rounded-lg hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-2xs cursor-pointer"
-            >
-              <ChevronRight className="w-4 h-4 text-slate-600" />
-            </button>
+        return (
+          <div className="p-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 bg-slate-50/40">
+            <div>
+              Showing <span className="font-semibold text-slate-800 font-mono tabular-numbers">{pagination.from || 1}</span> to{' '}
+              <span className="font-semibold text-slate-800 font-mono tabular-numbers">{pagination.to || data.length}</span> of{' '}
+              <span className="font-semibold text-slate-800 font-mono tabular-numbers">{pagination.total}</span> entries
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => handlePageChange?.(currentPage - 1)}
+                disabled={currentPage <= 1 || !handlePageChange}
+                className="p-1.5 border border-slate-200 bg-white rounded-lg hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-2xs cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4 text-slate-600" />
+              </button>
+              <span className="px-3 py-1 font-medium text-slate-700 bg-white border border-slate-200 rounded-lg shadow-2xs font-mono text-xs tabular-numbers">
+                Page {currentPage} of {lastPage}
+              </span>
+              <button
+                type="button"
+                onClick={() => handlePageChange?.(currentPage + 1)}
+                disabled={currentPage >= lastPage || !handlePageChange}
+                className="p-1.5 border border-slate-200 bg-white rounded-lg hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-2xs cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4 text-slate-600" />
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
