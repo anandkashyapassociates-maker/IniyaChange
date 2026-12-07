@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AppointmentPayment;
 use App\Models\AppointmentSession;
 use App\Models\Payout;
+use App\Models\ProductSale;
 use App\Models\Staff;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -147,6 +148,25 @@ class StaffPaymentController extends Controller
         }
         $totalSessionCommission = round($totalSessionCommission + $partnerCommTotal, 2);
 
+        // Include Retail Product Commissions from ProductSales for this staff member
+        $productCommTotal = 0.0;
+        $productCommCount = 0;
+        $productSalesWithPartners = ProductSale::whereNotNull('sales_partner_commissions')
+            ->get(['id', 'sales_partner_commissions']);
+        foreach ($productSalesWithPartners as $ps) {
+            if (! is_array($ps->sales_partner_commissions)) {
+                continue;
+            }
+            foreach ($ps->sales_partner_commissions as $sp) {
+                if (($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === (int) $staffId) {
+                    $productCommTotal += (float) ($sp['commission_amount'] ?? 0);
+                    $productCommCount++;
+                }
+            }
+        }
+        $productCommTotal = round($productCommTotal, 2);
+        $combinedEarnedCommission = round($totalSessionCommission + $productCommTotal, 2);
+
         $perPage = min((int) $request->input('per_page', 15), 100);
         $paginated = $query->orderBy('payout_date', 'desc')
             ->orderBy('id', 'desc')
@@ -159,12 +179,14 @@ class StaffPaymentController extends Controller
             'summary' => [
                 'total_payout_amount' => $totalPayoutAmount,
                 'total_paid_amount' => $totalPaidAmount,
-                'total_balance_amount' => $totalBalanceAmount > 0 ? $totalBalanceAmount : max(0.0, round($totalSessionCommission - $totalPaidAmount, 2)),
+                'total_balance_amount' => $totalBalanceAmount > 0 ? $totalBalanceAmount : max(0.0, round($combinedEarnedCommission - $totalPaidAmount, 2)),
                 'total_cash_disbursed' => $totalCashDisbursed,
                 'total_bank_disbursed' => $totalBankDisbursed,
                 'total_vouchers_count' => $totalVouchersCount,
                 'total_session_commission' => $totalSessionCommission,
                 'completed_sessions_count' => $completedSessionsCount,
+                'total_product_commission' => $productCommTotal,
+                'product_commissions_count' => $productCommCount,
             ],
             'staff' => [
                 'id' => $staff->id,
@@ -313,6 +335,91 @@ class StaffPaymentController extends Controller
 
         return response()->json([
             'sessions' => $paginated,
+        ]);
+    }
+
+    /**
+     * Get paginated Retail Product sale commissions earned by the logged-in staff member.
+     */
+    public function productCommissions(Request $request): JsonResponse
+    {
+        $staff = $this->getStaffUser($request);
+
+        if (! $staff) {
+            return response()->json([
+                'message' => 'Access restricted to staff members only.',
+            ], 403);
+        }
+
+        $staffId = (int) $staff->id;
+
+        $query = ProductSale::whereNotNull('sales_partner_commissions')
+            ->with([
+                'customer:id,name,mobile,email',
+                'clinic:id,name,branch_name,clinic_code',
+                'items:id,product_sale_id,product_name,business_unit,quantity,unit_price,discount,total_price',
+            ]);
+
+        if ($search = trim((string) $request->input('search'))) {
+            $query->where(function ($q) use ($search) {
+                $q->where('receipt_number', 'like', "%{$search}%")
+                    ->orWhere('sale_number', 'like', "%{$search}%")
+                    ->orWhereHas('customer', function ($cq) use ($search) {
+                        $cq->where('name', 'like', "%{$search}%")
+                            ->orWhere('mobile', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('items', function ($iq) use ($search) {
+                        $iq->where('product_name', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        if ($date = $request->input('date')) {
+            $today = Carbon::today()->toDateString();
+            if ($date === 'today') {
+                $query->whereDate('sale_date', $today);
+            } elseif ($date === 'this_month') {
+                $query->whereBetween('sale_date', [
+                    Carbon::today()->startOfMonth()->toDateString(),
+                    Carbon::today()->endOfMonth()->toDateString(),
+                ]);
+            } elseif (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+                $query->whereDate('sale_date', $date);
+            }
+        }
+
+        $matchingSales = $query->orderBy('sale_date', 'desc')
+            ->orderBy('id', 'desc')
+            ->get()
+            ->map(function (ProductSale $sale) use ($staffId) {
+                $matched = collect($sale->sales_partner_commissions ?? [])
+                    ->first(fn ($sp) => ($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === $staffId);
+
+                if (! $matched) {
+                    return null;
+                }
+
+                $sale->setAttribute('staff_commission_percentage', round((float) ($matched['product_percentage'] ?? 0), 2));
+                $sale->setAttribute('staff_commission_amount', round((float) ($matched['commission_amount'] ?? 0), 2));
+
+                return $sale;
+            })
+            ->filter()
+            ->values();
+
+        $perPage = min((int) $request->input('per_page', 15), 100);
+        $currentPage = max(1, (int) $request->input('page', 1));
+        $total = $matchingSales->count();
+        $sliced = $matchingSales->forPage($currentPage, $perPage)->values();
+
+        return response()->json([
+            'product_sales' => [
+                'data' => $sliced,
+                'current_page' => $currentPage,
+                'last_page' => max(1, (int) ceil($total / $perPage)),
+                'total' => $total,
+                'per_page' => $perPage,
+            ],
         ]);
     }
 

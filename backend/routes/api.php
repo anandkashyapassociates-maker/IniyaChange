@@ -282,6 +282,7 @@ Route::prefix('admin')
         Route::prefix('my-payments')->group(function () {
             Route::get('/', [StaffPaymentController::class, 'index']);
             Route::get('/sessions', [StaffPaymentController::class, 'sessionCommissions']);
+            Route::get('/products', [StaffPaymentController::class, 'productCommissions']);
             Route::get('/voucher/{id}', [StaffPaymentController::class, 'voucher']);
         });
 

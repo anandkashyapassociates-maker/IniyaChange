@@ -184,6 +184,23 @@ class AdminDashboardController extends Controller
                         }
                     }
                 }
+                $partnerProductSales = \App\Models\ProductSale::whereNotNull('sales_partner_commissions')
+                    ->get(['id', 'sale_date', 'sales_partner_commissions']);
+                foreach ($partnerProductSales as $ps) {
+                    if (! is_array($ps->sales_partner_commissions)) {
+                        continue;
+                    }
+                    foreach ($ps->sales_partner_commissions as $sp) {
+                        if (($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === (int) $adminId) {
+                            $amt = (float) ($sp['commission_amount'] ?? 0);
+                            $totalStaffCommission += $amt;
+                            if ($ps->sale_date && \Carbon\Carbon::parse($ps->sale_date)->toDateString() === $todayStr) {
+                                $todayStaffCommission += $amt;
+                            }
+                        }
+                    }
+                }
+
                 $totalStaffCommission = round($totalStaffCommission, 2);
                 $todayStaffCommission = round($todayStaffCommission, 2);
             }
