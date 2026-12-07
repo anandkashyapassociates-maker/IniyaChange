@@ -191,12 +191,14 @@ export default function SuperAdminDashboardPage() {
       ],
   };
 
-  const workforceDonutSegments = charts.workforce_donut || [
-    { label: 'Administrators', value: modules.admins.total || 4, color: '#3b82f6', dotClass: 'bg-blue-500' },
-    { label: 'Staff', value: modules.staff.total || 3, color: '#10b981', dotClass: 'bg-emerald-500' },
-    { label: 'Vendors & Suppliers', value: modules.vendors.total || 2, color: '#f59e0b', dotClass: 'bg-amber-500' },
-    // { label: 'Sales Team', value: modules.sales_team.total || 0, color: '#8b5cf6', dotClass: 'bg-purple-500' },
-  ];
+  const workforceDonutSegments = (
+    charts.workforce_donut || [
+      { label: 'Administrators', value: modules.admins.total || 4, color: '#3b82f6', dotClass: 'bg-blue-500' },
+      { label: 'Staff', value: modules.staff.total || 3, color: '#10b981', dotClass: 'bg-emerald-500' },
+      { label: 'Vendors & Suppliers', value: modules.vendors.total || 2, color: '#f59e0b', dotClass: 'bg-amber-500' },
+      // { label: 'Sales Team', value: modules.sales_team.total || 0, color: '#8b5cf6', dotClass: 'bg-purple-500' },
+    ]
+  ).filter((seg) => seg.label !== 'Sales Team');
 
   return (
     <div className="space-y-8 pb-1 animate-fade-in font-sans text-slate-800">
@@ -1294,7 +1296,7 @@ export default function SuperAdminDashboardPage() {
             title="Workforce Allocation"
             icon={Users}
             segments={workforceDonutSegments}
-            centerValue={summary.total_personnel}
+            centerValue={workforceDonutSegments.reduce((sum, seg) => sum + Number(seg.value || 0), 0)}
             centerLabel="Personnel"
             className="flex-1 shadow-2xs border border-slate-200/90 rounded-3xl"
           />
