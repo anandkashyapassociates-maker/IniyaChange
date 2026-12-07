@@ -12,6 +12,7 @@ import {
   Package,
   ShoppingBag,
 } from 'lucide-react';
+import { printElementInIframe } from '../../utils/printDocument';
 
 function numberToWords(amount) {
   const num = Math.floor(Number(amount) || 0);
@@ -96,70 +97,14 @@ export default function ProductSaleReceiptModal({ isOpen, onClose, sale }) {
   const isPaid = balanceDue <= 0.01;
 
   const handlePrint = () => {
-    const printElement = receiptRef.current;
-    if (!printElement) return;
-
-    const oldIframe = document.getElementById('product-receipt-print-frame');
-    if (oldIframe) oldIframe.remove();
-
-    const iframe = document.createElement('iframe');
-    iframe.id = 'product-receipt-print-frame';
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    iframe.style.zIndex = '-9999';
-    document.body.appendChild(iframe);
-
-    const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
-      .map((s) => s.outerHTML)
-      .join('\n');
-
-    const doc = iframe.contentWindow.document;
-    doc.open();
-    doc.write(`
-      <!DOCTYPE html>
-      <html lang="en">
-        <head>
-          <meta charset="utf-8" />
-          <title>${receiptNumber} - ${customer.name || 'Patient'} Product Receipt</title>
-          ${styles}
-          <style>
-            @page { size: A4 portrait; margin: 0 !important; }
-            *, *::before, *::after {
-              box-sizing: border-box !important;
-              -webkit-print-color-adjust: exact !important;
-              print-color-adjust: exact !important;
-            }
-            html, body {
-              margin: 0 !important;
-              padding: 0 !important;
-              width: 210mm !important;
-              background: #ffffff !important;
-            }
-            .receipt-print-canvas {
-              width: 210mm !important;
-              margin: 0 auto !important;
-              padding: 10mm 12mm !important;
-              background: #ffffff !important;
-            }
-          </style>
-        </head>
-        <body>
-          <div class="receipt-print-canvas">
-            ${printElement.innerHTML}
-          </div>
-        </body>
-      </html>
-    `);
-    doc.close();
-
-    setTimeout(() => {
-      iframe.contentWindow.focus();
-      iframe.contentWindow.print();
-    }, 350);
+    printElementInIframe({
+      element: receiptRef.current,
+      iframeId: 'product-receipt-print-frame',
+      title: `${receiptNumber} - ${customer.name || 'Patient'} Product Receipt`,
+      sectionGapPx: 22,
+      cellPaddingY: 11,
+      cellPaddingX: 12,
+    });
   };
 
   return (
@@ -210,9 +155,9 @@ export default function ProductSaleReceiptModal({ isOpen, onClose, sale }) {
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b-2 border-slate-900/10">
               <div className="flex items-start gap-3.5">
                 <img
-                  src="/logo-gold.png"
-                  alt={clinicName}
-                  className="h-14 w-auto object-contain bg-slate-900 rounded-xl p-1.5 shrink-0"
+                  src="/logo.png"
+                  alt="Iniya Aesthetics & Wellness"
+                  className="h-12 w-auto object-contain shrink-0"
                 />
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">

@@ -968,6 +968,17 @@ export default function VendorPayoutsPage() {
 
             <div className="p-6 space-y-4 text-xs">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <img
+                  src="/logo.png"
+                  alt="Iniya Aesthetics & Wellness"
+                  className="h-10 w-auto object-contain shrink-0"
+                />
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Vendor Payout Voucher
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                 <div>
                   <p className="text-[10px] uppercase font-semibold text-slate-400">Voucher Number</p>
                   <p className="font-mono text-base font-bold text-slate-900">{selectedPayout.payout_number}</p>
