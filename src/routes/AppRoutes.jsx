@@ -80,6 +80,7 @@ import AdminStockDetailsPage from '../pages/admin/inventory/AdminStockDetailsPag
 import AdminInventoryReportsPage from '../pages/admin/inventory/AdminInventoryReportsPage';
 import AdminPayoutsReportsPage from '../pages/admin/reports/AdminPayoutsReportsPage';
 import AppointmentReportsPage from '../pages/admin/reports/AppointmentReportsPage';
+import RetailReportsPage from '../pages/admin/reports/RetailReportsPage';
 import StaffMyAppointmentsPage from '../pages/admin/staff/StaffMyAppointmentsPage';
 import StaffAppointmentDetailsPage from '../pages/admin/staff/StaffAppointmentDetailsPage';
 import StaffPaymentsReportPage from '../pages/admin/staff/StaffPaymentsReportPage';
@@ -192,6 +193,7 @@ export default function AppRoutes() {
           <Route path="/superadmin/reports/appointments" element={<AppointmentReportsPage role="superadmin" defaultTab="appointments" />} />
           <Route path="/superadmin/reports/counselling" element={<AppointmentReportsPage role="superadmin" reportMode="counselling" />} />
           <Route path="/superadmin/reports/sessions" element={<AppointmentReportsPage role="superadmin" defaultTab="sessions" />} />
+          <Route path="/superadmin/reports/retail" element={<RetailReportsPage role="superadmin" />} />
           <Route path="/superadmin/reports" element={<Navigate to="/superadmin/reports/appointments" replace />} />
           <Route path="/superadmin/inventory/low-stock" element={<Navigate to="/superadmin/inventory/stocks" replace />} />
           <Route path="/superadmin/inventory/categories" element={<SuperAdminInventoryCategoriesPage />} />
@@ -303,6 +305,7 @@ export default function AppRoutes() {
             {/* Reports Module */}
             <Route path="/admin/reports/appointments" element={<AppointmentReportsPage role="admin" defaultTab="appointments" />} />
             <Route path="/admin/reports/sessions" element={<AppointmentReportsPage role="admin" defaultTab="sessions" />} />
+            <Route path="/admin/reports/retail" element={<RetailReportsPage role="admin" />} />
             <Route path="/admin/reports/payouts" element={<AdminPayoutsReportsPage />} />
             <Route path="/admin/reports" element={<Navigate to="/admin/reports/appointments" replace />} />
           </Route>
