@@ -98,6 +98,7 @@ class ProductController extends Controller
             'product_name' => ['required', 'string', 'max:255'],
             'business_unit' => ['required', 'string', 'max:50'],
             'product_unit' => ['nullable', 'integer', 'min:1'],
+            'quantity' => ['nullable', 'integer', 'min:0'],
             'buy_price' => [Rule::requiredIf($isRetail), 'nullable', 'numeric', 'min:0'],
             'mrp' => [Rule::requiredIf($isRetail), 'nullable', 'numeric', 'min:0'],
             'gst_percentage' => ['nullable', 'numeric', 'min:0', 'max:100'],
@@ -137,7 +138,9 @@ class ProductController extends Controller
                 ? round((float) $validated['gst_percentage'], 2)
                 : null;
 
-            return InventoryProduct::create([
+            $openingQty = isset($validated['product_unit']) ? (int) $validated['product_unit'] : 1;
+
+            $product = InventoryProduct::create([
                 'clinic_id' => $clinicId,
                 'category_id' => $validated['category_id'],
                 'brand_id' => $validated['brand_id'] ?? null,
@@ -145,6 +148,7 @@ class ProductController extends Controller
                 'product_name' => $validated['product_name'],
                 'business_unit' => $validated['business_unit'],
                 'product_unit' => isset($validated['product_unit']) ? (int) $validated['product_unit'] : 1,
+                'quantity' => $openingQty,
                 'buy_price' => $buyPrice,
                 'average_price' => $buyPrice,
                 'mrp' => $mrp,
@@ -156,6 +160,21 @@ class ProductController extends Controller
                 'status' => $validated['status'] ?? 'active',
                 'created_by_admin_id' => $admin->id,
             ]);
+
+            if ($openingQty > 0) {
+                \App\Models\InventoryStockLog::create([
+                    'product_id' => $product->id,
+                    'admin_id' => $admin->id,
+                    'clinic_id' => $clinicId,
+                    'type' => 'in',
+                    'quantity' => $openingQty,
+                    'previous_quantity' => 0,
+                    'new_quantity' => $openingQty,
+                    'notes' => 'Opening stock on product creation',
+                ]);
+            }
+
+            return $product;
         });
 
         AdminActivityLog::record(
@@ -219,6 +238,7 @@ class ProductController extends Controller
             'product_name' => ['required', 'string', 'max:255'],
             'business_unit' => ['required', 'string', 'max:50'],
             'product_unit' => ['nullable', 'integer', 'min:1'],
+            'quantity' => ['nullable', 'integer', 'min:0'],
             'buy_price' => [Rule::requiredIf($isRetail), 'nullable', 'numeric', 'min:0'],
             'mrp' => [Rule::requiredIf($isRetail), 'nullable', 'numeric', 'min:0'],
             'gst_percentage' => ['nullable', 'numeric', 'min:0', 'max:100'],

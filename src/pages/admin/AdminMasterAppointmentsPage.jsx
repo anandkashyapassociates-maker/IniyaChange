@@ -133,7 +133,7 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
           setClinics((prev) => (prev.length > 0 ? prev : clins));
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   // Fetch appointments list
@@ -276,11 +276,10 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
             className="text-left group cursor-pointer space-y-1"
           >
             <span
-              className={`inline-block px-2.5 py-1 text-xs font-bold rounded-lg border transition-colors ${
-                isCounselling
+              className={`inline-block px-2.5 py-1 text-xs font-bold rounded-lg border transition-colors ${isCounselling
                   ? 'text-cyan-800 bg-cyan-50 border-cyan-200/80 group-hover:bg-cyan-100'
                   : 'text-blue-700 bg-blue-50 border-blue-200/80 group-hover:bg-blue-100 group-hover:border-blue-300'
-              }`}
+                }`}
             >
               {row.appointment_number}
             </span>
@@ -510,13 +509,13 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
           >
             <Edit3 className="w-4 h-4" />
           </button>
-          <button
+          {/* <button
             onClick={() => setDeleteId(row.id)}
             className="p-1.5 text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded-lg transition-colors"
             title="Delete Master Appointment"
           >
             <Trash2 className="w-4 h-4" />
-          </button>
+          </button> */}
         </div>
       ),
     },
@@ -532,11 +531,10 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
       <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2 mb-2">
-            <div className={`inline-flex items-center space-x-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full border ${
-              isCounsellingMode
+            <div className={`inline-flex items-center space-x-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full border ${isCounsellingMode
                 ? 'text-cyan-700 bg-cyan-50 border-cyan-200'
                 : 'text-blue-600 bg-blue-50 border-blue-100'
-            }`}>
+              }`}>
               <Calendar className="w-3.5 h-3.5" />
               <span>{isCounsellingMode ? 'Patient Consultation & Counselling' : 'Schedule & Multiple Sessions Management'}</span>
             </div>
@@ -567,14 +565,13 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
           </button>
           <button
             onClick={() => navigate(isCounsellingMode ? '/admin/counselling/create' : '/admin/appointments/create')}
-            className={`flex-1 md:flex-initial inline-flex items-center justify-center space-x-2 px-5 py-2.5 text-sm font-semibold text-white rounded-xl shadow-md transition-all cursor-pointer ${
-              isCounsellingMode
+            className={`flex-1 md:flex-initial inline-flex items-center justify-center space-x-2 px-5 py-2.5 text-sm font-semibold text-white rounded-xl shadow-md transition-all cursor-pointer ${isCounsellingMode
                 ? 'bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700 shadow-cyan-500/20'
                 : 'bg-blue-600 hover:bg-blue-700 shadow-blue-500/20'
-            }`}
+              }`}
           >
             <Plus className="w-4 h-4" />
-            <span>{isCounsellingMode ? 'New Counselling' : 'New Master Appointment'}</span>
+            <span>{isCounsellingMode ? 'New Counselling' : 'New Appointment'}</span>
           </button>
         </div>
       </div>
@@ -584,11 +581,10 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
         {/* Total Master */}
         <div
           onClick={() => handleStatCardClick('all')}
-          className={`cursor-pointer p-4 bg-white rounded-2xl border transition-all ${
-            activeStatCard === 'all'
+          className={`cursor-pointer p-4 bg-white rounded-2xl border transition-all ${activeStatCard === 'all'
               ? 'border-blue-500 ring-2 ring-blue-500/20 shadow-md'
               : 'border-slate-100 hover:border-slate-300 shadow-xs'
-          }`}
+            }`}
         >
           <div className="flex items-center justify-between mb-2">
             <div className="p-2 bg-blue-50 text-blue-600 rounded-xl">
@@ -603,11 +599,10 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
         {/* Total Sessions */}
         <div
           onClick={() => handleStatCardClick('all')}
-          className={`cursor-pointer p-4 bg-white rounded-2xl border transition-all ${
-            activeStatCard === 'all_sessions'
+          className={`cursor-pointer p-4 bg-white rounded-2xl border transition-all ${activeStatCard === 'all_sessions'
               ? 'border-indigo-500 ring-2 ring-indigo-500/20 shadow-md'
               : 'border-slate-100 hover:border-slate-300 shadow-xs'
-          }`}
+            }`}
         >
           <div className="flex items-center justify-between mb-2">
             <div className="p-2 bg-indigo-50 text-indigo-600 rounded-xl">
@@ -622,11 +617,10 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
         {/* Pending Sessions */}
         <div
           onClick={() => handleStatCardClick('pending')}
-          className={`cursor-pointer p-4 bg-white rounded-2xl border transition-all ${
-            activeStatCard === 'pending'
+          className={`cursor-pointer p-4 bg-white rounded-2xl border transition-all ${activeStatCard === 'pending'
               ? 'border-amber-500 ring-2 ring-amber-500/20 shadow-md'
               : 'border-slate-100 hover:border-slate-300 shadow-xs'
-          }`}
+            }`}
         >
           <div className="flex items-center justify-between mb-2">
             <div className="p-2 bg-amber-50 text-amber-600 rounded-xl">
@@ -641,11 +635,10 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
         {/* In Progress Sessions */}
         <div
           onClick={() => handleStatCardClick('in_progress')}
-          className={`cursor-pointer p-4 bg-white rounded-2xl border transition-all ${
-            activeStatCard === 'in_progress'
+          className={`cursor-pointer p-4 bg-white rounded-2xl border transition-all ${activeStatCard === 'in_progress'
               ? 'border-purple-500 ring-2 ring-purple-500/20 shadow-md'
               : 'border-slate-100 hover:border-slate-300 shadow-xs'
-          }`}
+            }`}
         >
           <div className="flex items-center justify-between mb-2">
             <div className="p-2 bg-purple-50 text-purple-600 rounded-xl">
@@ -660,11 +653,10 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
         {/* Completed Sessions */}
         <div
           onClick={() => handleStatCardClick('completed')}
-          className={`cursor-pointer p-4 bg-white rounded-2xl border transition-all ${
-            activeStatCard === 'completed'
+          className={`cursor-pointer p-4 bg-white rounded-2xl border transition-all ${activeStatCard === 'completed'
               ? 'border-emerald-500 ring-2 ring-emerald-500/20 shadow-md'
               : 'border-slate-100 hover:border-slate-300 shadow-xs'
-          }`}
+            }`}
         >
           <div className="flex items-center justify-between mb-2">
             <div className="p-2 bg-emerald-50 text-emerald-600 rounded-xl">
@@ -679,11 +671,10 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
         {/* Cancelled Sessions */}
         <div
           onClick={() => handleStatCardClick('cancelled')}
-          className={`cursor-pointer p-4 bg-white rounded-2xl border transition-all ${
-            activeStatCard === 'cancelled'
+          className={`cursor-pointer p-4 bg-white rounded-2xl border transition-all ${activeStatCard === 'cancelled'
               ? 'border-rose-500 ring-2 ring-rose-500/20 shadow-md'
               : 'border-slate-100 hover:border-slate-300 shadow-xs'
-          }`}
+            }`}
         >
           <div className="flex items-center justify-between mb-2">
             <div className="p-2 bg-rose-50 text-rose-600 rounded-xl">
