@@ -521,7 +521,7 @@ export default function StaffPaymentsReportPage() {
               <tbody className="divide-y divide-slate-100">
                 {isLoadingPayouts ? (
                   <tr>
-                    <td colSpan="12" className="py-12 text-center text-slate-400">
+                    <td colSpan="13" className="py-12 text-center text-slate-400">
                       <div className="flex flex-col items-center justify-center gap-2">
                         <RefreshCw className="w-6 h-6 animate-spin text-amber-500" />
                         <span className="text-xs font-medium">Loading payout disbursements...</span>
@@ -530,7 +530,7 @@ export default function StaffPaymentsReportPage() {
                   </tr>
                 ) : payouts.length === 0 ? (
                   <tr>
-                    <td colSpan="12" className="py-12 text-center text-slate-400">
+                    <td colSpan="13" className="py-12 text-center text-slate-400">
                       <div className="flex flex-col items-center justify-center gap-2">
                         <Wallet className="w-8 h-8 text-slate-300 stroke-[1.5]" />
                         <span className="font-semibold text-slate-600">No payout records found</span>
@@ -744,7 +744,8 @@ export default function StaffPaymentsReportPage() {
                   <th className="py-3 px-4">Master Appt #</th>
                   <th className="py-3 px-4">Patient</th>
                   <th className="py-3 px-4">Service / Treatment</th>
-                  <th className="py-3 px-4 text-right">Appointment Fee (₹)</th>
+                  <th className="py-3 px-4 text-right">My Appointment Fee (₹)</th>
+                  <th className="py-3 px-4 text-right">Total Fee (₹)</th>
                   <th className="py-3 px-4 text-center">Staff %</th>
                   <th className="py-3 px-4 text-right">Paid (₹)</th>
                   <th className="py-3 px-4 text-right">Due (₹)</th>
@@ -756,7 +757,7 @@ export default function StaffPaymentsReportPage() {
               <tbody className="divide-y divide-slate-100">
                 {isLoadingSessions ? (
                   <tr>
-                    <td colSpan="12" className="py-12 text-center text-slate-400">
+                    <td colSpan="13" className="py-12 text-center text-slate-400">
                       <div className="flex flex-col items-center justify-center gap-2">
                         <RefreshCw className="w-6 h-6 animate-spin text-blue-500" />
                         <span className="text-xs font-medium">Loading service commissions...</span>
@@ -765,7 +766,7 @@ export default function StaffPaymentsReportPage() {
                   </tr>
                 ) : sessions.length === 0 ? (
                   <tr>
-                    <td colSpan="12" className="py-12 text-center text-slate-400">
+                    <td colSpan="13" className="py-12 text-center text-slate-400">
                       <div className="flex flex-col items-center justify-center gap-2">
                         <Stethoscope className="w-8 h-8 text-slate-300 stroke-[1.5]" />
                         <span className="font-semibold text-slate-600">No clinical service earnings found</span>
@@ -780,6 +781,7 @@ export default function StaffPaymentsReportPage() {
                 ) : (
                   sessions.map((ses, idx) => {
                     const rowNum = (sessionsPagination.current_page - 1) * sessionsPagination.per_page + (idx + 1);
+                    const totalFee = Number(ses.total_appointment_fee ?? ses.appointment_fee ?? 0);
                     const apptFee = Number(ses.appointment_fee ?? ses.consultation_fee ?? ses.service?.price ?? 0);
                     const paidAmt = Number(ses.paid_amount ?? 0);
                     const dueAmt = Number(ses.due_amount ?? 0);
@@ -821,6 +823,9 @@ export default function StaffPaymentsReportPage() {
                         </td>
                         <td className="py-3 px-4 text-right font-mono font-semibold text-slate-700 text-xs">
                           ₹{apptFee.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900 text-xs">
+                          ₹{totalFee.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
                         <td className="py-3 px-4 text-center font-mono font-bold text-indigo-600 text-xs">
                           {staffPct > 0 ? `${staffPct}%` : '—'}

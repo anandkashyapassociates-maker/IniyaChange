@@ -53,6 +53,7 @@ class StaffPaymentController extends Controller
         // Base query for staff payouts
         $query = Payout::where('staff_id', $staffId)
             ->where('payout_type', Payout::TYPE_STAFF)
+            ->where('paid_amount', '>', 0)
             ->with([
                 'staff:id,clinic_id,staff_code,name,department,designation,email,mobile',
                 'staff.clinic:id,name,clinic_code,branch_name,location,city',
@@ -102,7 +103,9 @@ class StaffPaymentController extends Controller
         }
 
         // Calculate aggregate statistics for this staff member
-        $baseStaffPayouts = Payout::where('staff_id', $staffId)->where('payout_type', Payout::TYPE_STAFF);
+        $baseStaffPayouts = Payout::where('staff_id', $staffId)
+            ->where('payout_type', Payout::TYPE_STAFF)
+            ->where('paid_amount', '>', 0);
 
         $totalPayoutAmount = (float) (clone $baseStaffPayouts)->sum(DB::raw('CASE WHEN total_amount > 0 THEN total_amount ELSE amount END'));
         $totalPaidAmount = (float) (clone $baseStaffPayouts)->sum(DB::raw('CASE WHEN paid_amount > 0 THEN paid_amount ELSE amount END'));
@@ -121,7 +124,7 @@ class StaffPaymentController extends Controller
 
         $totalSessionCommission = (float) (clone $staffSessions)
             ->where('status', AppointmentSession::STATUS_COMPLETED)
-            ->sum(DB::raw('COALESCE(consultation_fee, staff_commission, 0)'));
+            ->sum(DB::raw('COALESCE(staff_commission, 0)'));
 
         $completedSessionsCount = (clone $staffSessions)
             ->where('status', AppointmentSession::STATUS_COMPLETED)
@@ -143,7 +146,6 @@ class StaffPaymentController extends Controller
             }
         }
         $totalSessionCommission = round($totalSessionCommission + $partnerCommTotal, 2);
-        $completedSessionsCount += $partnerCommCount;
 
         $perPage = min((int) $request->input('per_page', 15), 100);
         $paginated = $query->orderBy('payout_date', 'desc')
@@ -299,6 +301,7 @@ class StaffPaymentController extends Controller
             $commBalance = max(0.0, round($expectedComm - $finalEarned, 2));
 
             $session->appointment_fee = $apptFee;
+            $session->total_appointment_fee = (float) ($master?->appointment_fees ?? $apptFee);
             $session->paid_amount = (float) ($master?->total_paid ?? $session->payment_amount ?? 0);
             $session->due_amount = (float) ($master?->balance_remaining ?? max(0.0, $apptFee - $session->paid_amount));
             $session->staff_percentage = $staffPct;

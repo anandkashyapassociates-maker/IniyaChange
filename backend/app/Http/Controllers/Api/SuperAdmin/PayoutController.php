@@ -96,8 +96,23 @@ class PayoutController extends Controller
             ->groupBy('staff_id')
             ->pluck('total_paid', 'staff_id');
 
-        $staff->each(function ($s) use ($commissions, $payouts) {
-            $totalComm = (float) ($commissions[$s->id] ?? 0);
+        $partnerCommissions = [];
+        $paymentsWithPartners = \App\Models\AppointmentPayment::whereNotNull('sales_partner_commissions')
+            ->get(['id', 'sales_partner_commissions']);
+        foreach ($paymentsWithPartners as $pmt) {
+            if (! is_array($pmt->sales_partner_commissions)) {
+                continue;
+            }
+            foreach ($pmt->sales_partner_commissions as $sp) {
+                if (($sp['partner_type'] ?? null) === 'staff' && ! empty($sp['partner_id'])) {
+                    $sid = (int) $sp['partner_id'];
+                    $partnerCommissions[$sid] = ($partnerCommissions[$sid] ?? 0.0) + (float) ($sp['commission_amount'] ?? 0);
+                }
+            }
+        }
+
+        $staff->each(function ($s) use ($commissions, $payouts, $partnerCommissions) {
+            $totalComm = round((float) ($commissions[$s->id] ?? 0) + (float) ($partnerCommissions[$s->id] ?? 0), 2);
             $totalPaid = (float) ($payouts[$s->id] ?? 0);
             $s->total_commission = $totalComm;
             $s->total_paid = $totalPaid;
@@ -347,6 +362,19 @@ class PayoutController extends Controller
 
         // Automatically pull total commission earned from appointment_sessions
         $totalCommission = (float) AppointmentSession::forStaff($staff->id)->sum('staff_commission');
+        $paymentsWithPartners = \App\Models\AppointmentPayment::whereNotNull('sales_partner_commissions')
+            ->get(['id', 'sales_partner_commissions']);
+        foreach ($paymentsWithPartners as $pmt) {
+            if (! is_array($pmt->sales_partner_commissions)) {
+                continue;
+            }
+            foreach ($pmt->sales_partner_commissions as $sp) {
+                if (($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === (int) $staff->id) {
+                    $totalCommission += (float) ($sp['commission_amount'] ?? 0);
+                }
+            }
+        }
+        $totalCommission = round($totalCommission, 2);
 
         // Sum previously paid disbursements to this staff member
         $previouslyPaid = (float) Payout::where('payout_type', Payout::TYPE_STAFF)
@@ -366,22 +394,45 @@ class PayoutController extends Controller
             $status = Payout::STATUS_PENDING;
         }
 
-        $payout = Payout::create([
-            'payout_number' => $payoutNumber,
-            'payout_type' => Payout::TYPE_STAFF,
-            'staff_id' => $staff->id,
-            'vendor_id' => null,
-            'total_amount' => $totalAmount,
-            'paid_amount' => $paidAmount,
-            'balance_amount' => $balanceAmount,
-            'amount' => $paidAmount,
-            'payout_date' => $validated['payout_date'],
-            'account_type' => $validated['account_type'],
-            'reference_number' => $validated['reference_number'] ?? null,
-            'note' => $validated['note'] ?? null,
-            'status' => $status,
-            'created_by_superadmin_id' => $superAdmin->id,
-        ]);
+        $existingPayout = Payout::where('payout_type', Payout::TYPE_STAFF)
+            ->where('staff_id', $staff->id)
+            ->whereIn('status', [Payout::STATUS_PENDING, Payout::STATUS_PARTIAL])
+            ->orderBy('id', 'asc')
+            ->first();
+
+        if ($existingPayout) {
+            $newPaid = round((float) $existingPayout->paid_amount + $paidAmount, 2);
+            $existingPayout->update([
+                'total_amount' => $totalAmount,
+                'paid_amount' => $newPaid,
+                'balance_amount' => $balanceAmount,
+                'amount' => $newPaid,
+                'payout_date' => $validated['payout_date'],
+                'account_type' => $validated['account_type'],
+                'reference_number' => $validated['reference_number'] ?? $existingPayout->reference_number,
+                'note' => $validated['note'] ?? $existingPayout->note,
+                'status' => $status,
+                'created_by_superadmin_id' => $superAdmin->id,
+            ]);
+            $payout = $existingPayout;
+        } else {
+            $payout = Payout::create([
+                'payout_number' => $payoutNumber,
+                'payout_type' => Payout::TYPE_STAFF,
+                'staff_id' => $staff->id,
+                'vendor_id' => null,
+                'total_amount' => $totalAmount,
+                'paid_amount' => $paidAmount,
+                'balance_amount' => $balanceAmount,
+                'amount' => $paidAmount,
+                'payout_date' => $validated['payout_date'],
+                'account_type' => $validated['account_type'],
+                'reference_number' => $validated['reference_number'] ?? null,
+                'note' => $validated['note'] ?? null,
+                'status' => $status,
+                'created_by_superadmin_id' => $superAdmin->id,
+            ]);
+        }
 
         $payout->load([
             'staff:id,clinic_id,staff_code,name,department,designation,email,mobile',
@@ -426,6 +477,19 @@ class PayoutController extends Controller
 
         // Automatically pull total commission earned from appointment_sessions
         $totalCommission = (float) AppointmentSession::forStaff($staff->id)->sum('staff_commission');
+        $paymentsWithPartners = \App\Models\AppointmentPayment::whereNotNull('sales_partner_commissions')
+            ->get(['id', 'sales_partner_commissions']);
+        foreach ($paymentsWithPartners as $pmt) {
+            if (! is_array($pmt->sales_partner_commissions)) {
+                continue;
+            }
+            foreach ($pmt->sales_partner_commissions as $sp) {
+                if (($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === (int) $staff->id) {
+                    $totalCommission += (float) ($sp['commission_amount'] ?? 0);
+                }
+            }
+        }
+        $totalCommission = round($totalCommission, 2);
 
         // Sum previously paid disbursements to this staff member (excluding this payout itself)
         $previouslyPaid = (float) Payout::where('payout_type', Payout::TYPE_STAFF)

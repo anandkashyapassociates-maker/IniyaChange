@@ -503,6 +503,7 @@ export default function StaffAppointmentDetailsPage() {
           </span>
         </div>
 
+        {session.status !== 'completed' && session.status !== 'cancelled' && (
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
           <div className="md:col-span-7 relative">
             <label className="text-[11px] font-semibold text-slate-600 block mb-1">
@@ -616,6 +617,7 @@ export default function StaffAppointmentDetailsPage() {
             </button>
           </div>
         </div>
+        )}
 
         {Array.isArray(session.used_products) && session.used_products.length > 0 && (
           <div className="pt-2 border-t border-slate-100 space-y-1.5">
@@ -725,6 +727,7 @@ export default function StaffAppointmentDetailsPage() {
       {/* ======================================================== */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {/* Session Clinical Image (appointment_sessions.image) */}
+        {/* Service Clinical Photo Card (Hidden)
         <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-3 flex flex-col justify-between">
           <div className="space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
@@ -786,6 +789,7 @@ export default function StaffAppointmentDetailsPage() {
             )}
           </div>
         </div>
+        */}
 
         {/* Master Appointment Image (master_appointments.image) */}
         <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-3 flex flex-col justify-between">
