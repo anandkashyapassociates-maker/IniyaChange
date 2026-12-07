@@ -30,6 +30,7 @@ import {
   Clock,
   Sparkles,
   Stethoscope,
+  ShoppingBag,
 } from 'lucide-react';
 import { useSuperAdminAuth } from '../auth/SuperAdminAuthContext';
 import ToastNotifications from '../../components/ToastNotifications';
@@ -826,6 +827,22 @@ export default function SuperAdminLayout() {
                   >
                     <Clock className="w-3.5 h-3.5 shrink-0" />
                     <span>Services Reports</span>
+                  </NavLink>
+
+                  <NavLink
+                    to="/superadmin/reports/retail"
+                    end
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={({ isActive }) =>
+                      `flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
+                        isActive
+                          ? 'bg-purple-600/20 text-purple-300 font-medium border border-purple-500/30'
+                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/50'
+                      }`
+                    }
+                  >
+                    <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                    <span>Retail Reports</span>
                   </NavLink>
 
                   <NavLink
