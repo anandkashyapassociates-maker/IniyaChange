@@ -1058,7 +1058,7 @@ class MasterAppointmentController extends Controller
 
             $receiptNumber = AppointmentPayment::generateReceiptNumber($paymentDate);
 
-            return AppointmentPayment::create([
+            $payment = AppointmentPayment::create([
                 'receipt_number' => $receiptNumber,
                 'master_appointment_id' => $master->id,
                 'admin_id' => $admin?->id,
@@ -1077,6 +1077,26 @@ class MasterAppointmentController extends Controller
                 'sales_partner_commissions' => ! empty($salesPartnerCommissions) ? $salesPartnerCommissions : null,
                 'session_allocations' => $allocations,
             ]);
+
+            foreach ($salesPartnerCommissions as $sp) {
+                if (($sp['partner_type'] ?? null) === 'staff' && (float) ($sp['commission_amount'] ?? 0) > 0) {
+                    $commAmt = (float) $sp['commission_amount'];
+                    \App\Models\Payout::create([
+                        'payout_number' => \App\Models\Payout::generateUniqueNumber(\App\Models\Payout::TYPE_STAFF),
+                        'payout_type' => \App\Models\Payout::TYPE_STAFF,
+                        'staff_id' => (int) $sp['partner_id'],
+                        'total_amount' => $commAmt,
+                        'paid_amount' => 0,
+                        'balance_amount' => $commAmt,
+                        'amount' => 0,
+                        'payout_date' => $paymentDate ?? now()->toDateString(),
+                        'status' => \App\Models\Payout::STATUS_PENDING,
+                        'note' => "Commission for {$master->appointment_number} (Receipt {$receiptNumber})",
+                    ]);
+                }
+            }
+
+            return $payment;
         });
 
         $discountSuffix = $totalDiscountGiven > 0 ? ' + Discount ₹' . number_format($totalDiscountGiven, 2) : '';

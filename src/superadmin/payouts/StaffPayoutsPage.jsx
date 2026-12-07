@@ -504,7 +504,7 @@ export default function StaffPayoutsPage() {
                 payouts.map((item, idx) => {
                   const serialNo = (pagination.current_page - 1) * pagination.per_page + idx + 1;
                   const totalAmt = Number(item.total_amount > 0 ? item.total_amount : item.amount) || 0;
-                  const paidAmt = Number(item.paid_amount > 0 ? item.paid_amount : item.amount) || 0;
+                  const paidAmt = Number(item.paid_amount || 0);
                   const balAmt = Number(item.balance_amount) || 0;
                   const isPaid = balAmt <= 0;
                   const isPartial = balAmt > 0 && paidAmt > 0;
