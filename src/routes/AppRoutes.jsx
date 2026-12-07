@@ -195,7 +195,8 @@ export default function AppRoutes() {
           <Route path="/superadmin/reports" element={<Navigate to="/superadmin/reports/appointments" replace />} />
           <Route path="/superadmin/inventory/low-stock" element={<Navigate to="/superadmin/inventory/stocks" replace />} />
           <Route path="/superadmin/inventory/categories" element={<SuperAdminInventoryCategoriesPage />} />
-          <Route path="/superadmin/inventory/brands" element={<SuperAdminInventoryBrandsPage />} />
+          <Route path="/superadmin/inventory/sub-categories" element={<SuperAdminInventoryBrandsPage />} />
+          <Route path="/superadmin/inventory/brands" element={<Navigate to="/superadmin/inventory/sub-categories" replace />} />
 
           {/* Super Admin Payouts Management Module */}
           <Route path="/superadmin/payouts" element={<Navigate to="/superadmin/payouts/ledger" replace />} />

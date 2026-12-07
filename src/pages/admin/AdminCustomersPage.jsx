@@ -331,7 +331,7 @@ export default function AdminCustomersPage() {
             >
               <Edit className="w-4 h-4 text-slate-500 group-hover/btn:text-indigo-600 transition-colors" />
             </Link>
-            <button
+            {/* <button
               type="button"
               onClick={() =>
                 setDeleteDialog({
@@ -344,7 +344,7 @@ export default function AdminCustomersPage() {
               title="Delete Patient Record"
             >
               <Trash2 className="w-4 h-4 text-slate-400 group-hover/btn:text-rose-600 transition-colors" />
-            </button>
+            </button> */}
           </div>
         );
       },
