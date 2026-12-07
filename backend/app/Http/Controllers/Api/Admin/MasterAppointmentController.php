@@ -887,7 +887,7 @@ class MasterAppointmentController extends Controller
         $totalFees = (float) $master->recalculateFees();
         $sessions = $master->sessions()->with('service')->orderBy('session_number')->get();
 
-        if ($sessions->count() > 0 && ! $sessions->contains('status', 'completed')) {
+        if ($master->booking_type !== 'counselling' && $sessions->count() > 0 && ! $sessions->contains('status', 'completed')) {
             return response()->json([
                 'success' => false,
                 'message' => 'At least one service must be completed before collecting payment.',

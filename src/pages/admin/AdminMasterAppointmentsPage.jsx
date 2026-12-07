@@ -85,13 +85,22 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
   // Receipt Modal State
   const [receiptModal, setReceiptModal] = useState({ isOpen: false, appointment: null, payment: null, type: 'master' });
 
+  const isRowCounselling = (row) =>
+    isCounsellingMode ||
+    row?.booking_type === 'counselling' ||
+    String(row?.appointment_number || '').startsWith('CNS-');
+
+  const getRowBasePath = (row) => (isRowCounselling(row) ? '/admin/counselling' : '/admin/appointments');
+
+  const getRowDirectoryPath = (row) => (isRowCounselling(row) ? '/admin/counselling' : '/admin/appointments');
+
   const handleOpenCollectionModal = (row) => {
-    if (Array.isArray(row.sessions) && row.sessions.length > 0 && !row.sessions.some((s) => s.status === 'completed')) {
+    if (!isRowCounselling(row) && Array.isArray(row.sessions) && row.sessions.length > 0 && !row.sessions.some((s) => s.status === 'completed')) {
       toast.warning('At least one service must be completed before collecting payment.');
       return;
     }
-    navigate(`/admin/appointments/${row.id}/collection`, {
-      state: { from: isCounsellingMode ? '/admin/counselling' : '/admin/appointments' },
+    navigate(`${getRowBasePath(row)}/${row.id}/collection`, {
+      state: { from: getRowDirectoryPath(row) },
     });
   };
 
@@ -256,12 +265,14 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
       header: isCounsellingMode ? 'COUNSELLING #' : 'APPOINTMENT #',
       className: 'font-semibold text-xs',
       render: (row) => {
-        const isCounselling =
-          row.booking_type === 'counselling' ||
-          String(row.appointment_number || '').startsWith('CNS-');
+        const isCounselling = isRowCounselling(row);
         return (
           <button
-            onClick={() => navigate(`/admin/appointments/${row.id}`)}
+            onClick={() =>
+              navigate(`${getRowBasePath(row)}/${row.id}`, {
+                state: { from: getRowDirectoryPath(row) },
+              })
+            }
             className="text-left group cursor-pointer space-y-1"
           >
             <span
@@ -317,10 +328,18 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
             paid = row.sessions.reduce((acc, s) => acc + Number(s.payment_amount || 0), 0);
           }
         }
-        const balance = Math.max(0, totalFee - paid);
+        let discount = Number(row.total_discount || 0);
+        if (row.total_discount === undefined && Array.isArray(row.payments) && row.payments.length > 0) {
+          discount = row.payments.reduce(
+            (acc, p) => acc + Number(p.service_discount || 0) + Number(p.product_discount || 0),
+            0
+          );
+        }
+        const settled = paid + discount;
+        const balance = Math.max(0, Number((totalFee - settled).toFixed(2)));
         const hasCollectibleFee = totalFee > 0;
         const isPaid = balance <= 0 && hasCollectibleFee;
-        const isPartial = paid > 0 && balance > 0;
+        const isPartial = settled > 0 && balance > 0;
 
         if (!hasCollectibleFee) {
           return (
@@ -380,18 +399,26 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
               {isPaid ? (
                 <span className="text-emerald-700 font-semibold flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                  Cleared in Full ✓
+                  {discount > 0
+                    ? `Cleared ✓ (Disc: ₹${discount.toLocaleString('en-IN')})`
+                    : 'Cleared in Full ✓'}
                 </span>
               ) : isPartial ? (
                 <>
                   <span className="text-emerald-700 font-bold">Paid: ₹{paid.toLocaleString('en-IN')}</span>
+                  {discount > 0 && (
+                    <>
+                      <span className="text-slate-300">•</span>
+                      <span className="text-amber-600 font-bold">Disc: ₹{discount.toLocaleString('en-IN')}</span>
+                    </>
+                  )}
                   <span className="text-slate-300">•</span>
                   <span className="text-rose-600 font-bold">Due: ₹{balance.toLocaleString('en-IN')}</span>
                 </>
               ) : (
                 <span className="text-rose-600 font-semibold flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
-                  Total Due: ₹{totalFee.toLocaleString('en-IN')}
+                  Total Due: ₹{balance.toLocaleString('en-IN')}
                 </span>
               )}
             </div>
@@ -412,7 +439,16 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
           <div className="space-y-1">
             <div className="flex items-center space-x-1.5 text-xs font-semibold text-slate-700">
               <Layers className="w-3.5 h-3.5 text-indigo-500" />
-              <span>{total} Total {total === 1 ? 'Service' : 'Services'}</span>
+              <span>
+                {total}{' '}
+                {isCounsellingMode
+                  ? total === 1
+                    ? 'Counselling'
+                    : 'Counsellings'
+                  : total === 1
+                    ? 'Total Service'
+                    : 'Total Services'}
+              </span>
             </div>
             <div className="flex flex-wrap gap-1">
               {pending > 0 && (
@@ -453,16 +489,24 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
             <ReceiptIndianRupee className="w-4 h-4" />
           </button>
           <button
-            onClick={() => navigate(`/admin/appointments/${row.id}`)}
+            onClick={() =>
+              navigate(`${getRowBasePath(row)}/${row.id}`, {
+                state: { from: getRowDirectoryPath(row) },
+              })
+            }
             className="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
             title="View Details & Sessions"
           >
             <Eye className="w-4 h-4" />
           </button>
           <button
-            onClick={() => navigate(`/admin/appointments/${row.id}/edit`)}
-            className="p-1.5 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 rounded-lg transition-colors"
-            title="Edit Master Appointment"
+            onClick={() =>
+              navigate(`${getRowBasePath(row)}/${row.id}/edit`, {
+                state: { from: getRowDirectoryPath(row) },
+              })
+            }
+            className="p-1.5 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer"
+            title={isCounsellingMode ? 'Edit Counselling' : 'Edit Master Appointment'}
           >
             <Edit3 className="w-4 h-4" />
           </button>

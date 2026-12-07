@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { useParams, useNavigate, Navigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import {
   Calendar,
   Clock,
@@ -29,6 +29,8 @@ import {
   Building2,
   MapPin,
   UserCheck,
+  Edit3,
+  FileText,
 } from 'lucide-react';
 import adminMasterAppointmentService from '../../services/adminMasterAppointmentService';
 import SessionRescheduleModal from '../../components/admin/SessionRescheduleModal';
@@ -46,6 +48,7 @@ import { getImageUrl } from '../../utils/imageUrl';
 export default function AdminMasterAppointmentDetailsPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const toast = useToast();
   const { user } = useAdminAuth();
 
@@ -64,7 +67,22 @@ export default function AdminMasterAppointmentDetailsPage() {
   const [appointment, setAppointment] = useState(null);
   const isCounselling =
     appointment?.booking_type === 'counselling' ||
-    String(appointment?.appointment_number || '').startsWith('CNS-');
+    String(appointment?.appointment_number || '').startsWith('CNS-') ||
+    location.pathname.startsWith('/admin/counselling');
+  const basePath = isCounselling ? '/admin/counselling' : '/admin/appointments';
+  const directoryPath = isCounselling ? '/admin/counselling' : '/admin/appointments';
+  const backTarget =
+    location.state?.from &&
+    !location.state.from.startsWith(`${basePath}/${id}`) &&
+    !location.state.from.startsWith(`/admin/appointments/${id}`) &&
+    !location.state.from.startsWith(`/admin/counselling/${id}`)
+      ? location.state.from
+      : directoryPath;
+  const backLabel = backTarget.startsWith('/admin/appointments/calendar')
+    ? 'Back to Service Calendar'
+    : isCounselling
+      ? 'Back to Counselling Directory'
+      : 'Back to Appointments Directory';
   const [staffList, setStaffList] = useState([]);
   const [inventoryProducts, setInventoryProducts] = useState([]);
   const [servicesTree, setServicesTree] = useState([]);
@@ -332,21 +350,26 @@ export default function AdminMasterAppointmentDetailsPage() {
     return (
       <div className="bg-white rounded-2xl p-8 text-center max-w-md mx-auto mt-12 border border-slate-100 shadow-sm">
         <AlertCircle className="w-12 h-12 text-rose-500 mx-auto mb-3" />
-        <h3 className="text-lg font-bold text-slate-900">Appointment Not Found</h3>
+        <h3 className="text-lg font-bold text-slate-900">
+          {isCounselling ? 'Counselling Record Not Found' : 'Appointment Not Found'}
+        </h3>
         <p className="text-sm text-slate-500 mt-1">
-          The requested master appointment record does not exist or has been removed.
+          {isCounselling
+            ? 'The requested counselling record does not exist or has been removed.'
+            : 'The requested master appointment record does not exist or has been removed.'}
         </p>
         <button
-          onClick={() => navigate('/admin/appointments')}
-          className="mt-5 px-5 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 transition-colors"
+          onClick={() => navigate(directoryPath)}
+          className="mt-5 px-5 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 transition-colors cursor-pointer"
         >
-          Back to Appointments
+          {isCounselling ? 'Back to Counselling Directory' : 'Back to Appointments'}
         </button>
       </div>
     );
   }
 
   const sessions = appointment.sessions || [];
+  const primarySession = sessions[0] || null;
 
   const computedSessionsFee = sessions.reduce((acc, s) => {
     const p = s.consultation_fee !== null && s.consultation_fee !== undefined
@@ -359,24 +382,40 @@ export default function AdminMasterAppointmentDetailsPage() {
     ? computedSessionsFee
     : Number(appointment?.appointment_fees || 0);
 
+  const totalPaid = Number(appointment.total_paid || 0);
+  const totalDiscount = Number(appointment.total_discount || 0);
+  const totalSettled = totalPaid + totalDiscount;
+  const dueBalance = Math.max(0, Number((Number(totalAppointmentFees) - totalSettled).toFixed(2)));
+  const hasCollectibleFee = Number(totalAppointmentFees) > 0;
+  const isPaidInFull = hasCollectibleFee && dueBalance <= 0;
+  const isPartialPayment = hasCollectibleFee && totalSettled > 0 && dueBalance > 0;
+
   return (
     <div className="space-y-6 pb-12">
       {/* Top Header Card */}
       <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div className="min-w-0">
           <button
-            onClick={() => navigate('/admin/appointments')}
+            onClick={() => navigate(backTarget)}
             className="inline-flex items-center space-x-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 mb-2 transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Back to Appointments Directory</span>
+            <span>{backLabel}</span>
           </button>
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-2xl font-bold text-slate-900">
-              Master Appointment: {appointment.appointment_number}
+              {isCounselling ? 'Counselling' : 'Master Appointment'}: {appointment.appointment_number}
             </h1>
-            <span className="px-3 py-1 text-xs font-bold rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-              {sessions.length} {sessions.length === 1 ? 'Session' : 'Sessions'} Total
+            <span
+              className={`px-3 py-1 text-xs font-bold rounded-full border ${
+                isCounselling
+                  ? 'bg-cyan-50 text-cyan-800 border-cyan-200'
+                  : 'bg-blue-50 text-blue-700 border-blue-200'
+              }`}
+            >
+              {isCounselling
+                ? 'Counselling'
+                : `${sessions.length} ${sessions.length === 1 ? 'Session' : 'Sessions'} Total`}
             </span>
             {appointment.clinic && (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-full bg-teal-50 text-teal-700 border border-teal-200">
@@ -390,19 +429,21 @@ export default function AdminMasterAppointmentDetailsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0 w-full md:w-auto">
-          <button
-            type="button"
-            onClick={() =>
-              navigate(`/admin/appointments/${id}/collection`, {
-                state: { from: `/admin/appointments/${id}` },
-              })
-            }
-            className="flex-1 md:flex-initial inline-flex items-center justify-center space-x-2 px-4 py-2.5 text-sm font-bold text-white bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:from-emerald-700 hover:to-teal-700 rounded-xl transition-all shadow-xs hover:shadow cursor-pointer whitespace-nowrap"
-          >
-            <Wallet className="w-4 h-4" />
-            <span>Collect Payment (₹)</span>
-          </button>
+        <div className="flex flex-wrap items-center gap-3 shrink-0 w-full md:w-auto">
+          {(!isCounselling || hasCollectibleFee) && (
+            <button
+              type="button"
+              onClick={() =>
+                navigate(`${basePath}/${id}/collection`, {
+                  state: { from: `${basePath}/${id}` },
+                })
+              }
+              className="flex-1 md:flex-initial inline-flex items-center justify-center space-x-2 px-4 py-2.5 text-sm font-bold text-white bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:from-emerald-700 hover:to-teal-700 rounded-xl transition-all shadow-xs hover:shadow cursor-pointer whitespace-nowrap"
+            >
+              <Wallet className="w-4 h-4" />
+              <span>{isPaidInFull ? 'Payment Ledger (₹)' : 'Collect Payment (₹)'}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleOpenMasterReceipt}
@@ -411,19 +452,34 @@ export default function AdminMasterAppointmentDetailsPage() {
             <ReceiptIndianRupee className="w-4 h-4" />
             <span>Payment Receipt</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setShowAddSessionModal(true)}
-            className="flex-1 md:flex-initial inline-flex items-center justify-center space-x-2 px-4 py-2.5 text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition-all shadow-xs cursor-pointer whitespace-nowrap"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add Extra Service</span>
-          </button>
+          {isCounselling ? (
+            <button
+              type="button"
+              onClick={() =>
+                navigate(`${basePath}/${id}/edit`, {
+                  state: { from: `${basePath}/${id}` },
+                })
+              }
+              className="flex-1 md:flex-initial inline-flex items-center justify-center space-x-2 px-4 py-2.5 text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition-all shadow-xs cursor-pointer whitespace-nowrap"
+            >
+              <Edit3 className="w-4 h-4" />
+              <span>Edit Counselling</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowAddSessionModal(true)}
+              className="flex-1 md:flex-initial inline-flex items-center justify-center space-x-2 px-4 py-2.5 text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition-all shadow-xs cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add Extra Service</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Master Info Cards Grid (Compact 2-Column Layout without vertical stretch) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {/* Master Info Cards Grid */}
+      <div className={`grid grid-cols-1 ${isCounselling ? 'md:grid-cols-3' : 'md:grid-cols-2'} gap-4`}>
         {/* Customer Card */}
         <div className="p-5 bg-white rounded-2xl border border-slate-100 shadow-xs">
           <div className="flex items-center justify-between mb-2">
@@ -434,8 +490,47 @@ export default function AdminMasterAppointmentDetailsPage() {
           </div>
           <h3 className="font-bold text-slate-900 text-base">{appointment.customer?.name || 'N/A'}</h3>
           <p className="text-xs text-slate-600 font-mono mt-0.5">{appointment.customer?.mobile || ''}</p>
-          <p className="text-xs text-slate-400 truncate">{appointment.customer?.email || 'No email registered'}</p>
+          <p className="text-xs text-slate-400 truncate mt-0.5">{appointment.customer?.email || 'No email registered'}</p>
+          {(appointment.customer?.gender || appointment.customer?.age) && (
+            <p className="text-[11px] text-slate-500 mt-1.5 capitalize">
+              {appointment.customer?.gender || ''}
+              {appointment.customer?.gender && appointment.customer?.age ? ' • ' : ''}
+              {appointment.customer?.age ? `${appointment.customer.age} yrs` : ''}
+            </p>
+          )}
         </div>
+
+        {/* Counselling Summary & Doctor Card */}
+        {isCounselling && (
+          <div className="p-5 bg-white rounded-2xl border border-slate-100 shadow-xs">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Counselling Schedule &amp; Doctor
+              </span>
+              <div className="p-1.5 bg-cyan-50 text-cyan-600 rounded-lg">
+                <Calendar className="w-4 h-4" />
+              </div>
+            </div>
+            <h3 className="font-bold text-slate-900 text-base truncate">
+              {primarySession?.staff?.name || 'Unassigned Doctor'}
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {primarySession?.staff?.department || 'Counsellor'}
+              {primarySession?.session_time ? ` • ${primarySession.session_time}` : ''}
+            </p>
+            <p className="text-xs text-slate-600 mt-1.5 font-medium">
+              {primarySession?.session_date ? String(primarySession.session_date).slice(0, 10) : appointment.appointment_date || 'N/A'}
+              {' • '}
+              {primarySession?.treatment_details || 'Counselling Consultation'}
+            </p>
+            {appointment.notes && (
+              <div className="mt-2 pt-2 border-t border-slate-100 text-xs text-slate-600 line-clamp-2 flex items-start gap-1.5">
+                <FileText className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                <span>{appointment.notes}</span>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Fees & Collection Card */}
         <div className="p-5 bg-white rounded-2xl border border-slate-100 shadow-xs">
@@ -449,11 +544,15 @@ export default function AdminMasterAppointmentDetailsPage() {
             <div className="text-2xl font-black text-slate-900 font-mono">
               ₹{Number(totalAppointmentFees).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </div>
-            {Number(appointment.total_paid || 0) >= Number(totalAppointmentFees) && Number(totalAppointmentFees) > 0 ? (
+            {!hasCollectibleFee ? (
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-100 text-slate-600 border border-slate-200">
+                Free / No Fee
+              </span>
+            ) : isPaidInFull ? (
               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
                 Paid in Full ✓
               </span>
-            ) : Number(appointment.total_paid || 0) > 0 ? (
+            ) : isPartialPayment ? (
               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-50 text-amber-700 border border-amber-200">
                 Partial Payment
               </span>
@@ -463,16 +562,32 @@ export default function AdminMasterAppointmentDetailsPage() {
               </span>
             )}
           </div>
-          <div className="pt-2 mt-2 border-t border-slate-100 flex items-center justify-between text-xs font-mono">
+          <div className="pt-2 mt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
             <span className="text-emerald-700 font-bold">
-              Paid: ₹{Number(appointment.total_paid || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              Paid: ₹{totalPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </span>
-            <span className="text-rose-600 font-bold">
-              Due: ₹{Math.max(0, Number(totalAppointmentFees) - Number(appointment.total_paid || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            {totalDiscount > 0 && (
+              <span className="text-amber-600 font-bold">
+                Disc: ₹{totalDiscount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              </span>
+            )}
+            <span className={dueBalance > 0 ? 'text-rose-600 font-bold' : 'text-slate-500 font-semibold'}>
+              Due: ₹{dueBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </span>
           </div>
         </div>
       </div>
+
+      {/* Patient Notes Banner (for Appointments or full-length Counselling notes) */}
+      {!isCounselling && appointment.notes && (
+        <div className="bg-white rounded-2xl px-5 py-4 border border-slate-100 shadow-xs flex items-start gap-3">
+          <FileText className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+          <div className="text-xs text-slate-600">
+            <span className="font-bold text-slate-800 mr-1.5">Booking Notes:</span>
+            <span>{appointment.notes}</span>
+          </div>
+        </div>
+      )}
 
       {/* Consultation Document Banner (Separate, sleek horizontal card) */}
       {appointment.image_url && (
@@ -527,9 +642,13 @@ export default function AdminMasterAppointmentDetailsPage() {
               <Layers className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-900">Associated Clinical Sessions</h2>
+              <h2 className="text-base font-bold text-slate-900">
+                {isCounselling ? 'Counselling Session Schedule' : 'Associated Clinical Sessions'}
+              </h2>
               <p className="text-xs text-slate-500">
-                Each session operates independently. Reschedule is only permitted when status is <strong>Pending</strong>.
+                {isCounselling
+                  ? 'Counselling slot, assigned doctor, status, staff reassignment & reschedule controls.'
+                  : 'Each session operates independently. Reschedule is only permitted when status is Pending.'}
               </p>
             </div>
           </div>
@@ -545,13 +664,17 @@ export default function AdminMasterAppointmentDetailsPage() {
               <tr>
                 <th className="py-3 px-3.5 text-center w-12 whitespace-nowrap">S.NO.</th>
                 <th className="py-3 px-4 whitespace-nowrap">Date & Time</th>
-                <th className="py-3 px-4 min-w-[200px]">Treatment / Procedure</th>
-                <th className="py-3 px-4 min-w-[140px]">Assigned Staff</th>
-                <th className="py-3 px-4 min-w-[140px]">Reassign Staff</th>
+                <th className="py-3 px-4 min-w-[180px]">
+                  {isCounselling ? 'Counselling Topic' : 'Treatment / Procedure'}
+                </th>
+                <th className="py-3 px-4 min-w-[140px]">
+                  {isCounselling ? 'Counsellor / Doctor' : 'Assigned Staff'}
+                </th>
+                {!isCounselling && <th className="py-3 px-4 min-w-[140px]">Reassign Staff</th>}
                 <th className="py-3 px-4 min-w-[140px]">Executed By</th>
-                <th className="py-3 px-4 min-w-[150px] text-center">Used Products</th>
-                <th className="py-3 px-4 min-w-[160px]">Clinic Branch</th>
-                <th className="py-3 px-4 whitespace-nowrap">Commission</th>
+                {!isCounselling && <th className="py-3 px-4 min-w-[150px] text-center">Used Products</th>}
+                <th className="py-3 px-4 min-w-[150px]">Clinic Branch</th>
+                {!isCounselling && <th className="py-3 px-4 whitespace-nowrap">Commission</th>}
                 <th className="py-3 px-4 whitespace-nowrap">Status</th>
                 <th className="py-3 px-4 text-center whitespace-nowrap">Reassign Staff</th>
                 <th className="py-3 px-4 text-center whitespace-nowrap">Reschedule</th>
@@ -612,29 +735,31 @@ export default function AdminMasterAppointmentDetailsPage() {
                     </td>
 
                     {/* Reassign Staff */}
-                    <td className="py-3 px-4 text-xs whitespace-nowrap">
-                      {(() => {
-                        const latestReschedule = ses.reschedule_histories?.[0];
-                        const reassignStaff =
-                          latestReschedule?.new_staff ||
-                          latestReschedule?.newStaff ||
-                          (hasRescheduleHistories ? (ses.executed_by || ses.executedBy) : null);
+                    {!isCounselling && (
+                      <td className="py-3 px-4 text-xs whitespace-nowrap">
+                        {(() => {
+                          const latestReschedule = ses.reschedule_histories?.[0];
+                          const reassignStaff =
+                            latestReschedule?.new_staff ||
+                            latestReschedule?.newStaff ||
+                            (hasRescheduleHistories ? (ses.executed_by || ses.executedBy) : null);
 
-                        if (!hasRescheduleHistories || !reassignStaff) {
-                          return <span className="text-slate-400 font-medium text-xs">—</span>;
-                        }
+                          if (!hasRescheduleHistories || !reassignStaff) {
+                            return <span className="text-slate-400 font-medium text-xs">—</span>;
+                          }
 
-                        return (
-                          <div className="flex items-center gap-2.5">
-                            <StaffAvatar staff={reassignStaff} size="sm" />
-                            <div>
-                              <div className="font-semibold text-slate-800">{reassignStaff.name}</div>
-                              <div className="text-slate-400 text-[11px]">{reassignStaff.department || ''}</div>
+                          return (
+                            <div className="flex items-center gap-2.5">
+                              <StaffAvatar staff={reassignStaff} size="sm" />
+                              <div>
+                                <div className="font-semibold text-slate-800">{reassignStaff.name}</div>
+                                <div className="text-slate-400 text-[11px]">{reassignStaff.department || ''}</div>
+                              </div>
                             </div>
-                          </div>
-                        );
-                      })()}
-                    </td>
+                          );
+                        })()}
+                      </td>
+                    )}
 
                     {/* Executive By */}
                     <td className="py-3 px-4 text-xs whitespace-nowrap">
@@ -672,22 +797,24 @@ export default function AdminMasterAppointmentDetailsPage() {
                     </td>
 
                     {/* Used Products */}
-                    <td className="py-3.5 px-4 text-center">
-                      {Array.isArray(ses.used_products) && ses.used_products.length > 0 ? (
-                        <div className="flex flex-col items-center gap-1">
-                          {ses.used_products.map((up, uIdx) => (
-                            <span
-                              key={uIdx}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/70 w-fit whitespace-nowrap"
-                            >
-                              {up.product_name} ({up.quantity} {up.unit || 'Unit'})
-                            </span>
-                          ))}
-                        </div>
-                      ) : (
-                        <span className="text-slate-400 text-xs font-medium">--</span>
-                      )}
-                    </td>
+                    {!isCounselling && (
+                      <td className="py-3.5 px-4 text-center">
+                        {Array.isArray(ses.used_products) && ses.used_products.length > 0 ? (
+                          <div className="flex flex-col items-center gap-1">
+                            {ses.used_products.map((up, uIdx) => (
+                              <span
+                                key={uIdx}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/70 w-fit whitespace-nowrap"
+                              >
+                                {up.product_name} ({up.quantity} {up.unit || 'Unit'})
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-slate-400 text-xs font-medium">--</span>
+                        )}
+                      </td>
+                    )}
 
                     {/* Clinic Branch */}
                     <td className="py-3 px-4 text-xs">
@@ -719,35 +846,37 @@ export default function AdminMasterAppointmentDetailsPage() {
                     </td>
 
                     {/* Commission */}
-                    <td className="py-3 px-4 text-xs font-bold text-slate-800 whitespace-nowrap">
-                      {(() => {
-                        const partnerComms = Array.isArray(appointment?.payments)
-                          ? appointment.payments.flatMap((p) =>
-                              Array.isArray(p.sales_partner_commissions) ? p.sales_partner_commissions : []
-                            )
-                          : [];
+                    {!isCounselling && (
+                      <td className="py-3 px-4 text-xs font-bold text-slate-800 whitespace-nowrap">
+                        {(() => {
+                          const partnerComms = Array.isArray(appointment?.payments)
+                            ? appointment.payments.flatMap((p) =>
+                                Array.isArray(p.sales_partner_commissions) ? p.sales_partner_commissions : []
+                              )
+                            : [];
 
-                        if (partnerComms.length > 0) {
-                          return (
-                            <div className="space-y-1">
-                              {partnerComms.map((c, cIdx) => (
-                                <div key={cIdx} className="flex items-center gap-1.5 text-[11px]">
-                                  <span className="font-semibold text-slate-700">{c.name || 'Partner'}</span>
-                                  <span className="text-emerald-700 font-bold">
-                                    ₹{Number(c.commission_amount || 0).toFixed(2)}
-                                  </span>
-                                  {c.percentage !== undefined && (
-                                    <span className="text-[10px] text-slate-400 font-normal">({c.percentage}%)</span>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          );
-                        }
+                          if (partnerComms.length > 0) {
+                            return (
+                              <div className="space-y-1">
+                                {partnerComms.map((c, cIdx) => (
+                                  <div key={cIdx} className="flex items-center gap-1.5 text-[11px]">
+                                    <span className="font-semibold text-slate-700">{c.name || 'Partner'}</span>
+                                    <span className="text-emerald-700 font-bold">
+                                      ₹{Number(c.commission_amount || 0).toFixed(2)}
+                                    </span>
+                                    {c.percentage !== undefined && (
+                                      <span className="text-[10px] text-slate-400 font-normal">({c.percentage}%)</span>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          }
 
-                        return `₹${Number(ses.staff_commission || 0).toFixed(2)}`;
-                      })()}
-                    </td>
+                          return `₹${Number(ses.staff_commission || 0).toFixed(2)}`;
+                        })()}
+                      </td>
+                    )}
 
                     {/* Status Badge (Read-Only for Admin - power given to Staff) */}
                     <td className="py-3 px-4 whitespace-nowrap">
@@ -1194,6 +1323,7 @@ export default function AdminMasterAppointmentDetailsPage() {
         session={rescheduleSession}
         staffList={staffList}
         inventoryProducts={inventoryProducts}
+        isCounselling={isCounselling}
         onSuccess={() => fetchDetails()}
       />
 

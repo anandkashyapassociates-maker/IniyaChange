@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AppointmentPayment;
 use App\Models\AppointmentSession;
 use App\Models\Clinic;
 use App\Models\Customer;
@@ -35,6 +36,7 @@ class AppointmentReportController extends Controller
             'customer:id,name,mobile,email,gender,age,address,image',
             'salesTeam:id,sales_code,name,email,mobile,department',
             'admin:id,name,email',
+            'payments:id,master_appointment_id,amount,service_discount,product_discount,payment_mode,payment_date,sales_partner_commissions',
             'sessions' => function ($q) {
                 $q->with([
                     'staff:id,staff_code,name,department,designation',
@@ -44,6 +46,13 @@ class AppointmentReportController extends Controller
                 ])->orderBy('session_number');
             },
         ]);
+
+        // Optional booking_type filter ('appointment' | 'counselling')
+        if ($bookingType = $request->input('booking_type')) {
+            if (in_array($bookingType, ['appointment', 'counselling'], true)) {
+                $query->where('booking_type', $bookingType);
+            }
+        }
 
         // Enforce clinic scoping strictly for logged-in admin, or clinic filter for superadmin
         if ($user && ! empty($user->clinic_id)) {
@@ -70,7 +79,11 @@ class AppointmentReportController extends Controller
                             ->orWhere('department', 'like', "%{$search}%");
                     })
                     ->orWhereHas('sessions', function ($sesQ) use ($search) {
-                        $sesQ->where('treatment_details', 'like', "%{$search}%");
+                        $sesQ->where('treatment_details', 'like', "%{$search}%")
+                            ->orWhereHas('staff', function ($stQ) use ($search) {
+                                $stQ->where('name', 'like', "%{$search}%")
+                                    ->orWhere('staff_code', 'like', "%{$search}%");
+                            });
                     });
             });
         }
@@ -108,7 +121,7 @@ class AppointmentReportController extends Controller
             }
         }
 
-        // 6. Payment Status Filter
+        // 6. Payment Status / Channel Filter
         if ($paymentStatus = $request->input('payment_status')) {
             if ($paymentStatus === 'paid') {
                 $query->whereHas('sessions', function ($sq) {
@@ -117,6 +130,14 @@ class AppointmentReportController extends Controller
             } elseif ($paymentStatus === 'unpaid') {
                 $query->whereDoesntHave('sessions', function ($sq) {
                     $sq->whereNotNull('payment_amount')->where('payment_amount', '>', 0);
+                });
+            } elseif (in_array($paymentStatus, ['cash', 'upi', 'card', 'bank'], true)) {
+                $query->where(function ($q) use ($paymentStatus) {
+                    $q->whereHas('payments', function ($pq) use ($paymentStatus) {
+                        $pq->where('payment_mode', $paymentStatus);
+                    })->orWhereHas('sessions', function ($sq) use ($paymentStatus) {
+                        $sq->where('payment_mode', $paymentStatus);
+                    });
                 });
             }
         }
@@ -149,8 +170,22 @@ class AppointmentReportController extends Controller
             ')
             ->first();
 
+        $paymentStats = AppointmentPayment::whereIn('master_appointment_id', $appointmentIds)
+            ->selectRaw('
+                COALESCE(SUM(amount), 0) as actual_paid,
+                COALESCE(SUM(COALESCE(service_discount, 0) + COALESCE(product_discount, 0)), 0) as total_discount
+            ')
+            ->first();
+
+        $totalActualPaid = (float) ($paymentStats->actual_paid ?? 0);
+        $totalDiscount = (float) ($paymentStats->total_discount ?? 0);
+        $hasPaymentsData = $totalActualPaid > 0 || $totalDiscount > 0;
+        $summaryActualPaid = $hasPaymentsData ? $totalActualPaid : (float) ($sessionStats->total_patient_paid ?? 0);
+        $totalDueBalance = max(0.0, round($totalFees - ($summaryActualPaid + $totalDiscount), 2));
+
         $partnerCommSum = 0.0;
-        $paymentsWithPartners = \App\Models\AppointmentPayment::whereNotNull('sales_partner_commissions')
+        $paymentsWithPartners = AppointmentPayment::whereIn('master_appointment_id', $appointmentIds)
+            ->whereNotNull('sales_partner_commissions')
             ->get(['id', 'sales_partner_commissions']);
         foreach ($paymentsWithPartners as $pmt) {
             if (! is_array($pmt->sales_partner_commissions)) {
@@ -173,6 +208,9 @@ class AppointmentReportController extends Controller
             'pending_sessions' => (int) ($sessionStats->pending_sessions ?? 0),
             'cancelled_sessions' => (int) ($sessionStats->cancelled_sessions ?? 0),
             'total_patient_paid' => (float) ($sessionStats->total_patient_paid ?? 0),
+            'total_actual_paid' => $summaryActualPaid,
+            'total_discount' => $totalDiscount,
+            'total_due_balance' => $totalDueBalance,
             'total_staff_commission' => round((float) ($sessionStats->total_staff_commission ?? 0) + $partnerCommSum, 2),
         ];
 
@@ -192,11 +230,12 @@ class AppointmentReportController extends Controller
             $cancelledCount = $sessions->where('status', AppointmentSession::STATUS_CANCELLED)->count();
 
             $totalPaid = (float) $sessions->sum('payment_amount');
+            $actualPaid = (float) $appointment->total_paid;
+            $discountAmt = (float) $appointment->total_discount;
+            $dueBalance = max(0.0, round((float) $appointment->appointment_fees - ($actualPaid + $discountAmt), 2));
             $totalCommission = (float) $sessions->sum('staff_commission');
 
-            // Include Partner's Commission from AppointmentPayments
-            $appointment->loadMissing('payments:id,master_appointment_id,sales_partner_commissions');
-            foreach ($appointment->payments as $pmt) {
+            foreach ($appointment->payments ?? [] as $pmt) {
                 if (! is_array($pmt->sales_partner_commissions)) {
                     continue;
                 }
@@ -236,6 +275,9 @@ class AppointmentReportController extends Controller
                 'cancelled' => $cancelledCount,
                 'overall_status' => $overallStatus,
                 'total_paid' => $totalPaid,
+                'actual_paid' => $actualPaid,
+                'total_discount' => $discountAmt,
+                'due_balance' => $dueBalance,
                 'total_commission' => $totalCommission,
             ];
 
@@ -284,6 +326,15 @@ class AppointmentReportController extends Controller
             if ($clinicId !== 'all' && ! empty($clinicId)) {
                 $query->whereHas('masterAppointment', function ($mq) use ($clinicId) {
                     $mq->where('clinic_id', $clinicId);
+                });
+            }
+        }
+
+        // Optional booking_type filter ('appointment' | 'counselling')
+        if ($bookingType = $request->input('booking_type')) {
+            if (in_array($bookingType, ['appointment', 'counselling'], true)) {
+                $query->whereHas('masterAppointment', function ($mq) use ($bookingType) {
+                    $mq->where('booking_type', $bookingType);
                 });
             }
         }
