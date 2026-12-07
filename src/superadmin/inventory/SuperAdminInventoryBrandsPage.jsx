@@ -70,7 +70,7 @@ export default function SuperAdminInventoryBrandsPage() {
       },
     },
     {
-      header: 'BRAND IDENTIFICATION',
+      header: 'SUB CATEGORY IDENTIFICATION',
       className: 'w-[32%]',
       render: (brand) => (
         <div className="flex items-center gap-3">
@@ -160,10 +160,10 @@ export default function SuperAdminInventoryBrandsPage() {
             </span>
           </div>
           <h1 className="text-xl sm:text-2xl font-bold font-display text-slate-900 tracking-tight mt-1.5">
-            Inventory Brands & Vendors
+            Inventory Sub Categories
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 font-normal mt-0.5 max-w-2xl leading-relaxed">
-            Monitor and govern all pharmaceutical manufacturers and medical supply brands created by clinic admins.
+            Monitor and govern all pharmaceutical manufacturers and medical supply sub categories created by clinic admins.
           </p>
         </div>
 
@@ -193,7 +193,7 @@ export default function SuperAdminInventoryBrandsPage() {
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              placeholder="Search brand name, slug, or profile description..."
+              placeholder="Search sub category name, slug, or profile description..."
               className="w-full pl-10 pr-4 py-2.5 text-xs bg-slate-50/80 hover:bg-slate-50 border border-slate-200 rounded-2xl focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 transition-all font-normal text-slate-900"
             />
           </div>

@@ -989,7 +989,7 @@ class MasterAppointmentController extends Controller
             $unallocatedService = $previousServiceSettled + $serviceSettled;
             $allocations = [];
 
-            foreach ($sessions as $session) {
+            foreach ($sessions->where('status', 'completed') as $session) {
                 $fee = (float) ($session->consultation_fee ?? $session->service?->price ?? 0.0);
                 $allocatedForThisSession = min($unallocatedService, $fee);
                 $sessionBalance = max(0.0, $fee - $allocatedForThisSession);

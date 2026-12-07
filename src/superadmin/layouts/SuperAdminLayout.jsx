@@ -732,7 +732,7 @@ export default function SuperAdminLayout() {
 
                   {/* 4. Brands */}
                   <NavLink
-                    to="/superadmin/inventory/brands"
+                    to="/superadmin/inventory/sub-categories"
                     end
                     onClick={() => setMobileMenuOpen(false)}
                     className={({ isActive }) =>
@@ -744,7 +744,7 @@ export default function SuperAdminLayout() {
                     }
                   >
                     <Award className="w-3.5 h-3.5 shrink-0" />
-                    <span>Brands</span>
+                    <span>Sub Categories</span>
                   </NavLink>
                 </div>
               )}

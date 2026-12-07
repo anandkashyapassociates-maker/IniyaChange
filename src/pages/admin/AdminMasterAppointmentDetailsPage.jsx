@@ -636,6 +636,109 @@ export default function AdminMasterAppointmentDetailsPage() {
         </div>
       )}
 
+      {/* STAFF COMMISSION BREAKDOWN (Single Card for all staff) */}
+      {!isCounselling && (() => {
+        const apptFees = Number(appointment?.appointment_fees || 0);
+        const savedPartners = Array.isArray(appointment?.sales_partners) ? appointment.sales_partners : [];
+        const payments = Array.isArray(appointment?.payments) ? appointment.payments : [];
+
+        const partnerMap = new Map();
+        savedPartners.forEach((sp) => {
+          const key = `${sp.partner_type || 'staff'}:${sp.partner_id}`;
+          const pct = Number(sp.service_percentage ?? sp.percentage ?? 0);
+          partnerMap.set(key, {
+            key,
+            name: sp.name || 'Staff',
+            code: sp.code || '',
+            pct,
+            totalComm: Number(((apptFees * pct) / 100).toFixed(2)),
+            paidComm: 0,
+          });
+        });
+
+        payments.forEach((p) => {
+          if (!Array.isArray(p.sales_partner_commissions)) return;
+          p.sales_partner_commissions.forEach((c) => {
+            const key = `${c.partner_type || 'staff'}:${c.partner_id}`;
+            const pct = Number(c.service_percentage ?? c.percentage ?? 0);
+            if (!partnerMap.has(key)) {
+              partnerMap.set(key, {
+                key,
+                name: c.name || 'Staff',
+                code: c.code || '',
+                pct,
+                totalComm: Number(((apptFees * pct) / 100).toFixed(2)),
+                paidComm: 0,
+              });
+            }
+            const entry = partnerMap.get(key);
+            entry.paidComm = Number((entry.paidComm + Number(c.commission_amount || 0)).toFixed(2));
+          });
+        });
+
+        const rows = Array.from(partnerMap.values());
+        if (rows.length === 0) return null;
+
+        return (
+          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center space-x-2">
+                <div className="p-2 bg-emerald-50 text-emerald-600 rounded-xl">
+                  <IndianRupee className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">Staff Commission Breakdown</h2>
+                  <p className="text-xs text-slate-500">
+                    Staff-wise total commission, paid commission, and remaining balance.
+                  </p>
+                </div>
+              </div>
+              <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
+                {rows.length} {rows.length === 1 ? 'Staff' : 'Staff Members'}
+              </span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    <th className="py-2.5 px-4">Staff Member</th>
+                    <th className="py-2.5 px-4 text-center">Commission %</th>
+                    <th className="py-2.5 px-4 text-right">Total Commission (₹)</th>
+                    <th className="py-2.5 px-4 text-right">Paid (₹)</th>
+                    <th className="py-2.5 px-4 text-right">Balance (₹)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {rows.map((r) => {
+                    const balanceComm = Math.max(0, Number((r.totalComm - r.paidComm).toFixed(2)));
+                    return (
+                      <tr key={r.key} className="hover:bg-slate-50/70 transition-colors">
+                        <td className="py-3 px-4 font-semibold text-slate-800">
+                          {r.name} {r.code ? <span className="text-slate-400 font-mono text-[11px]">({r.code})</span> : null}
+                        </td>
+                        <td className="py-3 px-4 text-center font-mono font-bold text-indigo-600">
+                          {r.pct}%
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">
+                          ₹{r.totalComm.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono font-bold text-emerald-600">
+                          ₹{r.paidComm.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono font-bold text-amber-600">
+                          ₹{balanceComm.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* SESSIONS TABLE */}
       <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 space-y-4">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -676,7 +779,7 @@ export default function AdminMasterAppointmentDetailsPage() {
                 <th className="py-3 px-4 min-w-[140px]">Executed By</th>
                 {!isCounselling && <th className="py-3 px-4 min-w-[150px] text-center">Used Products</th>}
                 <th className="py-3 px-4 min-w-[150px]">Clinic Branch</th>
-                {!isCounselling && <th className="py-3 px-4 whitespace-nowrap">Commission</th>}
+                {/* {!isCounselling && <th className="py-3 px-4 whitespace-nowrap">Commission</th>} */}
                 <th className="py-3 px-4 whitespace-nowrap">Status</th>
                 <th className="py-3 px-4 text-center whitespace-nowrap">Reassign Staff</th>
                 <th className="py-3 px-4 text-center whitespace-nowrap">Reschedule</th>
@@ -849,7 +952,7 @@ export default function AdminMasterAppointmentDetailsPage() {
                       })()}
                     </td>
 
-                    {/* Commission */}
+                    {/* Commission (Hidden)
                     {!isCounselling && (
                       <td className="py-3 px-4 text-xs font-bold text-slate-800 whitespace-nowrap">
                         {(() => {
@@ -881,6 +984,7 @@ export default function AdminMasterAppointmentDetailsPage() {
                         })()}
                       </td>
                     )}
+                    */}
 
                     {/* Status Badge (Read-Only for Admin - power given to Staff) */}
                     <td className="py-3 px-4 whitespace-nowrap">
