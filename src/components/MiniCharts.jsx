@@ -704,26 +704,61 @@ export function SplineAreaChart({
           </svg>
 
           {/* Premium Floating Tooltip on Hover */}
-          {activePoint && (
-            <div
-              className="absolute z-20 pointer-events-none transition-all duration-200 ease-out flex flex-col items-center"
-              style={{
-                left: `${(activePoint.x / w) * 100}%`,
-                top: `${(activePoint.y / h) * 100}%`,
-                transform: 'translate(-50%, -125%)',
-              }}
-            >
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white shadow-xl border border-slate-700/80 whitespace-nowrap">
-                <span className="text-[10px] font-bold text-cyan-400 font-mono uppercase tracking-wider">
-                  {activePoint.label}:
-                </span>
-                <span className="text-xs font-bold text-white font-sans tracking-tight tabular-nums">
-                  {activePoint.display || (isCurrency ? `₹${(activePoint.value || 0).toLocaleString('en-IN')}` : activePoint.value || 0)}
-                </span>
+          {activePoint && (() => {
+            const xPct = (activePoint.x / w) * 100;
+            const yPct = (activePoint.y / h) * 100;
+            const isNearRight = xPct > 78;
+            const isNearLeft = xPct < 22;
+            const isNearTop = yPct < 42;
+            const pillShiftX = isNearRight ? '-92%' : isNearLeft ? '-8%' : '-50%';
+            const formattedDisplay =
+              activePoint.display ||
+              (isCurrency
+                ? `₹${(activePoint.value || 0).toLocaleString('en-IN')}`
+                : activePoint.value || 0);
+
+            return (
+              <div
+                className="absolute z-20 pointer-events-none transition-all duration-200 ease-out"
+                style={{
+                  left: `${xPct}%`,
+                  top: `${yPct}%`,
+                  width: 0,
+                  height: 0,
+                }}
+              >
+                {/* Pointer diamond anchored strictly at dot center (0, ±10px) */}
+                <div
+                  className={`absolute left-0 w-2 h-2 bg-slate-900 z-10 ${
+                    isNearTop
+                      ? 'border-l border-t border-slate-700/80'
+                      : 'border-r border-b border-slate-700/80'
+                  }`}
+                  style={{
+                    top: isNearTop ? '11px' : '-19px',
+                    transform: 'translateX(-50%) rotate(45deg)',
+                  }}
+                />
+                {/* Floating label pill */}
+                <div
+                  className="absolute left-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white shadow-xl border border-slate-700/80 whitespace-nowrap"
+                  style={{
+                    top: isNearTop ? '15px' : '-15px',
+                    transform: isNearTop
+                      ? `translate(${pillShiftX}, 0)`
+                      : `translate(${pillShiftX}, -100%)`,
+                  }}
+                >
+                  <span className="text-[10px] font-bold text-cyan-400 font-mono uppercase tracking-wider">
+                    {activePoint.label}:
+                  </span>
+                  <span className="text-xs font-bold text-white font-sans tracking-tight tabular-nums">
+                    {formattedDisplay}
+                  </span>
+                </div>
               </div>
-              <div className="w-2 h-2 bg-slate-900 rotate-45 -mt-1 border-r border-b border-slate-700/80" />
-            </div>
-          )}
+            );
+          })()}
         </div>
 
         {/* X-Axis Months Navigation Row */}
