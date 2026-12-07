@@ -21,6 +21,7 @@ import {
   Activity,
   ShieldCheck,
   User,
+  ShoppingBag,
 } from 'lucide-react';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 import staffPaymentService from '../../../services/staffPaymentService';
@@ -51,6 +52,8 @@ export default function StaffPaymentsReportPage() {
     total_vouchers_count: 0,
     total_session_commission: 0,
     completed_sessions_count: 0,
+    total_product_commission: 0,
+    product_commissions_count: 0,
   });
   const [staffInfo, setStaffInfo] = useState(null);
   const [payoutsPagination, setPayoutsPagination] = useState({
@@ -85,6 +88,19 @@ export default function StaffPaymentsReportPage() {
   const [sessionStatus, setSessionStatus] = useState('all');
   const [sessionDatePreset, setSessionDatePreset] = useState('all');
   const [sessionPage, setSessionPage] = useState(1);
+
+  // Retail Product Commissions State
+  const [productSales, setProductSales] = useState([]);
+  const [productsPagination, setProductsPagination] = useState({
+    current_page: 1,
+    last_page: 1,
+    total: 0,
+    per_page: 15,
+  });
+  const [isLoadingProducts, setIsLoadingProducts] = useState(false);
+  const [productSearch, setProductSearch] = useState('');
+  const [productDatePreset, setProductDatePreset] = useState('all');
+  const [productPage, setProductPage] = useState(1);
 
   // Modal State
   const [selectedPayout, setSelectedPayout] = useState(null);
@@ -158,6 +174,33 @@ export default function StaffPaymentsReportPage() {
     }
   }, [sessionPage, sessionSearch, sessionStatus, sessionDatePreset]);
 
+  // Fetch Product Commissions
+  const fetchProductCommissions = useCallback(async () => {
+    setIsLoadingProducts(true);
+    try {
+      const params = {
+        page: productPage,
+        per_page: 15,
+        search: productSearch.trim() || undefined,
+        date: productDatePreset !== 'all' ? productDatePreset : undefined,
+      };
+      const res = await staffPaymentService.getProductCommissions(params);
+      if (res && res.product_sales) {
+        setProductSales(res.product_sales.data || []);
+        setProductsPagination({
+          current_page: res.product_sales.current_page || 1,
+          last_page: res.product_sales.last_page || 1,
+          total: res.product_sales.total || 0,
+          per_page: res.product_sales.per_page || 15,
+        });
+      }
+    } catch (err) {
+      console.error('Failed to load product commissions:', err);
+    } finally {
+      setIsLoadingProducts(false);
+    }
+  }, [productPage, productSearch, productDatePreset]);
+
   // Initial load & Tab switch effect
   useEffect(() => {
     fetchPayouts();
@@ -166,8 +209,10 @@ export default function StaffPaymentsReportPage() {
   useEffect(() => {
     if (activeTab === 'sessions') {
       fetchSessions();
+    } else if (activeTab === 'products') {
+      fetchProductCommissions();
     }
-  }, [activeTab, fetchSessions]);
+  }, [activeTab, fetchSessions, fetchProductCommissions]);
 
   // View Voucher Details
   const handleViewVoucher = async (payoutItem) => {
@@ -209,6 +254,16 @@ export default function StaffPaymentsReportPage() {
   const hasSessionFilters = Boolean(
     sessionSearch || sessionStatus !== 'all' || sessionDatePreset !== 'all'
   );
+
+  const hasProductFilters = Boolean(
+    productSearch || productDatePreset !== 'all'
+  );
+
+  const handleResetProductFilters = () => {
+    setProductSearch('');
+    setProductDatePreset('all');
+    setProductPage(1);
+  };
 
   // If logged-in user is not staff, redirect
   if (user && !isStaff) {
@@ -255,12 +310,13 @@ export default function StaffPaymentsReportPage() {
             type="button"
             onClick={() => {
               if (activeTab === 'payouts') fetchPayouts();
-              else fetchSessions();
+              else if (activeTab === 'sessions') fetchSessions();
+              else fetchProductCommissions();
             }}
             className="flex-1 sm:flex-none inline-flex items-center justify-center space-x-2 px-4 py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
             title="Refresh payments data"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${(isLoadingPayouts || isLoadingSessions) ? 'animate-spin text-blue-600' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${(isLoadingPayouts || isLoadingSessions || isLoadingProducts) ? 'animate-spin text-blue-600' : ''}`} />
             <span>Refresh</span>
           </button>
         </div>
@@ -311,7 +367,7 @@ export default function StaffPaymentsReportPage() {
           </div>
         </div>
 
-        {/* Clinical Session Earnings */}
+        {/* Clinical Session & Product Earnings */}
         <div className="bg-white p-5 rounded-2xl border border-blue-100/80 shadow-xs relative overflow-hidden group hover:shadow-md transition-all">
           <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-blue-500/10 to-indigo-500/0 rounded-bl-full pointer-events-none" />
           <div className="flex items-center justify-between mb-3">
@@ -323,12 +379,15 @@ export default function StaffPaymentsReportPage() {
             </span>
           </div>
           <div className="text-2xl sm:text-3xl font-black text-blue-700 tracking-tight">
-            ₹{Number(summary.total_session_commission || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            ₹{(Number(summary.total_session_commission || 0) + Number(summary.total_product_commission || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </div>
-          <p className="text-xs font-semibold text-slate-500 mt-1">Clinical Services Earnings</p>
-          <div className="mt-2 text-[11px] text-blue-600 font-medium flex items-center gap-1.5">
-            <Stethoscope className="w-3 h-3 text-blue-500" />
-            <span>From {summary.completed_sessions_count || 0} completed OPD services</span>
+          <p className="text-xs font-semibold text-slate-500 mt-1">Total Commission Earnings</p>
+          <div className="mt-2 text-[11px] text-blue-600 font-medium flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span>Services: ₹{Number(summary.total_session_commission || 0).toLocaleString('en-IN')}</span>
+            <span>•</span>
+            <span className="text-emerald-700 font-semibold">
+              Products: ₹{Number(summary.total_product_commission || 0).toLocaleString('en-IN')} ({summary.product_commissions_count || 0})
+            </span>
           </div>
         </div>
 
@@ -390,6 +449,24 @@ export default function StaffPaymentsReportPage() {
             activeTab === 'sessions' ? 'bg-blue-700 text-white' : 'bg-slate-200 text-slate-700'
           }`}>
             {summary.completed_sessions_count || 0}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('products')}
+          className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${
+            activeTab === 'products'
+              ? 'bg-emerald-600 text-white shadow-xs'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+          }`}
+        >
+          <ShoppingBag className="w-4 h-4" />
+          <span>Product Commissions</span>
+          <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${
+            activeTab === 'products' ? 'bg-emerald-700 text-white' : 'bg-slate-200 text-slate-700'
+          }`}>
+            {summary.product_commissions_count || 0}
           </span>
         </button>
       </div>
@@ -483,6 +560,7 @@ export default function StaffPaymentsReportPage() {
               >
                 <option value="">All Statuses</option>
                 <option value="completed">Completed</option>
+                <option value="partial">Partial</option>
                 <option value="pending">Pending</option>
               </select>
 
@@ -552,11 +630,16 @@ export default function StaffPaymentsReportPage() {
                     return (
                       <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
                         <td className="py-3 px-3.5 text-center font-mono text-slate-400">{rowNumber}</td>
-                        <td className="py-3 px-4 font-mono font-bold text-slate-800">
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/80 text-[11px]">
+                        <td className="py-3 px-4">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/80 font-mono font-bold text-[11px]">
                             <FileText className="w-3 h-3 text-amber-600" />
                             {item.payout_number}
                           </span>
+                          {item.note && (
+                            <p className="text-[11px] text-slate-500 mt-1 max-w-[240px] truncate" title={item.note}>
+                              {item.note}
+                            </p>
+                          )}
                         </td>
                         <td className="py-3 px-4 text-slate-700 whitespace-nowrap">
                           {item.payout_date ? (
@@ -610,7 +693,9 @@ export default function StaffPaymentsReportPage() {
                             className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
                               item.status === 'completed'
                                 ? 'bg-teal-50 text-teal-700 border border-teal-200'
-                                : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                : item.status === 'partial'
+                                  ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                  : 'bg-rose-50 text-rose-700 border border-rose-200'
                             }`}
                           >
                             {item.status || 'Completed'}
@@ -887,6 +972,199 @@ export default function StaffPaymentsReportPage() {
                   type="button"
                   disabled={sessionsPagination.current_page >= sessionsPagination.last_page}
                   onClick={() => setSessionPage((p) => p + 1)}
+                  className="p-1.5 rounded-lg border border-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 transition-colors"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* 5B. TAB 3: RETAIL PRODUCT COMMISSIONS BREAKDOWN          */}
+      {/* ======================================================== */}
+      {activeTab === 'products' && (
+        <div className="bg-white rounded-2xl p-5 shadow-xs border border-slate-100 space-y-4">
+          {/* Filters Bar */}
+          <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={productSearch}
+                onChange={(e) => {
+                  setProductSearch(e.target.value);
+                  setProductPage(1);
+                }}
+                placeholder="Search receipt #, patient, product name..."
+                className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={productDatePreset}
+                onChange={(e) => {
+                  setProductDatePreset(e.target.value);
+                  setProductPage(1);
+                }}
+                className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 transition-colors"
+              >
+                <option value="all">All Dates</option>
+                <option value="today">Today&apos;s Sales</option>
+                <option value="this_month">This Month</option>
+              </select>
+
+              {hasProductFilters && (
+                <button
+                  type="button"
+                  onClick={handleResetProductFilters}
+                  className="px-2.5 py-2 text-xs font-semibold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100/80 border border-rose-200/60 rounded-xl transition-all flex items-center gap-1 cursor-pointer shadow-2xs"
+                  title="Reset filters"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Product Commissions Table */}
+          <div className="overflow-x-auto rounded-xl border border-slate-200">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-50/80 text-slate-600 border-b border-slate-200 uppercase font-semibold text-[10px] tracking-wider">
+                  <th className="py-3 px-3.5 w-12 text-center">Sr.</th>
+                  <th className="py-3 px-4">Receipt &amp; Date</th>
+                  <th className="py-3 px-4">Patient</th>
+                  <th className="py-3 px-4">Products</th>
+                  <th className="py-3 px-4 text-right">Bill Paid (₹)</th>
+                  <th className="py-3 px-4 text-center">Comm (%)</th>
+                  <th className="py-3 px-4 text-right">Earned Comm (₹)</th>
+                  <th className="py-3 px-4 text-center">Bill Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {isLoadingProducts ? (
+                  <tr>
+                    <td colSpan="8" className="py-12 text-center text-slate-400">
+                      <div className="flex flex-col items-center justify-center gap-2">
+                        <RefreshCw className="w-6 h-6 animate-spin text-emerald-500" />
+                        <span className="text-xs font-medium">Loading retail product commissions...</span>
+                      </div>
+                    </td>
+                  </tr>
+                ) : productSales.length === 0 ? (
+                  <tr>
+                    <td colSpan="8" className="py-12 text-center text-slate-400">
+                      <div className="flex flex-col items-center justify-center gap-2">
+                        <ShoppingBag className="w-8 h-8 text-slate-300 stroke-[1.5]" />
+                        <span className="font-semibold text-slate-600">No retail product commissions found</span>
+                        <span className="text-xs text-slate-400">
+                          {hasProductFilters
+                            ? 'Try modifying search or date filters.'
+                            : 'Retail product bills where you are assigned Staff Commission will appear here.'}
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                  productSales.map((sale, idx) => {
+                    const rowNumber = (productsPagination.current_page - 1) * productsPagination.per_page + (idx + 1);
+                    const totalBill = Number(sale.total_amount || 0);
+                    const paidBill = Number(sale.paid_amount || 0);
+                    const commPct = Number(sale.staff_commission_percentage || 0);
+                    const commAmt = Number(sale.staff_commission_amount || 0);
+                    const itemsSummary = Array.isArray(sale.items)
+                      ? sale.items.map((it) => `${it.product_name} × ${it.quantity}`).join(', ')
+                      : '—';
+
+                    return (
+                      <tr key={sale.id} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="py-3 px-3.5 text-center font-mono text-slate-400">{rowNumber}</td>
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <span className="font-mono font-bold text-slate-800 block">
+                            {sale.receipt_number}
+                          </span>
+                          <span className="text-[11px] text-slate-500">
+                            {sale.sale_date
+                              ? new Date(sale.sale_date).toLocaleDateString('en-GB', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  year: 'numeric',
+                                })
+                              : '—'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <p className="font-semibold text-slate-800">{sale.customer?.name || '—'}</p>
+                          {sale.customer?.mobile && (
+                            <p className="text-[11px] text-slate-400 font-mono">{sale.customer.mobile}</p>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 max-w-[240px]">
+                          <p className="text-slate-700 truncate" title={itemsSummary}>
+                            {itemsSummary}
+                          </p>
+                          <p className="text-[10px] text-slate-400 font-mono">
+                            Bill Total: ₹{totalBill.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          </p>
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono font-semibold text-slate-700">
+                          ₹{paidBill.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="py-3 px-4 text-center font-mono font-bold text-indigo-600">
+                          {commPct > 0 ? `${commPct}%` : '—'}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono font-bold text-emerald-700 text-sm">
+                          ₹{commAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="py-3 px-4 text-center">
+                          <span
+                            className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                              sale.payment_status === 'paid'
+                                ? 'bg-teal-50 text-teal-700 border border-teal-200'
+                                : sale.payment_status === 'partial'
+                                  ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                  : 'bg-rose-50 text-rose-700 border border-rose-200'
+                            }`}
+                          >
+                            {sale.payment_status || 'paid'}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {productsPagination.total > 0 && (
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 text-xs text-slate-500">
+              <div>
+                Showing {(productsPagination.current_page - 1) * productsPagination.per_page + 1} to{' '}
+                {Math.min(productsPagination.current_page * productsPagination.per_page, productsPagination.total)} of{' '}
+                {productsPagination.total} retail product bills
+              </div>
+              <div className="flex items-center space-x-1">
+                <button
+                  type="button"
+                  disabled={productsPagination.current_page <= 1}
+                  onClick={() => setProductPage((p) => Math.max(1, p - 1))}
+                  className="p-1.5 rounded-lg border border-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 transition-colors"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <span className="px-3 py-1 font-semibold text-slate-700">
+                  Page {productsPagination.current_page} of {productsPagination.last_page}
+                </span>
+                <button
+                  type="button"
+                  disabled={productsPagination.current_page >= productsPagination.last_page}
+                  onClick={() => setProductPage((p) => p + 1)}
                   className="p-1.5 rounded-lg border border-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 transition-colors"
                 >
                   <ChevronRight className="w-4 h-4" />

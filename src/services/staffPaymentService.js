@@ -18,6 +18,14 @@ export const staffPaymentService = {
   },
 
   /**
+   * Get paginated retail product sale commissions breakdown for the logged-in staff member.
+   */
+  async getProductCommissions(params = {}) {
+    const response = await adminApi.get('/admin/my-payments/products', { params });
+    return response.data;
+  },
+
+  /**
    * Get single payout voucher detail for staff member.
    */
   async getVoucherDetails(id) {

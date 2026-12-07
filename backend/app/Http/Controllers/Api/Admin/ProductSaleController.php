@@ -8,6 +8,7 @@ use App\Models\Clinic;
 use App\Models\Customer;
 use App\Models\InventoryProduct;
 use App\Models\InventoryStockLog;
+use App\Models\Payout;
 use App\Models\ProductSale;
 use App\Models\ProductSaleItem;
 use App\Models\ProductSalePayment;
@@ -425,6 +426,12 @@ class ProductSaleController extends Controller
                 ]);
             }
 
+            $this->createPendingStaffPayouts(
+                $salesPartnerCommissions,
+                $saleDate,
+                "Product Commission for {$sale->receipt_number} ({$customer->name})"
+            );
+
             $now = Carbon::now();
             $logTimestamp = Carbon::parse($saleDate)->setTimeFrom($now);
 
@@ -642,6 +649,12 @@ class ProductSaleController extends Controller
                 'sales_partner_commissions' => ! empty($finalCommissions) ? $finalCommissions : null,
             ]);
 
+            $this->createPendingStaffPayouts(
+                $installmentCommissions,
+                $paymentDate,
+                "Product Commission for {$sale->receipt_number} (Installment {$receiptNumber})"
+            );
+
             return [$payment, $sale];
         });
 
@@ -662,5 +675,29 @@ class ProductSaleController extends Controller
             'payment' => $payment->load('admin:id,name,email'),
             'sale' => $sale->fresh($this->saleWithRelations()),
         ], 201);
+    }
+
+    /**
+     * Create pending staff Payout entries matching Appointment Collection flow so Super Admin can disburse them.
+     */
+    private function createPendingStaffPayouts(array $partnerCommissions, string $payoutDate, string $note): void
+    {
+        foreach ($partnerCommissions as $sp) {
+            if (($sp['partner_type'] ?? null) === 'staff' && (float) ($sp['commission_amount'] ?? 0) > 0) {
+                $commAmt = round((float) $sp['commission_amount'], 2);
+                Payout::create([
+                    'payout_number' => Payout::generateUniqueNumber(Payout::TYPE_STAFF),
+                    'payout_type' => Payout::TYPE_STAFF,
+                    'staff_id' => (int) $sp['partner_id'],
+                    'total_amount' => $commAmt,
+                    'paid_amount' => 0,
+                    'balance_amount' => $commAmt,
+                    'amount' => 0,
+                    'payout_date' => $payoutDate,
+                    'status' => Payout::STATUS_PENDING,
+                    'note' => $note,
+                ]);
+            }
+        }
     }
 }
