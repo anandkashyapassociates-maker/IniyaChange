@@ -222,6 +222,11 @@ export default function StaffAppointmentDetailsPage() {
   const sessionImage = getImageUrl(session.image_url || session.image);
   const masterImage = getImageUrl(master.image_url || master.image);
   const isStatusLocked = session.status === 'completed' || session.status === 'cancelled';
+  const isCounselling =
+    master.booking_type === 'counselling' ||
+    String(master.appointment_number || '').startsWith('CNS-') ||
+    String(session.treatment_details || '').trim().toLowerCase() === 'counselling consultation' ||
+    String(session.service?.name || '').trim().toLowerCase() === 'counselling consultation';
 
   return (
     <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 space-y-6">
@@ -489,7 +494,8 @@ export default function StaffAppointmentDetailsPage() {
         </div>
       </div>
 
-      {/* Consumables Fillers Product Usage (Searchable) */}
+      {/* Consumables Fillers Product Usage (Searchable - hidden for Counselling Consultation) */}
+      {!isCounselling && (
       <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-4">
         <div className="flex items-center justify-between pb-2 border-b border-slate-100">
           <div className="flex items-center gap-2">
@@ -663,6 +669,7 @@ export default function StaffAppointmentDetailsPage() {
           </div>
         )}
       </div>
+      )}
 
       {/* Clinical Treatment & Consumables Allocated */}
       <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-4">
@@ -725,6 +732,7 @@ export default function StaffAppointmentDetailsPage() {
       {/* ======================================================== */}
       {/* IMAGES SECTION: VIEW & ZOOM ONLY (VIEW-ONLY FOR STAFF)   */}
       {/* ======================================================== */}
+      {!isCounselling && (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {/* Session Clinical Image (appointment_sessions.image) */}
         {/* Service Clinical Photo Card (Hidden)
@@ -854,6 +862,7 @@ export default function StaffAppointmentDetailsPage() {
           </div>
         </div>
       </div>
+      )}
 
       {/* ======================================================== */}
       {/* BOTTOM ACTION BAR: EASY ACCESS TO UPDATE STATUS / CLOSE  */}

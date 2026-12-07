@@ -428,14 +428,16 @@ export default function AdminAppointmentCollectionPage() {
             <Eye className="w-3.5 h-3.5 text-indigo-600" />
             <span>{isCounselling ? 'Counselling Details' : 'Appointment Details'}</span>
           </Link>
-          <button
-            type="button"
-            onClick={() => setReceiptModal({ isOpen: true, payment: null, type: 'master' })}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition-all shadow-2xs cursor-pointer"
-          >
-            <Printer className="w-3.5 h-3.5" />
-            <span>Master Receipt</span>
-          </button>
+          {totalPaid > 0 && (
+            <button
+              type="button"
+              onClick={() => setReceiptModal({ isOpen: true, payment: null, type: 'master' })}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition-all shadow-2xs cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>Master Receipt</span>
+            </button>
+          )}
         </div>
       </div>
 

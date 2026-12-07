@@ -8,7 +8,6 @@ import {
   RefreshCw,
   Eye,
   Edit,
-  Trash2,
   Tag,
   Bookmark,
   Boxes,
@@ -231,20 +230,11 @@ export default function AdminProductsPage() {
     },
     {
       header: 'SUB-CATEGORY',
-      className: 'w-[14%]',
+      className: 'w-[16%]',
       render: (p) => (
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-indigo-50/70 text-indigo-700 border border-indigo-200/60 max-w-full">
           <Bookmark className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
           <span className="truncate">{p.brand?.name || 'None'}</span>
-        </span>
-      ),
-    },
-    {
-      header: 'TYPE',
-      className: 'w-[12%]',
-      render: (p) => (
-        <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200/70 font-mono">
-          {p.display_product_type}
         </span>
       ),
     },
@@ -273,7 +263,6 @@ export default function AdminProductsPage() {
       className: 'w-[12%] text-right',
       render: (p, index) => {
         const isOwner = Number(p.created_by_admin_id) === Number(user?.id);
-        const isInUse = Boolean(p.is_used);
 
         return (
           <div className="flex items-center justify-end gap-1.5">
@@ -288,37 +277,13 @@ export default function AdminProductsPage() {
               <Eye className="w-3.5 h-3.5" />
             </button>
             {isOwner ? (
-              <>
-                <Link
-                  to={`/admin/inventory/products/${p.id}/edit`}
-                  className="p-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 hover:border-indigo-200 transition-all cursor-pointer shadow-2xs hover:shadow-xs"
-                  title="Edit Product"
-                >
-                  <Edit className="w-3.5 h-3.5" />
-                </Link>
-                {isInUse ? (
-                  <span
-                    className="p-1.5 rounded-xl border border-slate-200 bg-white text-slate-300 cursor-not-allowed inline-flex items-center"
-                    title="Product is in use. Cannot be deleted."
-                  >
-                    <Trash2 className="w-3.5 h-3.5 opacity-40" />
-                  </span>
-                ) : (
-                  <button
-                    onClick={() =>
-                      setDeleteDialog({
-                        isOpen: true,
-                        product: p,
-                        isLoading: false,
-                      })
-                    }
-                    className="p-1.5 rounded-xl border border-rose-200 bg-white text-rose-600 hover:text-white hover:bg-rose-600 hover:border-rose-600 transition-all cursor-pointer shadow-2xs hover:shadow-xs"
-                    title="Delete Product"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </>
+              <Link
+                to={`/admin/inventory/products/${p.id}/edit`}
+                className="p-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 hover:border-indigo-200 transition-all cursor-pointer shadow-2xs hover:shadow-xs"
+                title="Edit Product"
+              >
+                <Edit className="w-3.5 h-3.5" />
+              </Link>
             ) : (
               <span
                 className="p-1.5 rounded-xl text-slate-400 inline-flex items-center cursor-not-allowed"

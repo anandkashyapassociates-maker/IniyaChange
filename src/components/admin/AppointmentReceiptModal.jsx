@@ -589,7 +589,7 @@ export default function AppointmentReceiptModal({
                       <th className="py-2 px-2.5 text-center w-12 whitespace-nowrap">S.NO.</th>
                       <th className="py-2 px-3">Treatment / Procedure Details</th>
                       <th className="py-2 px-3">Scheduled Date & Time</th>
-                      <th className="py-2 px-3">Doctor / Specialist</th>
+                      {isSessionType && <th className="py-2 px-3">Doctor / Specialist</th>}
                       <th className="py-2 px-2.5 text-center">Status</th>
                       <th className="py-2 px-3 text-right">Fee (₹)</th>
                     </tr>
@@ -671,8 +671,6 @@ export default function AppointmentReceiptModal({
                       /* Full Master Appointment Sessions Breakdown */
                       sessions.map((ses) => {
                         const fee = Number(ses.consultation_fee ?? ses.service?.price ?? ses.payment_amount ?? 0);
-                        const sesDoctor = getSessionPractitioner(ses);
-                        const sesStaffReassigned = isPractitionerReassigned(ses);
                         const sesDateTimeRescheduled = isDateTimeRescheduled(ses);
                         return (
                           <tr key={ses.id}>
@@ -698,19 +696,6 @@ export default function AppointmentReceiptModal({
                               {sesDateTimeRescheduled && (
                                 <span className="inline-block mt-0.5 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-indigo-700 bg-indigo-50 border border-indigo-200 rounded">
                                   Rescheduled
-                                </span>
-                              )}
-                            </td>
-                            <td className="py-2 px-3">
-                              <div className="font-medium text-slate-900">
-                                {sesDoctor?.name || 'Unassigned'}
-                              </div>
-                              <div className="text-slate-400 text-[9px]">
-                                {[sesDoctor?.department, sesDoctor?.staff_code].filter(Boolean).join(' • ')}
-                              </div>
-                              {sesStaffReassigned && (
-                                <span className="inline-block mt-0.5 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-teal-700 bg-teal-50 border border-teal-200 rounded">
-                                  Reassigned{ses.staff?.name ? ` (Prev: ${ses.staff.name})` : ''}
                                 </span>
                               )}
                             </td>

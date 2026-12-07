@@ -237,7 +237,8 @@ export default function SellingProductBillingHistoryPage() {
       header: 'ACTION',
       className: 'w-[14%] text-right',
       render: (s) => {
-        const dueAmt = Math.max(0, Number(s.total_amount || 0) - Number(s.paid_amount || 0));
+        const paidAmt = Number(s.paid_amount || 0);
+        const dueAmt = Math.max(0, Number(s.total_amount || 0) - paidAmt);
         return (
           <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
             {dueAmt > 0.01 && (
@@ -250,14 +251,16 @@ export default function SellingProductBillingHistoryPage() {
                 <span>Collect Due</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setReceiptModal({ isOpen: true, sale: s })}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>Receipt</span>
-            </button>
+            {paidAmt > 0 && (
+              <button
+                type="button"
+                onClick={() => setReceiptModal({ isOpen: true, sale: s })}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Receipt</span>
+              </button>
+            )}
           </div>
         );
       },
