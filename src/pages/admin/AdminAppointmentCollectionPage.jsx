@@ -64,6 +64,7 @@ export default function AdminAppointmentCollectionPage() {
   ]);
   const [showPartnerCommission, setShowPartnerCommission] = useState(false);
   const [commissionModalSession, setCommissionModalSession] = useState(null);
+  const [sessionCommissionChoices, setSessionCommissionChoices] = useState({});
   const [openDropdownIdx, setOpenDropdownIdx] = useState(null);
   const [partnerSearch, setPartnerSearch] = useState('');
 
@@ -174,6 +175,11 @@ export default function AdminAppointmentCollectionPage() {
             }));
             setSalesPartnerRows([...savedRows, { partnerUid: '', servicePercentage: '' }]);
             setShowPartnerCommission(true);
+            const initChoices = {};
+            savedRows.forEach((sr) => {
+              if (sr.session_id) initChoices[sr.session_id] = 'give';
+            });
+            setSessionCommissionChoices((prev) => ({ ...initChoices, ...prev }));
           }
         } else {
           const fallbackDir = location.pathname.startsWith('/admin/counselling')
@@ -339,6 +345,17 @@ export default function AdminAppointmentCollectionPage() {
         `Service received + discount (₹${svcSettledNow.toLocaleString('en-IN')}) exceeds the remaining service balance of ₹${serviceBalanceRemaining.toLocaleString('en-IN')}.`
       );
       return;
+    }
+
+    if (!isCounselling && totalPaid <= 0 && liveServiceAllocation.length > 0) {
+      const missingComm = liveServiceAllocation.some((s) => {
+        const hasStaff = salesPartnerRows.slice(0, -1).some((r) => Number(r.session_id) === Number(s.id));
+        return !hasStaff && sessionCommissionChoices[s.id] !== 'none';
+      });
+      if (missingComm) {
+        toast.error('Please click "Add Commission" and choose Give Staff\'s Commission or No Staff\'s Commission for all services.');
+        return;
+      }
     }
 
     // Build sales_partners payload from filled rows (only when not in counselling mode)
@@ -1058,23 +1075,35 @@ export default function AdminAppointmentCollectionPage() {
                           const sessPartners = salesPartnerRows
                             .slice(0, -1)
                             .filter((r) => Number(r.session_id) === Number(item.id));
+                          const choice = sessionCommissionChoices[item.id];
+                          const isGiven = sessPartners.length > 0;
+                          const isNone = !isGiven && choice === 'none';
+
                           return (
                             <button
                               type="button"
                               onClick={() => {
                                 setCommissionModalSession(item);
-                                setShowPartnerCommission(sessPartners.length > 0);
+                                setShowPartnerCommission(isGiven || choice === 'give');
                                 setOpenDropdownIdx(null);
                                 setPartnerSearch('');
                               }}
-                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer ${
-                                sessPartners.length > 0
-                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-emerald-400 hover:text-emerald-700'
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                                isGiven
+                                  ? 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700 shadow-xs'
+                                  : isNone
+                                    ? 'bg-slate-800 text-white border-slate-800 hover:bg-slate-900 shadow-xs'
+                                    : 'bg-rose-50 text-rose-700 border-rose-300 ring-2 ring-rose-400/40 hover:bg-rose-100'
                               }`}
                             >
                               <Users className="w-3 h-3" />
-                              <span>{sessPartners.length > 0 ? `Commission (${sessPartners.length})` : 'Commission'}</span>
+                              <span>
+                                {isGiven
+                                  ? `Commission (${sessPartners.length})`
+                                  : isNone
+                                    ? 'No Commission'
+                                    : 'Add Commission'}
+                              </span>
                             </button>
                           );
                         })()}
@@ -1089,6 +1118,17 @@ export default function AdminAppointmentCollectionPage() {
       </div>
         </>
       )}
+
+      {!isCounselling &&
+        totalPaid <= 0 &&
+        liveServiceAllocation.some((s) => {
+          const hasStaff = salesPartnerRows.slice(0, -1).some((r) => Number(r.session_id) === Number(s.id));
+          return !hasStaff && sessionCommissionChoices[s.id] !== 'none';
+        }) && (
+          <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2 shadow-2xs">
+            <span>Please click &ldquo;Add Commission&rdquo; for each service to select Give Staff&apos;s Commission or No Staff&apos;s Commission.</span>
+          </div>
+        )}
 
       {/* ============================================================ */}
       {/* CARD 4: NEW PAYMENT TRANSACTION                              */}
@@ -1275,7 +1315,12 @@ export default function AdminAppointmentCollectionPage() {
               </button>
               <button
                 type="submit"
-                disabled={isSubmitting || !hasLiveSettlement || exceedsServiceDue || (!isCounselling && sessions.length > 0 && !sessions.some((s) => s.status === 'completed'))}
+                disabled={
+                  isSubmitting ||
+                  !hasLiveSettlement ||
+                  exceedsServiceDue ||
+                  (!isCounselling && sessions.length > 0 && !sessions.some((s) => s.status === 'completed'))
+                }
                 className="inline-flex items-center gap-2 px-6 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 rounded-xl transition-all shadow-sm hover:shadow disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 <ReceiptIndianRupee className="w-4 h-4" />
@@ -1482,7 +1527,10 @@ export default function AdminAppointmentCollectionPage() {
                   <div className="flex flex-wrap items-center gap-3">
                     <button
                       type="button"
-                      onClick={() => setShowPartnerCommission(true)}
+                      onClick={() => {
+                        setShowPartnerCommission(true);
+                        setSessionCommissionChoices((prev) => ({ ...prev, [sessId]: 'give' }));
+                      }}
                       className={`px-4 py-2 rounded-2xl text-xs font-bold border transition-all cursor-pointer ${
                         showPartnerCommission
                           ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
@@ -1497,9 +1545,10 @@ export default function AdminAppointmentCollectionPage() {
                       onClick={() => {
                         if (sessPartnersWithIdx.length > 0) return;
                         setShowPartnerCommission(false);
+                        setSessionCommissionChoices((prev) => ({ ...prev, [sessId]: 'none' }));
                       }}
                       className={`px-4 py-2 rounded-2xl text-xs font-bold border transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
-                        !showPartnerCommission
+                        !showPartnerCommission && sessionCommissionChoices[sessId] === 'none'
                           ? 'bg-slate-800 text-white border-slate-800 shadow-sm'
                           : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'
                       }`}
