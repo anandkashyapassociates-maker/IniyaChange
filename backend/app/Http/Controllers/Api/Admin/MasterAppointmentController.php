@@ -768,6 +768,7 @@ class MasterAppointmentController extends Controller
         $masterAppointment = MasterAppointment::findOrFail($id);
 
         $validated = $request->validate([
+            'session_id' => ['nullable', 'integer'],
             'partner_type' => ['required', 'string', 'in:sales_team,staff'],
             'partner_id' => ['required', 'integer', 'min:1'],
             'name' => ['nullable', 'string', 'max:255'],
@@ -777,36 +778,42 @@ class MasterAppointmentController extends Controller
         ]);
 
         $partners = is_array($masterAppointment->sales_partners) ? $masterAppointment->sales_partners : [];
+        $reqSessionId = isset($validated['session_id']) ? (int) $validated['session_id'] : null;
 
-        // Prevent duplicate partner
+        // Prevent duplicate partner (per session)
         foreach ($partners as $existing) {
+            $existingSessionId = isset($existing['session_id']) ? (int) $existing['session_id'] : null;
             if (
-                ($existing['partner_type'] ?? null) === $validated['partner_type']
+                $existingSessionId === $reqSessionId
+                && ($existing['partner_type'] ?? null) === $validated['partner_type']
                 && (int) ($existing['partner_id'] ?? 0) === (int) $validated['partner_id']
             ) {
                 return response()->json([
                     'status' => false,
-                    'message' => 'This partner is already added.',
+                    'message' => 'This partner is already added for this service.',
                 ], 422);
             }
         }
 
-        // Prevent total commission > 100%
+        // Prevent total commission > 100% (per session)
         $newPct = round((float) ($validated['service_percentage'] ?? 0), 2);
-        $existingPctSum = collect($partners)->sum(fn ($p) => (float) ($p['service_percentage'] ?? 0));
+        $existingPctSum = collect($partners)
+            ->filter(fn ($p) => (isset($p['session_id']) ? (int) $p['session_id'] : null) === $reqSessionId)
+            ->sum(fn ($p) => (float) ($p['service_percentage'] ?? 0));
         if ($existingPctSum + $newPct > 100) {
             return response()->json([
                 'status' => false,
-                'message' => 'Total commission cannot exceed 100%.',
+                'message' => 'Total commission cannot exceed 100% for this service.',
             ], 422);
         }
 
         $partners[] = [
+            'session_id' => $reqSessionId,
             'partner_type' => $validated['partner_type'],
             'partner_id' => (int) $validated['partner_id'],
             'name' => $validated['name'] ?? null,
             'code' => $validated['code'] ?? null,
-            'service_percentage' => round((float) ($validated['service_percentage'] ?? 0), 2),
+            'service_percentage' => $newPct,
             'product_percentage' => round((float) ($validated['product_percentage'] ?? 0), 2),
         ];
 
@@ -988,12 +995,20 @@ class MasterAppointmentController extends Controller
             // Allocate service settlement sequentially across sessions
             $unallocatedService = $previousServiceSettled + $serviceSettled;
             $allocations = [];
+            $sessionThisPaymentMap = [];
 
             foreach ($sessions->where('status', 'completed') as $session) {
                 $fee = (float) ($session->consultation_fee ?? $session->service?->price ?? 0.0);
+                $prevSessPaid = (float) ($session->payment_amount ?? 0.0);
                 $allocatedForThisSession = min($unallocatedService, $fee);
                 $sessionBalance = max(0.0, $fee - $allocatedForThisSession);
                 $unallocatedService = max(0.0, $unallocatedService - $allocatedForThisSession);
+
+                $thisSessCash = max(0.0, $allocatedForThisSession - $prevSessPaid);
+                if ($serviceSettled > 0 && $serviceAmount < $serviceSettled) {
+                    $thisSessCash = round($thisSessCash * ($serviceAmount / $serviceSettled), 2);
+                }
+                $sessionThisPaymentMap[$session->id] = $thisSessCash;
 
                 $session->payment_amount = $allocatedForThisSession;
                 if ($allocatedForThisSession > 0 && ! $session->payment_date) {
@@ -1033,14 +1048,17 @@ class MasterAppointmentController extends Controller
                 : ($masterAppointment->sales_partners ?? []);
 
             $salesPartnerCommissions = collect($effectivePartners)
-                ->map(function (array $sp) use ($serviceAmount, $productAmount) {
+                ->map(function (array $sp) use ($serviceAmount, $productAmount, $sessionThisPaymentMap) {
                     $servicePct = round((float) ($sp['service_percentage'] ?? $sp['percentage'] ?? 0), 2);
                     $productPct = round((float) ($sp['product_percentage'] ?? 0), 2);
-                    $serviceCommAmt = round(($serviceAmount * $servicePct) / 100, 2);
+                    $sid = isset($sp['session_id']) ? (int) $sp['session_id'] : null;
+                    $baseServiceCash = $sid ? (float) ($sessionThisPaymentMap[$sid] ?? 0.0) : $serviceAmount;
+                    $serviceCommAmt = round(($baseServiceCash * $servicePct) / 100, 2);
                     $productCommAmt = round(($productAmount * $productPct) / 100, 2);
                     $totalCommAmt = round($serviceCommAmt + $productCommAmt, 2);
 
                     return [
+                        'session_id' => $sid,
                         'partner_type' => $sp['partner_type'],
                         'partner_id' => (int) $sp['partner_id'],
                         'name' => $sp['name'] ?? null,
