@@ -89,7 +89,13 @@ export default function ProductSaleReceiptModal({ isOpen, onClose, sale }) {
       });
 
   const subtotal = Number(sale.subtotal || 0);
-  const discountAmount = Number(sale.discount_amount || 0);
+  const overallDiscountAmount = Number(sale.discount_amount || 0);
+  const grossItemsTotal =
+    items.length > 0
+      ? items.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.unit_price || 0), 0)
+      : subtotal;
+  const itemDiscountsTotal = items.reduce((sum, item) => sum + Number(item.discount || 0), 0);
+  const totalDiscountAmount = itemDiscountsTotal + overallDiscountAmount;
   const taxAmount = Number(sale.tax_amount || 0);
   const totalAmount = Number(sale.total_amount || 0);
   const paidAmount = Number(sale.paid_amount ?? totalAmount);
@@ -266,8 +272,8 @@ export default function ProductSaleReceiptModal({ isOpen, onClose, sale }) {
                   <tr className="bg-slate-900 text-white text-[10px] uppercase tracking-wider">
                     <th className="py-3 px-3 text-center w-12">Sr.</th>
                     <th className="py-3 px-3">Product Description</th>
-                    <th className="py-3 px-3 text-center">Qty</th>
-                    <th className="py-3 px-3 text-right">Unit Price</th>
+                    <th className="py-3 px-3 text-right">MRP</th>
+                    <th className="py-3 px-3 text-right">Total Price</th>
                     <th className="py-3 px-3 text-center">GST (%)</th>
                     <th className="py-3 px-3 text-right">Discount</th>
                     <th className="py-3 px-3 text-right">Line Total</th>
@@ -279,6 +285,8 @@ export default function ProductSaleReceiptModal({ isOpen, onClose, sale }) {
                     const subCat = item.product?.sub_category?.name || item.product?.subCategory?.name;
                     const brand = item.product?.brand?.name;
                     const itemGst = item.gst_percentage ?? item.product?.gst_percentage;
+                    const unitMrp = Number(item.unit_price || 0);
+                    const itemTotalPrice = Number(item.quantity || 0) * unitMrp;
 
                     return (
                       <tr key={item.id || idx} className="hover:bg-slate-50/70">
@@ -296,12 +304,15 @@ export default function ProductSaleReceiptModal({ isOpen, onClose, sale }) {
                               {item.product?.sku ? ` (SKU: ${item.product.sku})` : ''}
                             </p>
                           )}
+                          <p className="text-[11px] font-mono font-semibold text-slate-700 mt-1 pl-5">
+                            Qty: {item.quantity} {item.business_unit || item.product?.business_unit || 'Unit'}
+                          </p>
                         </td>
-                        <td className="py-3 px-3 text-center font-mono font-bold text-slate-800">
-                          {item.quantity} {item.business_unit || item.product?.business_unit || 'Unit'}
+                        <td className="py-3 px-3 text-right font-mono text-slate-600">
+                          ₹{unitMrp.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
                         <td className="py-3 px-3 text-right font-mono text-slate-700">
-                          ₹{Number(item.unit_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          ₹{itemTotalPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
                         <td className="py-3 px-3 text-center font-mono text-slate-600">
                           {itemGst !== null && itemGst !== undefined ? (
@@ -346,14 +357,14 @@ export default function ProductSaleReceiptModal({ isOpen, onClose, sale }) {
               <div className="sm:col-span-5 p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
                 <div className="flex justify-between text-slate-600">
                   <span>Subtotal</span>
-                  <span className="font-mono font-semibold">₹{subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                  <span className="font-mono font-semibold">₹{grossItemsTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                 </div>
-                {discountAmount > 0 && (
-                  <div className="flex justify-between text-rose-600">
-                    <span>Overall Discount</span>
-                    <span className="font-mono font-semibold">- ₹{discountAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                  </div>
-                )}
+                <div className={`flex justify-between ${totalDiscountAmount > 0 ? 'text-rose-600' : 'text-slate-500'}`}>
+                  <span>Discount</span>
+                  <span className="font-mono font-semibold">
+                    {totalDiscountAmount > 0 ? `- ₹${totalDiscountAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '₹0.00'}
+                  </span>
+                </div>
                 {taxAmount > 0 && (
                   <div className="flex justify-between text-slate-600">
                     <span>Tax / GST</span>

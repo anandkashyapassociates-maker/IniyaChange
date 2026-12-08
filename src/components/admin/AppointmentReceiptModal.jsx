@@ -194,14 +194,17 @@ export default function AppointmentReceiptModal({
   let currentPaidAmount = 0;
   let previousPaidAmount = 0;
   let balanceRemaining = 0;
+  let displayDiscountAmount = 0;
+  const currentPaymentDiscount = Number(payment?.service_discount || 0) + Number(payment?.product_discount || 0);
 
   if (isPaymentType) {
     currentPaidAmount = Number(payment?.amount || 0);
     previousPaidAmount = Number(payment?.previous_paid_amount || 0);
+    displayDiscountAmount = Math.max(appointmentTotalDiscount, currentPaymentDiscount);
     balanceRemaining = Number(
       payment?.balance_remaining !== undefined && payment?.balance_remaining !== null
         ? payment.balance_remaining
-        : Math.max(0, totalAmount - (previousPaidAmount + currentPaidAmount))
+        : Math.max(0, totalAmount - (previousPaidAmount + currentPaidAmount + displayDiscountAmount))
     );
   } else if (isSessionType) {
     currentPaidAmount = Number(session?.payment_amount || 0);
@@ -211,6 +214,7 @@ export default function AppointmentReceiptModal({
     // Master Appointment Receipt
     currentPaidAmount = appointmentTotalPaid;
     previousPaidAmount = 0;
+    displayDiscountAmount = appointmentTotalDiscount;
     balanceRemaining = appointmentBalanceRemaining;
   }
 
@@ -681,6 +685,14 @@ export default function AppointmentReceiptModal({
                     ₹{Number(totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>
                 </div>
+                {displayDiscountAmount > 0 && (
+                  <div className="flex items-center justify-between text-[11px] text-rose-600 font-semibold">
+                    <span>Discount:</span>
+                    <span className="font-mono">
+                      - ₹{Number(displayDiscountAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                )}
                 {isPaymentType && (
                   <div className="flex items-center justify-between text-[11px] text-slate-600">
                     <span>Previously Collected:</span>
