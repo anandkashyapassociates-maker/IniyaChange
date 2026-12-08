@@ -37,7 +37,7 @@ export default function SellingProductBillingHistoryPage() {
   const [filterSearch, setFilterSearch] = useState('');
   const [filterCustomerId, setFilterCustomerId] = useState('');
   const [filterProductId, setFilterProductId] = useState('');
-  const [filterPaymentMode, setFilterPaymentMode] = useState('all');
+  const [filterPaymentStatus, setFilterPaymentStatus] = useState('all');
   const [page, setPage] = useState(1);
 
   // Modals
@@ -67,7 +67,7 @@ export default function SellingProductBillingHistoryPage() {
       if (filterSearch.trim()) params.search = filterSearch.trim();
       if (filterCustomerId) params.customer_id = filterCustomerId;
       if (filterProductId) params.product_id = filterProductId;
-      if (filterPaymentMode !== 'all') params.payment_mode = filterPaymentMode;
+      if (filterPaymentStatus !== 'all') params.payment_status = filterPaymentStatus;
 
       const res = await sellingProductService.getSales(params);
       setSales(res?.data || []);
@@ -78,7 +78,7 @@ export default function SellingProductBillingHistoryPage() {
     } finally {
       setIsLoadingSales(false);
     }
-  }, [page, filterSearch, filterCustomerId, filterProductId, filterPaymentMode, toast]);
+  }, [page, filterSearch, filterCustomerId, filterProductId, filterPaymentStatus, toast]);
 
   useEffect(() => {
     fetchFilterOptions();
@@ -381,18 +381,16 @@ export default function SellingProductBillingHistoryPage() {
 
         <div className="lg:col-span-2">
           <select
-            value={filterPaymentMode}
+            value={filterPaymentStatus}
             onChange={(e) => {
-              setFilterPaymentMode(e.target.value);
+              setFilterPaymentStatus(e.target.value);
               setPage(1);
             }}
             className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50/50"
           >
-            <option value="all">All Payment Modes</option>
-            <option value="cash">Cash</option>
-            <option value="upi">UPI</option>
-            <option value="card">Card</option>
-            <option value="bank_transfer">Bank Transfer</option>
+            <option value="all">All Payment</option>
+            <option value="partial">Half Payment</option>
+            <option value="paid">Full Payment</option>
           </select>
         </div>
       </div>

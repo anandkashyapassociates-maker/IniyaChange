@@ -12,6 +12,7 @@ import {
   Package,
   ShoppingBag,
 } from 'lucide-react';
+import { printElementInIframe } from '../../utils/printDocument';
 
 function numberToWords(amount) {
   const num = Math.floor(Number(amount) || 0);
@@ -88,7 +89,13 @@ export default function ProductSaleReceiptModal({ isOpen, onClose, sale }) {
       });
 
   const subtotal = Number(sale.subtotal || 0);
-  const discountAmount = Number(sale.discount_amount || 0);
+  const overallDiscountAmount = Number(sale.discount_amount || 0);
+  const grossItemsTotal =
+    items.length > 0
+      ? items.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.unit_price || 0), 0)
+      : subtotal;
+  const itemDiscountsTotal = items.reduce((sum, item) => sum + Number(item.discount || 0), 0);
+  const totalDiscountAmount = itemDiscountsTotal + overallDiscountAmount;
   const taxAmount = Number(sale.tax_amount || 0);
   const totalAmount = Number(sale.total_amount || 0);
   const paidAmount = Number(sale.paid_amount ?? totalAmount);
@@ -96,70 +103,14 @@ export default function ProductSaleReceiptModal({ isOpen, onClose, sale }) {
   const isPaid = balanceDue <= 0.01;
 
   const handlePrint = () => {
-    const printElement = receiptRef.current;
-    if (!printElement) return;
-
-    const oldIframe = document.getElementById('product-receipt-print-frame');
-    if (oldIframe) oldIframe.remove();
-
-    const iframe = document.createElement('iframe');
-    iframe.id = 'product-receipt-print-frame';
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    iframe.style.zIndex = '-9999';
-    document.body.appendChild(iframe);
-
-    const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
-      .map((s) => s.outerHTML)
-      .join('\n');
-
-    const doc = iframe.contentWindow.document;
-    doc.open();
-    doc.write(`
-      <!DOCTYPE html>
-      <html lang="en">
-        <head>
-          <meta charset="utf-8" />
-          <title>${receiptNumber} - ${customer.name || 'Patient'} Product Receipt</title>
-          ${styles}
-          <style>
-            @page { size: A4 portrait; margin: 0 !important; }
-            *, *::before, *::after {
-              box-sizing: border-box !important;
-              -webkit-print-color-adjust: exact !important;
-              print-color-adjust: exact !important;
-            }
-            html, body {
-              margin: 0 !important;
-              padding: 0 !important;
-              width: 210mm !important;
-              background: #ffffff !important;
-            }
-            .receipt-print-canvas {
-              width: 210mm !important;
-              margin: 0 auto !important;
-              padding: 10mm 12mm !important;
-              background: #ffffff !important;
-            }
-          </style>
-        </head>
-        <body>
-          <div class="receipt-print-canvas">
-            ${printElement.innerHTML}
-          </div>
-        </body>
-      </html>
-    `);
-    doc.close();
-
-    setTimeout(() => {
-      iframe.contentWindow.focus();
-      iframe.contentWindow.print();
-    }, 350);
+    printElementInIframe({
+      element: receiptRef.current,
+      iframeId: 'product-receipt-print-frame',
+      title: `${receiptNumber} - ${customer.name || 'Patient'} Product Receipt`,
+      sectionGapPx: 22,
+      cellPaddingY: 11,
+      cellPaddingX: 12,
+    });
   };
 
   return (
@@ -210,9 +161,9 @@ export default function ProductSaleReceiptModal({ isOpen, onClose, sale }) {
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b-2 border-slate-900/10">
               <div className="flex items-start gap-3.5">
                 <img
-                  src="/logo-gold.png"
-                  alt={clinicName}
-                  className="h-14 w-auto object-contain bg-slate-900 rounded-xl p-1.5 shrink-0"
+                  src="/logo.png"
+                  alt="Iniya Aesthetics & Wellness"
+                  className="h-12 w-auto object-contain shrink-0"
                 />
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
@@ -321,8 +272,8 @@ export default function ProductSaleReceiptModal({ isOpen, onClose, sale }) {
                   <tr className="bg-slate-900 text-white text-[10px] uppercase tracking-wider">
                     <th className="py-3 px-3 text-center w-12">Sr.</th>
                     <th className="py-3 px-3">Product Description</th>
-                    <th className="py-3 px-3 text-center">Qty</th>
-                    <th className="py-3 px-3 text-right">Unit Price</th>
+                    <th className="py-3 px-3 text-right">MRP</th>
+                    <th className="py-3 px-3 text-right">Total Price</th>
                     <th className="py-3 px-3 text-center">GST (%)</th>
                     <th className="py-3 px-3 text-right">Discount</th>
                     <th className="py-3 px-3 text-right">Line Total</th>
@@ -334,6 +285,8 @@ export default function ProductSaleReceiptModal({ isOpen, onClose, sale }) {
                     const subCat = item.product?.sub_category?.name || item.product?.subCategory?.name;
                     const brand = item.product?.brand?.name;
                     const itemGst = item.gst_percentage ?? item.product?.gst_percentage;
+                    const unitMrp = Number(item.unit_price || 0);
+                    const itemTotalPrice = Number(item.quantity || 0) * unitMrp;
 
                     return (
                       <tr key={item.id || idx} className="hover:bg-slate-50/70">
@@ -351,12 +304,15 @@ export default function ProductSaleReceiptModal({ isOpen, onClose, sale }) {
                               {item.product?.sku ? ` (SKU: ${item.product.sku})` : ''}
                             </p>
                           )}
+                          <p className="text-[11px] font-mono font-semibold text-slate-700 mt-1 pl-5">
+                            Qty: {item.quantity} {item.business_unit || item.product?.business_unit || 'Unit'}
+                          </p>
                         </td>
-                        <td className="py-3 px-3 text-center font-mono font-bold text-slate-800">
-                          {item.quantity} {item.business_unit || item.product?.business_unit || 'Unit'}
+                        <td className="py-3 px-3 text-right font-mono text-slate-600">
+                          ₹{unitMrp.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
                         <td className="py-3 px-3 text-right font-mono text-slate-700">
-                          ₹{Number(item.unit_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          ₹{itemTotalPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
                         <td className="py-3 px-3 text-center font-mono text-slate-600">
                           {itemGst !== null && itemGst !== undefined ? (
@@ -401,14 +357,14 @@ export default function ProductSaleReceiptModal({ isOpen, onClose, sale }) {
               <div className="sm:col-span-5 p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
                 <div className="flex justify-between text-slate-600">
                   <span>Subtotal</span>
-                  <span className="font-mono font-semibold">₹{subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                  <span className="font-mono font-semibold">₹{grossItemsTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                 </div>
-                {discountAmount > 0 && (
-                  <div className="flex justify-between text-rose-600">
-                    <span>Overall Discount</span>
-                    <span className="font-mono font-semibold">- ₹{discountAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                  </div>
-                )}
+                <div className={`flex justify-between ${totalDiscountAmount > 0 ? 'text-rose-600' : 'text-slate-500'}`}>
+                  <span>Discount</span>
+                  <span className="font-mono font-semibold">
+                    {totalDiscountAmount > 0 ? `- ₹${totalDiscountAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '₹0.00'}
+                  </span>
+                </div>
                 {taxAmount > 0 && (
                   <div className="flex justify-between text-slate-600">
                     <span>Tax / GST</span>

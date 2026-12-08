@@ -301,28 +301,32 @@ export default function SalesPayoutsPage() {
       <head>
         <title>Sales Payout Voucher - ${payout.payout_number}</title>
         <style>
-          body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 40px; color: #1e293b; }
-          .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0f172a; padding-bottom: 20px; }
+          @page { size: A4 portrait; margin: 14mm 15mm; }
+          body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; color: #1e293b; line-height: 1.55; }
+          .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0f172a; padding-bottom: 18px; margin-bottom: 24px; }
           .title { font-size: 20px; font-weight: 800; color: #0f172a; margin: 0; }
           .subtitle { font-size: 12px; color: #64748b; margin-top: 4px; }
-          .badge { display: inline-block; padding: 4px 10px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; font-family: monospace; font-size: 13px; font-weight: bold; }
-          .section { margin-top: 24px; padding: 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; }
-          .section-title { font-size: 11px; text-transform: uppercase; font-weight: 700; color: #64748b; margin-bottom: 8px; }
-          .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-          .amount-table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-          .amount-table th, .amount-table td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #e2e8f0; font-size: 13px; }
+          .badge { display: inline-block; padding: 5px 12px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; font-family: monospace; font-size: 13px; font-weight: bold; }
+          .section { margin-top: 22px; padding: 18px 20px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; line-height: 1.6; }
+          .section-title { font-size: 11px; text-transform: uppercase; font-weight: 700; color: #64748b; margin-bottom: 10px; }
+          .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+          .amount-table { width: 100%; border-collapse: collapse; margin-top: 24px; }
+          .amount-table th, .amount-table td { padding: 12px 14px; text-align: left; border-bottom: 1px solid #e2e8f0; font-size: 13px; line-height: 1.5; }
           .amount-table th { background: #f1f5f9; font-weight: 700; color: #475569; }
           .amount-table td.right, .amount-table th.right { text-align: right; }
           .total-row { font-weight: 800; font-size: 15px; color: #0f172a; }
-          .footer { margin-top: 50px; display: flex; justify-content: space-between; font-size: 11px; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 16px; }
-          .sig-box { margin-top: 40px; border-top: 1px dashed #94a3b8; width: 180px; text-align: center; padding-top: 6px; font-size: 11px; color: #475569; }
+          .footer { margin-top: 48px; display: flex; justify-content: space-between; font-size: 11px; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 16px; }
+          .sig-box { margin-top: 48px; border-top: 1px dashed #94a3b8; width: 180px; text-align: center; padding-top: 8px; font-size: 11px; color: #475569; }
         </style>
       </head>
       <body>
         <div class="header">
-          <div>
-            <h1 class="title">INIYA AESTHETICS & WELLNESS</h1>
-            <p class="subtitle">Official Sales Team Payout Voucher</p>
+          <div style="display: flex; align-items: center; gap: 14px;">
+            <img src="${window.location.origin}/logo.png" alt="Iniya Aesthetics & Wellness" style="height: 48px; width: auto; object-fit: contain; flex-shrink: 0;" />
+            <div>
+              <h1 class="title">INIYA AESTHETICS & WELLNESS</h1>
+              <p class="subtitle">Official Sales Team Payout Voucher</p>
+            </div>
           </div>
           <div style="text-align: right;">
             <div class="badge">${payout.payout_number}</div>
@@ -1094,6 +1098,17 @@ export default function SalesPayoutsPage() {
             </div>
 
             <div className="p-6 space-y-4 text-xs">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <img
+                  src="/logo.png"
+                  alt="Iniya Aesthetics & Wellness"
+                  className="h-10 w-auto object-contain shrink-0"
+                />
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Sales Payout Voucher
+                </span>
+              </div>
+
               <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                 <div>
                   <p className="text-[10px] uppercase font-semibold text-slate-400">Voucher Number</p>

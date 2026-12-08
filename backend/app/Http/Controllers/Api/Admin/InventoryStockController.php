@@ -81,7 +81,7 @@ class InventoryStockController extends Controller
         }
 
         $perPage = min((int) $request->input('per_page', 10), 100);
-        $products = $query->orderBy('quantity', 'asc')->orderBy('id', 'desc')->paginate($perPage);
+        $products = $query->orderBy('updated_at', 'desc')->orderBy('id', 'desc')->paginate($perPage);
 
         // Overall stock metrics for fast dashboard oversight (scoped by clinic & consumable inventory)
         $metricsQuery = InventoryProduct::consumableInventory();

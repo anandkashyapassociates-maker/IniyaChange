@@ -161,7 +161,15 @@ class ProductSaleController extends Controller
         }
 
         if ($paymentStatus = $request->input('payment_status')) {
-            if ($paymentStatus !== 'all') {
+            if ($paymentStatus === 'full' || $paymentStatus === 'paid') {
+                $query->where('payment_status', 'paid')
+                    ->whereRaw('COALESCE(total_amount, 0) - COALESCE(paid_amount, 0) <= 0.01');
+            } elseif (in_array($paymentStatus, ['half', 'partial', 'pending', 'due'], true)) {
+                $query->where(function ($q) {
+                    $q->whereIn('payment_status', ['partial', 'pending'])
+                        ->orWhereRaw('COALESCE(total_amount, 0) - COALESCE(paid_amount, 0) > 0.01');
+                });
+            } elseif ($paymentStatus !== 'all') {
                 $query->where('payment_status', $paymentStatus);
             }
         }

@@ -819,13 +819,13 @@ export default function AdminInventoryStocksPage() {
         data={products}
         isLoading={isLoading}
         emptyMessage="No inventory products found matching your criteria."
+        onPageChange={(newPage) => setPage(newPage)}
         pagination={{
-          page,
-          totalPages: pagination?.last_page || 1,
+          current_page: pagination?.current_page || page,
+          last_page: pagination?.last_page || 1,
           total: pagination?.total || 0,
           from: pagination?.from || 0,
           to: pagination?.to || 0,
-          onPageChange: (newPage) => setPage(newPage),
         }}
       />
 

@@ -14,6 +14,7 @@ import {
   Package,
   Building2,
 } from 'lucide-react';
+import { printElementInIframe } from '../../utils/printDocument';
 
 // Number to Indian Currency Words helper
 function numberToWords(amount) {
@@ -193,14 +194,17 @@ export default function AppointmentReceiptModal({
   let currentPaidAmount = 0;
   let previousPaidAmount = 0;
   let balanceRemaining = 0;
+  let displayDiscountAmount = 0;
+  const currentPaymentDiscount = Number(payment?.service_discount || 0) + Number(payment?.product_discount || 0);
 
   if (isPaymentType) {
     currentPaidAmount = Number(payment?.amount || 0);
     previousPaidAmount = Number(payment?.previous_paid_amount || 0);
+    displayDiscountAmount = Math.max(appointmentTotalDiscount, currentPaymentDiscount);
     balanceRemaining = Number(
       payment?.balance_remaining !== undefined && payment?.balance_remaining !== null
         ? payment.balance_remaining
-        : Math.max(0, totalAmount - (previousPaidAmount + currentPaidAmount))
+        : Math.max(0, totalAmount - (previousPaidAmount + currentPaidAmount + displayDiscountAmount))
     );
   } else if (isSessionType) {
     currentPaidAmount = Number(session?.payment_amount || 0);
@@ -210,97 +214,20 @@ export default function AppointmentReceiptModal({
     // Master Appointment Receipt
     currentPaidAmount = appointmentTotalPaid;
     previousPaidAmount = 0;
+    displayDiscountAmount = appointmentTotalDiscount;
     balanceRemaining = appointmentBalanceRemaining;
   }
 
   // High-fidelity Single Page Isolated Iframe Print
   const handlePrint = () => {
-    const printElement = receiptRef.current;
-    if (!printElement) return;
-
-    // Clean up any old iframe
-    const oldIframe = document.getElementById('receipt-print-frame');
-    if (oldIframe) {
-      oldIframe.remove();
-    }
-
-    // Create a dedicated isolated print iframe
-    const iframe = document.createElement('iframe');
-    iframe.id = 'receipt-print-frame';
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    iframe.style.zIndex = '-9999';
-    document.body.appendChild(iframe);
-
-    // Collect all active stylesheets and inline styles
-    const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
-      .map((s) => s.outerHTML)
-      .join('\n');
-
-    const doc = iframe.contentWindow.document;
-    doc.open();
-    doc.write(`
-      <!DOCTYPE html>
-      <html lang="en">
-        <head>
-          <meta charset="utf-8" />
-          <title>${receiptNumber} - ${customer.name || 'Patient'} Receipt</title>
-          ${styles}
-          <style>
-            @page {
-              size: A4 portrait;
-              margin: 0 !important; /* Suppresses browser default headers and footers (date, title, URL) */
-            }
-            *, *::before, *::after {
-              box-sizing: border-box !important;
-              -webkit-print-color-adjust: exact !important;
-              print-color-adjust: exact !important;
-            }
-            html, body {
-              background: #ffffff !important;
-              margin: 0 !important;
-              padding: 0 !important;
-              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
-              color: #0f172a !important;
-              width: 100% !important;
-              height: auto !important;
-            }
-            body {
-              display: block !important;
-              padding: 12mm 15mm !important; /* Clean professional receipt margins */
-            }
-            .print-receipt-container {
-              width: 100% !important;
-              max-width: 100% !important;
-              margin: 0 !important;
-              padding: 0 !important;
-              border: none !important;
-              box-shadow: none !important;
-            }
-          </style>
-        </head>
-        <body>
-          <div class="print-receipt-container">
-            ${printElement.outerHTML}
-          </div>
-        </body>
-      </html>
-    `);
-    doc.close();
-
-    // Trigger print after resources load
-    setTimeout(() => {
-      try {
-        iframe.contentWindow.focus();
-        iframe.contentWindow.print();
-      } catch (err) {
-        console.error('Print error:', err);
-      }
-    }, 350);
+    printElementInIframe({
+      element: receiptRef.current,
+      iframeId: 'receipt-print-frame',
+      title: `${receiptNumber} - ${customer.name || 'Patient'} Receipt`,
+      sectionGapPx: 18,
+      cellPaddingY: 10,
+      cellPaddingX: 12,
+    });
   };
 
   return (
@@ -758,6 +685,14 @@ export default function AppointmentReceiptModal({
                     ₹{Number(totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>
                 </div>
+                {displayDiscountAmount > 0 && (
+                  <div className="flex items-center justify-between text-[11px] text-rose-600 font-semibold">
+                    <span>Discount:</span>
+                    <span className="font-mono">
+                      - ₹{Number(displayDiscountAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                )}
                 {isPaymentType && (
                   <div className="flex items-center justify-between text-[11px] text-slate-600">
                     <span>Previously Collected:</span>
