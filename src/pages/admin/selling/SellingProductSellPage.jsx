@@ -629,10 +629,20 @@ export default function SellingProductSellPage() {
 
             <button
               type="button"
-              disabled={partnerOptions.length > 0 && salesPartnerRows.length >= partnerOptions.length}
+              disabled={!salesPartnerRows[salesPartnerRows.length - 1]?.partnerUid}
               onClick={() => {
-                if (partnerOptions.length > 0 && salesPartnerRows.length >= partnerOptions.length) {
-                  toast.info('All available staff partners are already listed.');
+                const activeRow = salesPartnerRows[salesPartnerRows.length - 1];
+                if (!activeRow?.partnerUid) return;
+                const newPct = parseFloat(activeRow.productPercentage) || 0;
+                if (newPct < 1) {
+                  toast.error('Please enter at least 1% commission.');
+                  return;
+                }
+                const existingPctSum = salesPartnerRows
+                  .slice(0, -1)
+                  .reduce((sum, r) => sum + (parseFloat(r.productPercentage) || 0), 0);
+                if (existingPctSum + newPct > 100) {
+                  toast.error(`Total commission cannot exceed 100% (Remaining: ${(100 - existingPctSum).toFixed(2)}%).`);
                   return;
                 }
                 setSalesPartnerRows((prev) => [...prev, { partnerUid: '', productPercentage: '' }]);
@@ -646,12 +656,16 @@ export default function SellingProductSellPage() {
           </div>
 
           <div className="space-y-2.5">
-            {salesPartnerRows.map((row, idx) => {
+            {(() => {
+              const idx = salesPartnerRows.length - 1;
+              const row = salesPartnerRows[idx] || { partnerUid: '', productPercentage: '' };
               const selectedPartner = partnerOptions.find((p) => p.uid === row.partnerUid) || null;
               const prodPctVal = parseFloat(row.productPercentage) || 0;
               const prodCommissionRupees = (commissionBaseAmount * prodPctVal) / 100;
 
+              const addedUids = new Set(salesPartnerRows.slice(0, -1).map((r) => r.partnerUid));
               const filteredPartners = partnerOptions.filter((p) => {
+                if (addedUids.has(p.uid)) return false;
                 if (!partnerSearch.trim()) return true;
                 const q = partnerSearch.toLowerCase();
                 return (
@@ -822,7 +836,60 @@ export default function SellingProductSellPage() {
                   </div>
                 </div>
               );
-            })}
+            })()}
+
+            {/* Previously Added Staff (Compact Details List) */}
+            {salesPartnerRows.length > 1 && (
+              <div className="pt-2 border-t border-slate-100 space-y-2">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Added Partners ({salesPartnerRows.length - 1})
+                </div>
+                <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-slate-50/40 overflow-hidden">
+                  {salesPartnerRows.slice(0, -1).map((addedRow, aIdx) => {
+                    const partner = partnerOptions.find((p) => p.uid === addedRow.partnerUid) || null;
+                    const pct = parseFloat(addedRow.productPercentage) || 0;
+                    const commAmt = (commissionBaseAmount * pct) / 100;
+                    return (
+                      <div
+                        key={aIdx}
+                        className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs hover:bg-slate-50 transition-colors"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                          <span className="font-semibold text-slate-800 truncate">
+                            {partner ? partner.name : 'No Staff Selected'}
+                          </span>
+                          {partner?.code && (
+                            <span className="text-[11px] text-slate-400 shrink-0">({partner.code})</span>
+                          )}
+                          {partner?.badge && (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[9px] font-bold uppercase text-emerald-700 shrink-0">
+                              {partner.badge}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-3 shrink-0">
+                          <span className="text-[11px] font-semibold text-slate-600">
+                            {pct}% <span className="text-emerald-600 font-bold">(₹{commAmt.toFixed(2)})</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSalesPartnerRows((prev) => prev.filter((_, rIdx) => rIdx !== aIdx));
+                              setOpenDropdownIdx(null);
+                            }}
+                            title="Remove"
+                            className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
