@@ -43,11 +43,11 @@ class AppointmentSessionController extends Controller
             'request_preference' => ['nullable', 'string', 'max:50'],
             'session_notes' => ['nullable', 'string', 'max:5000'],
             'staff_id' => ['required', 'exists:staff,id'],
-            'staff_commission' => ['nullable', 'numeric', 'min:0'],
+            // 'staff_commission' => ['nullable', 'numeric', 'min:0'],
             'consultation_fee' => ['nullable', 'numeric', 'min:0'],
-            'inventory_product_id' => ['nullable'],
-            'inventory_product_ids' => ['nullable', 'array'],
-            'inventory_product_ids.*' => ['integer', 'exists:inventory_products,id'],
+            // 'inventory_product_id' => ['nullable'],
+            // 'inventory_product_ids' => ['nullable', 'array'],
+            // 'inventory_product_ids.*' => ['integer', 'exists:inventory_products,id'],
             'image' => ['nullable'],
         ]);
 
@@ -60,9 +60,9 @@ class AppointmentSessionController extends Controller
             ? trim((string) $validated['treatment_details'])
             : ($serviceModel?->name ?? '');
 
-        $productIds = ! empty($validated['inventory_product_ids'])
-            ? array_map('intval', (array) $validated['inventory_product_ids'])
-            : (! empty($validated['inventory_product_id']) ? [(int) $validated['inventory_product_id']] : []);
+        // $productIds = ! empty($validated['inventory_product_ids'])
+        //     ? array_map('intval', (array) $validated['inventory_product_ids'])
+        //     : (! empty($validated['inventory_product_id']) ? [(int) $validated['inventory_product_id']] : []);
 
         $sessionImagePath = null;
         if ($request->hasFile('image')) {
@@ -95,9 +95,10 @@ class AppointmentSessionController extends Controller
             'request_preference' => $validated['request_preference'] ?? 'Any',
             'session_notes' => $validated['session_notes'] ?? null,
             'staff_id' => $validated['staff_id'],
-            'staff_commission' => $validated['staff_commission'] ?? 0,
-            'inventory_product_id' => ! empty($productIds) ? $productIds[0] : null,
-            'inventory_product_ids' => ! empty($productIds) ? $productIds : null,
+            // 'staff_commission' => $validated['staff_commission'] ?? 0,
+            'staff_commission' => 0,
+            // 'inventory_product_id' => ! empty($productIds) ? $productIds[0] : null,
+            // 'inventory_product_ids' => ! empty($productIds) ? $productIds : null,
             'status' => AppointmentSession::STATUS_PENDING,
         ]);
 

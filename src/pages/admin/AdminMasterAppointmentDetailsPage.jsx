@@ -73,9 +73,9 @@ export default function AdminMasterAppointmentDetailsPage() {
   const directoryPath = isCounselling ? '/admin/counselling' : '/admin/appointments';
   const backTarget =
     location.state?.from &&
-    !location.state.from.startsWith(`${basePath}/${id}`) &&
-    !location.state.from.startsWith(`/admin/appointments/${id}`) &&
-    !location.state.from.startsWith(`/admin/counselling/${id}`)
+      !location.state.from.startsWith(`${basePath}/${id}`) &&
+      !location.state.from.startsWith(`/admin/appointments/${id}`) &&
+      !location.state.from.startsWith(`/admin/counselling/${id}`)
       ? location.state.from
       : directoryPath;
   const backLabel = backTarget.startsWith('/admin/appointments/calendar')
@@ -407,11 +407,10 @@ export default function AdminMasterAppointmentDetailsPage() {
               {isCounselling ? 'Counselling' : 'Master Appointment'}: {appointment.appointment_number}
             </h1>
             <span
-              className={`px-3 py-1 text-xs font-bold rounded-full border ${
-                isCounselling
-                  ? 'bg-cyan-50 text-cyan-800 border-cyan-200'
-                  : 'bg-blue-50 text-blue-700 border-blue-200'
-              }`}
+              className={`px-3 py-1 text-xs font-bold rounded-full border ${isCounselling
+                ? 'bg-cyan-50 text-cyan-800 border-cyan-200'
+                : 'bg-blue-50 text-blue-700 border-blue-200'
+                }`}
             >
               {isCounselling
                 ? 'Counselling'
@@ -642,32 +641,64 @@ export default function AdminMasterAppointmentDetailsPage() {
         const savedPartners = Array.isArray(appointment?.sales_partners) ? appointment.sales_partners : [];
         const payments = Array.isArray(appointment?.payments) ? appointment.payments : [];
 
+        const getSessionFeeById = (sid) => {
+          if (!sid) return apptFees;
+          const sess = sessions.find((s) => Number(s.id) === Number(sid));
+          return sess ? Number(sess.consultation_fee ?? sess.service?.price ?? 0) : apptFees;
+        };
+
+        const getSessionLabelById = (sid) => {
+          if (!sid) return 'All Services';
+          const sess = sessions.find((s) => Number(s.id) === Number(sid));
+          if (!sess) return `Session #${sid}`;
+          const name = sess.service?.name || sess.treatment_details || `Session #${sess.session_number}`;
+          return `#${sess.session_number} — ${name}`;
+        };
+
         const partnerMap = new Map();
         savedPartners.forEach((sp) => {
-          const key = `${sp.partner_type || 'staff'}:${sp.partner_id}`;
+          const sid = sp.session_id ? Number(sp.session_id) : 0;
+          const key = `${sid}:${sp.partner_type || 'staff'}:${sp.partner_id}`;
           const pct = Number(sp.service_percentage ?? sp.percentage ?? 0);
-          partnerMap.set(key, {
-            key,
-            name: sp.name || 'Staff',
-            code: sp.code || '',
-            pct,
-            totalComm: Number(((apptFees * pct) / 100).toFixed(2)),
-            paidComm: 0,
-          });
+          const baseFee = getSessionFeeById(sp.session_id);
+          const commForThisSession = Number(((baseFee * pct) / 100).toFixed(2));
+          if (!partnerMap.has(key)) {
+            partnerMap.set(key, {
+              key,
+              sessionId: sid,
+              staffKey: `${sp.partner_type || 'staff'}:${sp.partner_id}`,
+              serviceLabel: getSessionLabelById(sp.session_id),
+              name: sp.name || 'Staff',
+              code: sp.code || '',
+              pct,
+              totalComm: commForThisSession,
+              paidComm: 0,
+            });
+          }
         });
 
         payments.forEach((p) => {
           if (!Array.isArray(p.sales_partner_commissions)) return;
           p.sales_partner_commissions.forEach((c) => {
-            const key = `${c.partner_type || 'staff'}:${c.partner_id}`;
+            const pKeySuffix = `${c.partner_type || 'staff'}:${c.partner_id}`;
+            let sid = c.session_id ? Number(c.session_id) : 0;
+            let key = `${sid}:${pKeySuffix}`;
+            if (!partnerMap.has(key) && sid === 0) {
+              const existingKey = Array.from(partnerMap.keys()).find((k) => k.endsWith(`:${pKeySuffix}`));
+              if (existingKey) key = existingKey;
+            }
             const pct = Number(c.service_percentage ?? c.percentage ?? 0);
             if (!partnerMap.has(key)) {
+              const baseFee = getSessionFeeById(c.session_id);
               partnerMap.set(key, {
                 key,
+                sessionId: sid,
+                staffKey: pKeySuffix,
+                serviceLabel: getSessionLabelById(c.session_id),
                 name: c.name || 'Staff',
                 code: c.code || '',
                 pct,
-                totalComm: Number(((apptFees * pct) / 100).toFixed(2)),
+                totalComm: Number(((baseFee * pct) / 100).toFixed(2)),
                 paidComm: 0,
               });
             }
@@ -676,7 +707,34 @@ export default function AdminMasterAppointmentDetailsPage() {
           });
         });
 
-        const rows = Array.from(partnerMap.values());
+        // Add "No Staff Commission" row only for completed sessions that have no commission entries
+        sessions.forEach((s) => {
+          if (s.status !== 'completed') return;
+          const hasEntry = Array.from(partnerMap.values()).some(
+            (r) => Number(r.sessionId) === Number(s.id)
+          );
+          if (!hasEntry) {
+            const sName = s.service?.name || s.treatment_details || `Session #${s.session_number}`;
+            partnerMap.set(`none:${s.id}`, {
+              key: `none:${s.id}`,
+              sessionId: s.id,
+              staffKey: null,
+              serviceLabel: `#${s.session_number} — ${sName}`,
+              name: 'No Staff Commission',
+              code: '',
+              pct: 0,
+              totalComm: 0,
+              paidComm: 0,
+            });
+          }
+        });
+
+        const rows = Array.from(partnerMap.values()).sort((a, b) => {
+          const sa = sessions.find((s) => Number(s.id) === Number(a.sessionId))?.session_number ?? 999;
+          const sb = sessions.find((s) => Number(s.id) === Number(b.sessionId))?.session_number ?? 999;
+          return sa - sb;
+        });
+        const uniqueStaffCount = new Set(rows.map((r) => r.staffKey).filter(Boolean)).size;
         if (rows.length === 0) return null;
 
         return (
@@ -694,7 +752,7 @@ export default function AdminMasterAppointmentDetailsPage() {
                 </div>
               </div>
               <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
-                {rows.length} {rows.length === 1 ? 'Staff' : 'Staff Members'}
+                {uniqueStaffCount} {uniqueStaffCount === 1 ? 'Staff Member' : 'Staff Members'}
               </span>
             </div>
 
@@ -702,6 +760,7 @@ export default function AdminMasterAppointmentDetailsPage() {
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    <th className="py-2.5 px-4">Service</th>
                     <th className="py-2.5 px-4">Staff Member</th>
                     <th className="py-2.5 px-4 text-center">Commission %</th>
                     <th className="py-2.5 px-4 text-right">Total Commission (₹)</th>
@@ -714,6 +773,9 @@ export default function AdminMasterAppointmentDetailsPage() {
                     const balanceComm = Math.max(0, Number((r.totalComm - r.paidComm).toFixed(2)));
                     return (
                       <tr key={r.key} className="hover:bg-slate-50/70 transition-colors">
+                        <td className="py-3 px-4 font-semibold text-indigo-700">
+                          {r.serviceLabel}
+                        </td>
                         <td className="py-3 px-4 font-semibold text-slate-800">
                           {r.name} {r.code ? <span className="text-slate-400 font-mono text-[11px]">({r.code})</span> : null}
                         </td>
@@ -728,6 +790,75 @@ export default function AdminMasterAppointmentDetailsPage() {
                         </td>
                         <td className="py-3 px-4 text-right font-mono font-bold text-amber-600">
                           ₹{balanceComm.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* USED PRODUCTS BREAKDOWN (Single Card, Session & Staff Wise) */}
+      {(() => {
+        const sessionsWithProducts = sessions.filter(
+          (s) => Array.isArray(s.used_products) && s.used_products.length > 0
+        );
+        if (sessionsWithProducts.length === 0) return null;
+
+        return (
+          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center space-x-2">
+                <div className="p-2 bg-indigo-50 text-indigo-600 rounded-xl">
+                  <Package className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">Used Products Breakdown</h2>
+                  <p className="text-xs text-slate-500">
+                    Session &amp; staff-wise consumables/fillers used during treatment.
+                  </p>
+                </div>
+              </div>
+              <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-full border border-indigo-200">
+                {sessionsWithProducts.length} {sessionsWithProducts.length === 1 ? 'Session' : 'Sessions'}
+              </span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    <th className="py-2.5 px-4">Session &amp; Service</th>
+                    <th className="py-2.5 px-4">Staff Member</th>
+                    <th className="py-2.5 px-4">Used Products</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {sessionsWithProducts.map((ses) => {
+                    const staffName = ses.executed_by?.name || ses.staff?.name || 'Staff';
+                    const serviceName = ses.service?.name || ses.treatment_details || `Session #${ses.session_number}`;
+                    return (
+                      <tr key={ses.id} className="hover:bg-slate-50/70 transition-colors">
+                        <td className="py-3 px-4 font-semibold text-slate-800">
+                          #{ses.session_number} — {serviceName}
+                        </td>
+                        <td className="py-3 px-4 font-medium text-slate-700">
+                          {staffName}
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="flex flex-wrap gap-1.5">
+                            {ses.used_products.map((up, uIdx) => (
+                              <span
+                                key={uIdx}
+                                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/70"
+                              >
+                                {up.product_name} ({up.quantity} {up.unit || 'Unit'})
+                              </span>
+                            ))}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -777,7 +908,7 @@ export default function AdminMasterAppointmentDetailsPage() {
                 </th>
                 {!isCounselling && <th className="py-3 px-4 min-w-[140px]">Reassign Staff</th>}
                 <th className="py-3 px-4 min-w-[140px]">Executed By</th>
-                {!isCounselling && <th className="py-3 px-4 min-w-[150px] text-center">Used Products</th>}
+                {/* {!isCounselling && <th className="py-3 px-4 min-w-[150px] text-center">Used Products</th>} */}
                 <th className="py-3 px-4 min-w-[150px]">Clinic Branch</th>
                 {/* {!isCounselling && <th className="py-3 px-4 whitespace-nowrap">Commission</th>} */}
                 <th className="py-3 px-4 whitespace-nowrap">Status</th>
@@ -903,7 +1034,7 @@ export default function AdminMasterAppointmentDetailsPage() {
                       })()}
                     </td>
 
-                    {/* Used Products */}
+                    {/* Used Products (Moved to separate card)
                     {!isCounselling && (
                       <td className="py-3.5 px-4 text-center">
                         {Array.isArray(ses.used_products) && ses.used_products.length > 0 ? (
@@ -922,6 +1053,7 @@ export default function AdminMasterAppointmentDetailsPage() {
                         )}
                       </td>
                     )}
+                    */}
 
                     {/* Clinic Branch */}
                     <td className="py-3 px-4 text-xs">
@@ -990,22 +1122,22 @@ export default function AdminMasterAppointmentDetailsPage() {
                     <td className="py-3 px-4 whitespace-nowrap">
                       <span
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${ses.status === 'pending'
-                            ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                            : ses.status === 'in_progress'
-                              ? 'bg-purple-50 text-purple-700 border border-purple-200'
-                              : ses.status === 'completed'
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                : 'bg-rose-50 text-rose-700 border border-rose-200'
+                          ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                          : ses.status === 'in_progress'
+                            ? 'bg-purple-50 text-purple-700 border border-purple-200'
+                            : ses.status === 'completed'
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-rose-50 text-rose-700 border border-rose-200'
                           }`}
                       >
                         <span
                           className={`w-1.5 h-1.5 rounded-full ${ses.status === 'pending'
-                              ? 'bg-amber-500'
-                              : ses.status === 'in_progress'
-                                ? 'bg-purple-500 animate-pulse'
-                                : ses.status === 'completed'
-                                  ? 'bg-emerald-500'
-                                  : 'bg-rose-500'
+                            ? 'bg-amber-500'
+                            : ses.status === 'in_progress'
+                              ? 'bg-purple-500 animate-pulse'
+                              : ses.status === 'completed'
+                                ? 'bg-emerald-500'
+                                : 'bg-rose-500'
                             }`}
                         />
                         <span>
@@ -1032,8 +1164,8 @@ export default function AdminMasterAppointmentDetailsPage() {
                             : `Reassignment locked: Status is ${ses.status}`
                         }
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-xl border transition-all whitespace-nowrap shadow-xs ${isPending
-                            ? 'text-teal-700 bg-teal-50 hover:bg-teal-100 hover:text-teal-800 border-teal-200 cursor-pointer'
-                            : 'text-slate-400 bg-slate-100 border-slate-200 cursor-not-allowed opacity-60'
+                          ? 'text-teal-700 bg-teal-50 hover:bg-teal-100 hover:text-teal-800 border-teal-200 cursor-pointer'
+                          : 'text-slate-400 bg-slate-100 border-slate-200 cursor-not-allowed opacity-60'
                           }`}
                       >
                         <UserCheck className="w-3.5 h-3.5 text-teal-600" />
@@ -1054,8 +1186,8 @@ export default function AdminMasterAppointmentDetailsPage() {
                               : `Reschedule locked: Status is ${ses.status}`
                           }
                           className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-xl border transition-all whitespace-nowrap shadow-xs ${isPending
-                              ? 'text-indigo-700 bg-indigo-50 hover:bg-indigo-100 hover:text-indigo-800 border-indigo-200 cursor-pointer'
-                              : 'text-slate-400 bg-slate-100 border-slate-200 cursor-not-allowed opacity-60'
+                            ? 'text-indigo-700 bg-indigo-50 hover:bg-indigo-100 hover:text-indigo-800 border-indigo-200 cursor-pointer'
+                            : 'text-slate-400 bg-slate-100 border-slate-200 cursor-not-allowed opacity-60'
                             }`}
                         >
                           <RotateCw className="w-3.5 h-3.5 text-indigo-500" />
@@ -1135,7 +1267,7 @@ export default function AdminMasterAppointmentDetailsPage() {
                   <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
                   <span>Service Classification</span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {/* Category */}
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -1199,6 +1331,28 @@ export default function AdminMasterAppointmentDetailsPage() {
                         ))}
                     </select>
                   </div>
+
+                  {/* Assign to Doctor / Staff */}
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Assign to Doctor / Staff <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      required
+                      value={newSessionData.staff_id}
+                      onChange={(e) =>
+                        setNewSessionData({ ...newSessionData, staff_id: e.target.value })
+                      }
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 font-medium focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all cursor-pointer"
+                    >
+                      <option value="">-- Assign Doctor --</option>
+                      {staffList.map((st) => (
+                        <option key={st.id} value={st.id}>
+                          {st.name} {st.department ? `(${st.department})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               </div>
 
@@ -1208,6 +1362,38 @@ export default function AdminMasterAppointmentDetailsPage() {
                   Doctor &amp; Procedure
                 </div>
                 <div className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Date <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        value={newSessionData.session_date}
+                        onChange={(e) =>
+                          setNewSessionData({ ...newSessionData, session_date: e.target.value })
+                        }
+                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 font-mono focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all cursor-pointer"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Time <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="time"
+                        required
+                        value={newSessionData.session_time}
+                        onChange={(e) =>
+                          setNewSessionData({ ...newSessionData, session_time: e.target.value })
+                        }
+                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 font-mono focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all cursor-pointer"
+                      />
+                    </div>
+                  </div>
+
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       Procedure / Details <span className="text-rose-500">*</span>
@@ -1224,29 +1410,7 @@ export default function AdminMasterAppointmentDetailsPage() {
                     />
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Assign to Doctor / Staff <span className="text-rose-500">*</span>
-                      </label>
-                      <select
-                        required
-                        value={newSessionData.staff_id}
-                        onChange={(e) =>
-                          setNewSessionData({ ...newSessionData, staff_id: e.target.value })
-                        }
-                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 font-medium focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all cursor-pointer"
-                      >
-                        <option value="">-- Assign Doctor --</option>
-                        {staffList.map((st) => (
-                          <option key={st.id} value={st.id}>
-                            {st.name} {st.department ? `(${st.department})` : ''}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
+                  {/* <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
                         Staff Commission (₹) <span className="text-rose-500">*</span>
                       </label>
@@ -1267,33 +1431,16 @@ export default function AdminMasterAppointmentDetailsPage() {
                           className="w-full pl-8 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 font-mono font-bold focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
                         />
                       </div>
-                    </div>
-                  </div>
+                    </div> */}
                 </div>
               </div>
 
               {/* SECTION: SCHEDULE & MEDICAL SUPPLIES */}
-              <div>
+              {/* <div>
                 <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2">
                   Schedule &amp; Medical Supplies
                 </div>
                 <div className="space-y-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Time <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      type="time"
-                      required
-                      value={newSessionData.session_time}
-                      onChange={(e) =>
-                        setNewSessionData({ ...newSessionData, session_time: e.target.value })
-                      }
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 font-mono focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all cursor-pointer"
-                    />
-                  </div>
-
-                  {/* Inventory Products */}
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1.5 flex items-center justify-between">
                       <span className="flex items-center gap-1.5 font-bold uppercase text-[11px]">
@@ -1316,7 +1463,7 @@ export default function AdminMasterAppointmentDetailsPage() {
                     />
                   </div>
                 </div>
-              </div>
+              </div> */}
 
               {/* SECTION: SERVICE IMAGE (OPTIONAL) */}
               <div className="pt-2 border-t border-slate-100">

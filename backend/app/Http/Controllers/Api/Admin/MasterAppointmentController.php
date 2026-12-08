@@ -857,6 +857,7 @@ class MasterAppointmentController extends Controller
             'payment_mode' => ['required', 'string', 'max:50'],
             'payment_notes' => ['nullable', 'string', 'max:1000'],
             'sales_partners' => ['nullable', 'array'],
+            'sales_partners.*.session_id' => ['nullable', 'integer'],
             'sales_partners.*.partner_type' => ['required_with:sales_partners', 'string', 'in:sales_team,staff'],
             'sales_partners.*.partner_id' => ['required_with:sales_partners', 'integer', 'min:1'],
             'sales_partners.*.name' => ['nullable', 'string', 'max:255'],
@@ -899,6 +900,23 @@ class MasterAppointmentController extends Controller
                 'success' => false,
                 'message' => 'At least one service must be completed before collecting payment.',
             ], 422);
+        }
+
+        if ($master->booking_type !== 'counselling' && $sessions->count() > 0) {
+            $completedServiceFees = (float) $sessions->where('status', 'completed')->sum(
+                fn ($s) => (float) ($s->consultation_fee ?? $s->service?->price ?? 0.0)
+            );
+            $completedServicePaid = (float) $sessions->where('status', 'completed')->sum(
+                fn ($s) => (float) ($s->payment_amount ?? 0.0)
+            );
+            $completedServiceRemaining = max(0.0, round($completedServiceFees - $completedServicePaid, 2));
+            $reqServiceSettled = (float) ($validated['service_amount'] ?? $validated['amount'] ?? 0) + (float) ($validated['service_discount'] ?? 0);
+            if ($reqServiceSettled > $completedServiceRemaining + 0.009) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "Payment cannot exceed the remaining balance of completed services (₹{$completedServiceRemaining}).",
+                ], 422);
+            }
         }
         $products = $master->products()->orderBy('id')->get();
 
@@ -954,7 +972,7 @@ class MasterAppointmentController extends Controller
         }
 
         $partnerKeys = collect($validated['sales_partners'] ?? [])
-            ->map(fn (array $sp) => ($sp['partner_type'] ?? 'sales_team') . ':' . (int) ($sp['partner_id'] ?? 0));
+            ->map(fn (array $sp) => ((int) ($sp['session_id'] ?? 0)) . ':' . ($sp['partner_type'] ?? 'sales_team') . ':' . (int) ($sp['partner_id'] ?? 0));
         if ($partnerKeys->count() !== $partnerKeys->unique()->count()) {
             return response()->json([
                 'message' => 'The same Sales Partner cannot be added more than once.',

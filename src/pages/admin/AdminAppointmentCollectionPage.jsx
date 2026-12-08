@@ -126,8 +126,17 @@ export default function AdminAppointmentCollectionPage() {
   }, [sessions, totalPaid, totalDiscount]);
 
   const serviceBalanceRemaining = useMemo(() => {
+    if (sessions.length > 0) {
+      const completedSess = sessions.filter((s) => s.status === 'completed');
+      const compFees = completedSess.reduce(
+        (acc, s) => acc + Number(s.consultation_fee ?? s.service?.price ?? s.payment_amount ?? 0),
+        0
+      );
+      const compPaid = completedSess.reduce((acc, s) => acc + Number(s.payment_amount || 0), 0);
+      return Math.max(0, Number((compFees - compPaid).toFixed(2)));
+    }
     return Math.max(0, Number((totalServiceFees - serviceSettledSoFar).toFixed(2)));
-  }, [totalServiceFees, serviceSettledSoFar]);
+  }, [sessions, totalServiceFees, serviceSettledSoFar]);
 
   const balanceRemaining = serviceBalanceRemaining;
 
@@ -347,13 +356,14 @@ export default function AdminAppointmentCollectionPage() {
       return;
     }
 
-    if (!isCounselling && totalPaid <= 0 && liveServiceAllocation.length > 0) {
+    if (!isCounselling && liveServiceAllocation.length > 0) {
       const missingComm = liveServiceAllocation.some((s) => {
+        if (s.prevPaid > 0) return false;
         const hasStaff = salesPartnerRows.slice(0, -1).some((r) => Number(r.session_id) === Number(s.id));
         return !hasStaff && sessionCommissionChoices[s.id] !== 'none';
       });
       if (missingComm) {
-        toast.error('Please click "Add Commission" and choose Give Staff\'s Commission or No Staff\'s Commission for all services.');
+        toast.error('Please click "Add Commission" and choose Give Staff\'s Commission or No Staff\'s Commission for all unpaid services.');
         return;
       }
     }
@@ -379,6 +389,7 @@ export default function AdminAppointmentCollectionPage() {
         const partner = partnerOptions.find((p) => p.uid === row.partnerUid);
         if (partner) {
           filledPartners.push({
+            session_id: row.session_id ?? null,
             partner_type: partner.partner_type,
             partner_id: partner.partner_id,
             name: partner.name,
@@ -1077,7 +1088,7 @@ export default function AdminAppointmentCollectionPage() {
                             .filter((r) => Number(r.session_id) === Number(item.id));
                           const choice = sessionCommissionChoices[item.id];
                           const isGiven = sessPartners.length > 0;
-                          const isNone = !isGiven && choice === 'none';
+                          const isNone = !isGiven && (choice === 'none' || Number(item.prevPaid || 0) > 0);
 
                           return (
                             <button
@@ -1120,8 +1131,8 @@ export default function AdminAppointmentCollectionPage() {
       )}
 
       {!isCounselling &&
-        totalPaid <= 0 &&
         liveServiceAllocation.some((s) => {
+          if (s.prevPaid > 0) return false;
           const hasStaff = salesPartnerRows.slice(0, -1).some((r) => Number(r.session_id) === Number(s.id));
           return !hasStaff && sessionCommissionChoices[s.id] !== 'none';
         }) && (
@@ -1384,7 +1395,9 @@ export default function AdminAppointmentCollectionPage() {
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
                 {paymentsHistory.map((p) => {
-                  const comms = Array.isArray(p.sales_partner_commissions) ? p.sales_partner_commissions : [];
+                  const comms = (Array.isArray(p.sales_partner_commissions) ? p.sales_partner_commissions : []).filter(
+                    (c) => Number(c.service_commission_amount ?? c.commission_amount ?? 0) > 0
+                  );
                   return (
                     <tr key={p.id} className="hover:bg-slate-50 transition-colors">
                       <td className="py-2.5 px-3 font-mono font-bold text-blue-700">{p.receipt_number}</td>
@@ -1412,7 +1425,7 @@ export default function AdminAppointmentCollectionPage() {
                       {!isCounselling && (
                         <td className="py-2.5 px-3">
                           {comms.length === 0 ? (
-                            <span className="text-slate-400">—</span>
+                            <span className="text-slate-400 text-[11px] font-medium">No Commission</span>
                           ) : (
                             <div className="space-y-0.5">
                               {comms.map((c, idx) => {
@@ -1522,8 +1535,8 @@ export default function AdminAppointmentCollectionPage() {
               </div>
 
               <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
-                {/* Toggle Buttons inside Popup */}
-                {totalPaid <= 0 && (
+                {/* Toggle Buttons inside Popup (editable while this service has not been paid) */}
+                {Number(commissionModalSession.prevPaid || 0) <= 0 && (
                   <div className="flex flex-wrap items-center gap-3">
                     <button
                       type="button"
@@ -1558,7 +1571,7 @@ export default function AdminAppointmentCollectionPage() {
                   </div>
                 )}
 
-                {showPartnerCommission && totalPaid <= 0 && (
+                {showPartnerCommission && Number(commissionModalSession.prevPaid || 0) <= 0 && (
                   <div className="space-y-3">
                     <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start p-3.5 bg-slate-50/70 rounded-2xl border border-slate-200/80">
                       <div className="md:col-span-6 relative">
@@ -1734,7 +1747,7 @@ export default function AdminAppointmentCollectionPage() {
                               <span className="text-[11px] font-semibold text-slate-600">
                                 {pct}% <span className="text-emerald-600 font-bold">(₹{commAmt.toFixed(2)})</span>
                               </span>
-                              {totalPaid <= 0 && (
+                              {Number(commissionModalSession.prevPaid || 0) <= 0 && (
                                 <button
                                   type="button"
                                   onClick={async () => {
@@ -1784,6 +1797,169 @@ export default function AdminAppointmentCollectionPage() {
                   Done
                 </button>
               </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Staff Commission Breakdown Card (Service-wise) */}
+      {!isCounselling && (() => {
+        const apptFees = Number(appointment?.appointment_fees || 0);
+        const savedPartners = Array.isArray(appointment?.sales_partners) ? appointment.sales_partners : [];
+        const payments = Array.isArray(paymentsHistory) ? paymentsHistory : [];
+
+        const getSessionFeeById = (sid) => {
+          if (!sid) return apptFees;
+          const sess = sessions.find((s) => Number(s.id) === Number(sid));
+          return sess ? Number(sess.consultation_fee ?? sess.service?.price ?? 0) : apptFees;
+        };
+
+        const getSessionLabelById = (sid) => {
+          if (!sid) return 'All Services';
+          const sess = sessions.find((s) => Number(s.id) === Number(sid));
+          if (!sess) return `Session #${sid}`;
+          const name = sess.service?.name || sess.treatment_details || `Session #${sess.session_number}`;
+          return `#${sess.session_number} — ${name}`;
+        };
+
+        const partnerMap = new Map();
+        savedPartners.forEach((sp) => {
+          const sid = sp.session_id ? Number(sp.session_id) : 0;
+          const key = `${sid}:${sp.partner_type || 'staff'}:${sp.partner_id}`;
+          const pct = Number(sp.service_percentage ?? sp.percentage ?? 0);
+          const baseFee = getSessionFeeById(sp.session_id);
+          const commForThisSession = Number(((baseFee * pct) / 100).toFixed(2));
+          if (!partnerMap.has(key)) {
+            partnerMap.set(key, {
+              key,
+              sessionId: sid,
+              staffKey: `${sp.partner_type || 'staff'}:${sp.partner_id}`,
+              serviceLabel: getSessionLabelById(sp.session_id),
+              name: sp.name || 'Staff',
+              code: sp.code || '',
+              pct,
+              totalComm: commForThisSession,
+              paidComm: 0,
+            });
+          }
+        });
+
+        payments.forEach((p) => {
+          if (!Array.isArray(p.sales_partner_commissions)) return;
+          p.sales_partner_commissions.forEach((c) => {
+            const pKeySuffix = `${c.partner_type || 'staff'}:${c.partner_id}`;
+            let sid = c.session_id ? Number(c.session_id) : 0;
+            let key = `${sid}:${pKeySuffix}`;
+            if (!partnerMap.has(key) && sid === 0) {
+              const existingKey = Array.from(partnerMap.keys()).find((k) => k.endsWith(`:${pKeySuffix}`));
+              if (existingKey) key = existingKey;
+            }
+            const pct = Number(c.service_percentage ?? c.percentage ?? 0);
+            if (!partnerMap.has(key)) {
+              const baseFee = getSessionFeeById(c.session_id);
+              partnerMap.set(key, {
+                key,
+                sessionId: sid,
+                staffKey: pKeySuffix,
+                serviceLabel: getSessionLabelById(c.session_id),
+                name: c.name || 'Staff',
+                code: c.code || '',
+                pct,
+                totalComm: Number(((baseFee * pct) / 100).toFixed(2)),
+                paidComm: 0,
+              });
+            }
+            const entry = partnerMap.get(key);
+            entry.paidComm = Number((entry.paidComm + Number(c.commission_amount || 0)).toFixed(2));
+          });
+        });
+
+        sessions.forEach((s) => {
+          if (s.status !== 'completed') return;
+          const hasEntry = Array.from(partnerMap.values()).some(
+            (r) => Number(r.sessionId) === Number(s.id)
+          );
+          if (!hasEntry) {
+            const sName = s.service?.name || s.treatment_details || `Session #${s.session_number}`;
+            partnerMap.set(`none:${s.id}`, {
+              key: `none:${s.id}`,
+              sessionId: s.id,
+              staffKey: null,
+              serviceLabel: `#${s.session_number} — ${sName}`,
+              name: 'No Staff Commission',
+              code: '',
+              pct: 0,
+              totalComm: 0,
+              paidComm: 0,
+            });
+          }
+        });
+
+        const rows = Array.from(partnerMap.values()).sort((a, b) => {
+          const sa = sessions.find((s) => Number(s.id) === Number(a.sessionId))?.session_number ?? 999;
+          const sb = sessions.find((s) => Number(s.id) === Number(b.sessionId))?.session_number ?? 999;
+          return sa - sb;
+        });
+        const uniqueStaffCount = new Set(rows.map((r) => r.staffKey).filter(Boolean)).size;
+        if (rows.length === 0) return null;
+
+        return (
+          <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-xs space-y-4 text-xs">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                  <Users className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                    Staff Commission Breakdown
+                  </h2>
+                  <p className="text-[11px] text-slate-400">
+                    Service-wise total commission, paid commission, and remaining balance.
+                  </p>
+                </div>
+              </div>
+              <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
+                {uniqueStaffCount} {uniqueStaffCount === 1 ? 'Staff Member' : 'Staff Members'}
+              </span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    <th className="py-2.5 px-4">Service</th>
+                    <th className="py-2.5 px-4">Staff Member</th>
+                    <th className="py-2.5 px-4 text-center">Commission %</th>
+                    <th className="py-2.5 px-4 text-right">Total Commission (₹)</th>
+                    <th className="py-2.5 px-4 text-right">Paid (₹)</th>
+                    <th className="py-2.5 px-4 text-right">Balance (₹)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {rows.map((r) => {
+                    const balanceComm = Math.max(0, Number((r.totalComm - r.paidComm).toFixed(2)));
+                    return (
+                      <tr key={r.key} className="hover:bg-slate-50/70 transition-colors">
+                        <td className="py-3 px-4 font-semibold text-indigo-700">{r.serviceLabel}</td>
+                        <td className="py-3 px-4 font-semibold text-slate-800">
+                          {r.name} {r.code ? <span className="text-slate-400 font-mono text-[11px]">({r.code})</span> : null}
+                        </td>
+                        <td className="py-3 px-4 text-center font-mono font-bold text-indigo-600">{r.pct}%</td>
+                        <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">
+                          ₹{r.totalComm.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono font-bold text-emerald-600">
+                          ₹{r.paidComm.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono font-bold text-amber-600">
+                          ₹{balanceComm.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </div>
         );
