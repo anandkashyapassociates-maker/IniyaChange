@@ -64,10 +64,10 @@ export default function SessionReassignStaffModal({
       return;
     }
 
-    if (!counsellingMode && (staffCommission === '' || isNaN(Number(staffCommission)) || Number(staffCommission) < 0)) {
-      setError('Please enter a valid staff commission (₹0 or greater).');
-      return;
-    }
+    // if (!counsellingMode && (staffCommission === '' || isNaN(Number(staffCommission)) || Number(staffCommission) < 0)) {
+    //   setError('Please enter a valid staff commission (₹0 or greater).');
+    //   return;
+    // }
 
     setLoading(true);
     setError('');
@@ -75,7 +75,7 @@ export default function SessionReassignStaffModal({
     try {
       const res = await adminMasterAppointmentService.reassignStaff(session.id, {
         staff_id: Number(selectedStaffId),
-        staff_commission: counsellingMode ? 0 : Number(staffCommission),
+        // staff_commission: counsellingMode ? 0 : Number(staffCommission),
         reason: reason.trim() || undefined,
       });
 
@@ -167,14 +167,14 @@ export default function SessionReassignStaffModal({
                 </div>
               </div>
 
-              {!counsellingMode && (
+              {/* {!counsellingMode && (
                 <div className="text-right">
                   <span className="text-[10px] uppercase font-bold text-slate-400 block">Commission</span>
                   <span className="font-bold text-slate-800 font-mono text-sm">
                     ₹{Number(session.staff_commission || 0).toFixed(2)}
                   </span>
                 </div>
-              )}
+              )} */}
             </div>
           </div>
 
@@ -199,7 +199,7 @@ export default function SessionReassignStaffModal({
             </select>
           </div>
 
-          {/* Staff Commission */}
+          {/* Staff Commission (Hidden)
           {!counsellingMode && (
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -226,6 +226,7 @@ export default function SessionReassignStaffModal({
               </p>
             </div>
           )}
+          */}
 
           {/* Reassignment Reason */}
           <div>

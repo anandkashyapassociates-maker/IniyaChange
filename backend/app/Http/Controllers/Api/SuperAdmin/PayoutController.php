@@ -372,6 +372,13 @@ class PayoutController extends Controller
                 ? $totalCommission
                 : (float) ($request->input('total_amount') ?? $paidAmount);
 
+            $remainingAllowed = max(0.00, round($totalAmount - $previouslyPaid, 2));
+            if ($paidAmount > $remainingAllowed + 0.009) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'amount' => ["Payout amount (₹{$paidAmount}) cannot exceed pending commission balance (₹{$remainingAllowed})."],
+                ]);
+            }
+
             $cumulativePaid = round($previouslyPaid + $paidAmount, 2);
             $overallBalance = max(0.00, round($totalAmount - $cumulativePaid, 2));
 

@@ -327,6 +327,12 @@ export default function StaffPayoutCreatePage() {
     }
     if (!formData.amount || Number(formData.amount) <= 0) {
       errors.amount = 'Please enter a valid payout amount greater than 0.';
+    } else if (
+      !isEditMode &&
+      selectedStaffObj &&
+      Number(formData.amount) > Number(selectedStaffObj.pending_balance || 0) + 0.009
+    ) {
+      errors.amount = `Payout amount cannot exceed pending commission balance (${formatCurrency(selectedStaffObj.pending_balance)}).`;
     }
     if (!formData.payout_date) {
       errors.payout_date = 'Please select a payout date.';

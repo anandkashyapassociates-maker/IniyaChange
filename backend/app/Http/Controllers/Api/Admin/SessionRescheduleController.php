@@ -109,9 +109,10 @@ class SessionRescheduleController extends Controller
             $oldTime = $session->session_time;
             $oldStaffId = $session->staff_id;
             $oldCommission = $session->staff_commission;
-            $newCommission = array_key_exists('staff_commission', $validated) && $validated['staff_commission'] !== null
-                ? (float) $validated['staff_commission']
-                : (float) $session->staff_commission;
+            // $newCommission = array_key_exists('staff_commission', $validated) && $validated['staff_commission'] !== null
+            //     ? (float) $validated['staff_commission']
+            //     : (float) $session->staff_commission;
+            $newCommission = (float) $session->staff_commission;
 
             $oldProductIds = ! empty($session->inventory_product_ids)
                 ? array_map('intval', (array) $session->inventory_product_ids)
@@ -208,7 +209,7 @@ class SessionRescheduleController extends Controller
 
         $validated = $request->validate([
             'staff_id' => ['required', 'exists:staff,id'],
-            'staff_commission' => ['nullable', 'numeric', 'min:0'],
+            // 'staff_commission' => ['nullable', 'numeric', 'min:0'],
             'reason' => ['nullable', 'string', 'max:1000'],
         ]);
 
@@ -251,9 +252,10 @@ class SessionRescheduleController extends Controller
 
             $oldStaffId = $session->executed_by_staff_id ?? $session->staff_id;
             $oldCommission = $session->staff_commission;
-            $newCommission = array_key_exists('staff_commission', $validated) && $validated['staff_commission'] !== null
-                ? (float) $validated['staff_commission']
-                : (float) $session->staff_commission;
+            // $newCommission = array_key_exists('staff_commission', $validated) && $validated['staff_commission'] !== null
+            //     ? (float) $validated['staff_commission']
+            //     : (float) $session->staff_commission;
+            $newCommission = (float) $session->staff_commission;
 
             $productIds = ! empty($session->inventory_product_ids)
                 ? array_map('intval', (array) $session->inventory_product_ids)
@@ -287,7 +289,7 @@ class SessionRescheduleController extends Controller
             $session->update([
                 'staff_id' => $originalStaffId,
                 'executed_by_staff_id' => $validated['staff_id'],
-                'staff_commission' => $newCommission,
+                // 'staff_commission' => $newCommission,
             ]);
 
             return [
