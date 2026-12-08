@@ -133,11 +133,12 @@ export default function AdminAppointmentCollectionPage() {
     const sess = Array.isArray(appt.sessions) ? appt.sessions : [];
     let serviceFee = Number(appt.appointment_fees || 0);
     if (sess.length > 0) {
-      serviceFee = sess.reduce(
+      const completedSess = sess.filter((s) => s.status === 'completed');
+      serviceFee = completedSess.reduce(
         (acc, s) => acc + Number(s.consultation_fee ?? s.service?.price ?? s.payment_amount ?? 0),
         0
       );
-      const servicePaid = sess.reduce((acc, s) => acc + Number(s.payment_amount || 0), 0);
+      const servicePaid = completedSess.reduce((acc, s) => acc + Number(s.payment_amount || 0), 0);
       return Math.max(0, Number((serviceFee - servicePaid).toFixed(2)));
     }
     const paid = Number(appt.total_paid || 0) + Number(appt.total_discount || 0);
@@ -284,7 +285,8 @@ export default function AdminAppointmentCollectionPage() {
   const { liveServiceAllocation, liveServicePayment } = useMemo(() => {
     const svcTargetCumulative = serviceSettledSoFar + parsedServiceAmount + parsedServiceDiscount;
 
-    const serviceResult = sessions.reduce(
+    const completedSessions = sessions.filter((s) => s.status === 'completed');
+    const serviceResult = completedSessions.reduce(
       (acc, s) => {
         const fee = Number(s.consultation_fee ?? s.service?.price ?? s.payment_amount ?? 0);
         const prevPaid = Number(s.payment_amount || 0);
@@ -975,7 +977,7 @@ export default function AdminAppointmentCollectionPage() {
           </div>
           <div>
             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-              Services &amp; Session Fee Allocation ({sessions.length})
+              Services &amp; Session Fee Allocation ({liveServiceAllocation.length})
             </h2>
             <p className="text-[11px] text-slate-400">
               Session-wise service fee breakdown and live collection allocation preview.

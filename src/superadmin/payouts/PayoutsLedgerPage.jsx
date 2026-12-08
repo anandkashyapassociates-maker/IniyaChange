@@ -8,7 +8,6 @@ import {
   FileText,
   UserCheck,
   Truck,
-  Users,
   CheckCircle2,
   Eye,
   X,
@@ -317,8 +316,8 @@ export default function PayoutsLedgerPage() {
           </div>
         </div>
 
-        {/* Row 2: 4 Cards (Balance Due, Staff Paid / Bal, Vendor Paid / Bal, Sales Paid / Bal) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        {/* Row 2: 3 Cards (Balance Due, Staff Paid / Bal, Vendor Paid / Bal) */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
           {/* Balance Due */}
           <div className="bg-white rounded-2xl border border-amber-200/80 p-4 shadow-xs overflow-hidden">
             <div className="flex items-center justify-between">
@@ -371,25 +370,6 @@ export default function PayoutsLedgerPage() {
             </p>
             <p className="text-xs text-amber-600 mt-0.5 truncate">
               Bal: {formatCurrency(summary.total_vendor_balance)}
-            </p>
-          </div>
-
-          {/* Sales Team Breakdown */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs overflow-hidden">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md">
-                Sales Paid / Bal
-              </span>
-              <Users className="w-4 h-4 text-indigo-600" />
-            </div>
-            <p
-              className="text-lg sm:text-xl font-bold tracking-tight text-slate-800 mt-2 truncate"
-              title={formatCurrency(summary.total_sales_disbursed)}
-            >
-              {formatCurrency(summary.total_sales_disbursed)}
-            </p>
-            <p className="text-xs text-amber-600 mt-0.5 truncate">
-              Bal: {formatCurrency(summary.total_sales_balance)}
             </p>
           </div>
         </div>

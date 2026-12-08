@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\Admin\InventoryStockController;
 use App\Http\Controllers\Api\Admin\MasterAppointmentController;
 use App\Http\Controllers\Api\Admin\ProductController;
 use App\Http\Controllers\Api\Admin\ProductSaleController;
+use App\Http\Controllers\Api\Admin\RetailReportController;
 use App\Http\Controllers\Api\Admin\SellingProductController;
 use App\Http\Controllers\Api\Admin\ServiceManagementController;
 use App\Http\Controllers\Api\Admin\SessionRescheduleController;
@@ -207,6 +208,12 @@ Route::prefix('superadmin')
             Route::get('/filter-options', [AppointmentReportController::class, 'filterOptions']);
         });
         Route::get('/reports/sessions', [AppointmentReportController::class, 'sessionsReport']);
+
+        // Retail Product Sales Reports (SuperAdmin Oversight)
+        Route::prefix('reports/retail')->group(function () {
+            Route::get('/', [RetailReportController::class, 'index']);
+            Route::get('/filter-options', [RetailReportController::class, 'filterOptions']);
+        });
 
         // ==========================================
         // CATEGORY, SUB-CATEGORY & SERVICE MANAGEMENT (SUPERADMIN)
@@ -480,6 +487,14 @@ Route::prefix('admin')
                 Route::get('/filter-options', [AppointmentReportController::class, 'filterOptions']);
             });
             Route::get('/reports/sessions', [AppointmentReportController::class, 'sessionsReport']);
+
+            // ==========================================
+            // RETAIL PRODUCT REPORTS (CLINIC-WIDE)
+            // ==========================================
+            Route::prefix('reports/retail')->group(function () {
+                Route::get('/', [RetailReportController::class, 'index']);
+                Route::get('/filter-options', [RetailReportController::class, 'filterOptions']);
+            });
 
             // ==========================================
             // PAYOUTS REPORTS & AUDIT STATEMENT (READ-ONLY)
