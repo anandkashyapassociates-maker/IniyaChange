@@ -1815,7 +1815,14 @@ export default function AdminAppointmentCollectionPage() {
         };
 
         const getSessionLabelById = (sid) => {
-          if (!sid) return 'All Services';
+          if (!sid) {
+            if (sessions.length > 0) {
+              const latest = [...sessions].sort((a, b) => Number(b.session_number || 0) - Number(a.session_number || 0))[0];
+              const latestName = latest.service?.name || latest.treatment_details || `Session #${latest.session_number}`;
+              return `#${latest.session_number} — ${latestName}`;
+            }
+            return 'All Services';
+          }
           const sess = sessions.find((s) => Number(s.id) === Number(sid));
           if (!sess) return `Session #${sid}`;
           const name = sess.service?.name || sess.treatment_details || `Session #${sess.session_number}`;
@@ -1871,6 +1878,9 @@ export default function AdminAppointmentCollectionPage() {
             }
             const entry = partnerMap.get(key);
             entry.paidComm = Number((entry.paidComm + Number(c.commission_amount || 0)).toFixed(2));
+            if (entry.sessionId === 0 && entry.paidComm > 0) {
+              entry.totalComm = entry.paidComm;
+            }
           });
         });
 
