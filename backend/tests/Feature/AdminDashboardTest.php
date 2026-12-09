@@ -3,12 +3,16 @@
 namespace Tests\Feature;
 
 use App\Models\Admin;
+use App\Models\AppointmentPayment;
 use App\Models\AppointmentSession;
 use App\Models\Customer;
 use App\Models\InventoryBrand;
 use App\Models\InventoryCategory;
 use App\Models\InventoryProduct;
 use App\Models\MasterAppointment;
+use App\Models\Payout;
+use App\Models\ProductSale;
+use App\Models\ProductSalePayment;
 use App\Models\SalesMember;
 use App\Models\Service;
 use App\Models\ServiceCategory;
@@ -289,5 +293,144 @@ class AdminDashboardTest extends TestCase
         // 5. Doctors on duty and recent patients must be empty collections
         $this->assertEmpty($response->json('doctors_on_duty'));
         $this->assertEmpty($response->json('recent_patients'));
+    }
+
+    /**
+     * Admin dashboard accurately reconciles AppointmentPayment, Retail ProductSale,
+     * staff partner commissions, payouts, active catalog count, and overdue completion rate.
+     */
+    public function test_admin_dashboard_reconciles_payments_retail_sales_commissions_and_rates(): void
+    {
+        // Inactive service must NOT count toward active_packages
+        Service::create([
+            'service_category_id' => $this->service->service_category_id,
+            'name' => 'Inactive Treatment',
+            'price' => 1000.00,
+            'status' => 'inactive',
+        ]);
+
+        // Add a past pending session so completion rate reflects overdue unclosed sessions (1 / 2 = 50%)
+        AppointmentSession::create([
+            'master_appointment_id' => $this->masterAppointment->id,
+            'session_number' => 2,
+            'service_id' => $this->service->id,
+            'treatment_details' => 'Follow-up pending',
+            'session_date' => now()->subDays(2)->toDateString(),
+            'session_time' => '10:00 AM',
+            'staff_id' => $this->staff->id,
+            'consultation_fee' => 1000.00,
+            'status' => AppointmentSession::STATUS_PENDING,
+        ]);
+
+        // Authoritative AppointmentPayment for masterAppointment (replaces legacy session fallback without double counting)
+        AppointmentPayment::create([
+            'receipt_number' => 'RCP-P00901',
+            'master_appointment_id' => $this->masterAppointment->id,
+            'admin_id' => $this->admin->id,
+            'amount' => 4500.00,
+            'service_amount' => 4500.00,
+            'product_amount' => 0,
+            'service_discount' => 500.00,
+            'product_discount' => 0,
+            'payment_date' => now()->toDateString(),
+            'payment_mode' => 'upi',
+            'total_appointment_fees' => 5000.00,
+            'previous_paid_amount' => 0,
+            'current_paid_amount' => 4500.00,
+            'balance_remaining' => 0,
+            'sales_partner_commissions' => [
+                [
+                    'partner_type' => 'staff',
+                    'partner_id' => $this->staff->id,
+                    'commission_amount' => 300.00,
+                ],
+            ],
+        ]);
+
+        // Retail Product Sale + Bank Transfer Payment + Staff Partner Commission
+        $sale = ProductSale::create([
+            'sale_number' => 'SL-20261209-9001',
+            'receipt_number' => 'RCP-PRD-20261209-9001',
+            'customer_id' => $this->customer->id,
+            'admin_id' => $this->admin->id,
+            'sale_date' => now()->toDateString(),
+            'subtotal' => 2000.00,
+            'discount_amount' => 0,
+            'tax_amount' => 0,
+            'total_amount' => 2000.00,
+            'paid_amount' => 2000.00,
+            'payment_mode' => 'bank_transfer',
+            'payment_status' => 'paid',
+            'receipt_status' => 'ready',
+            'sales_partner_commissions' => [
+                [
+                    'partner_type' => 'staff',
+                    'partner_id' => $this->staff->id,
+                    'commission_amount' => 200.00,
+                ],
+            ],
+        ]);
+
+        ProductSalePayment::create([
+            'receipt_number' => 'RCP-PRD-PAY-20261209-9001',
+            'product_sale_id' => $sale->id,
+            'admin_id' => $this->admin->id,
+            'amount' => 2000.00,
+            'discount_amount' => 0,
+            'payment_date' => now()->toDateString(),
+            'payment_mode' => 'bank_transfer',
+            'total_bill_amount' => 2000.00,
+            'previous_paid_amount' => 0,
+            'current_paid_amount' => 2000.00,
+            'balance_remaining' => 0,
+        ]);
+
+        // Staff payout partial clearance (₹400 paid, ₹100 pending)
+        Payout::create([
+            'payout_number' => 'PAY-STF-9001',
+            'payout_type' => Payout::TYPE_STAFF,
+            'staff_id' => $this->staff->id,
+            'total_amount' => 500.00,
+            'paid_amount' => 400.00,
+            'balance_amount' => 100.00,
+            'amount' => 400.00,
+            'payout_date' => now()->toDateString(),
+            'status' => Payout::STATUS_PARTIAL,
+        ]);
+
+        Sanctum::actingAs($this->admin, ['role:admin']);
+        $response = $this->getJson('/api/admin/dashboard');
+        $response->assertStatus(200);
+
+        // Booked Value = 6000 (appointment: 5000 session 1 + 1000 session 2 via recalculateFees) + 2000 (retail sale) = 8000
+        $this->assertEquals(8000.00, (float) $response->json('stats.total_revenue'));
+        // Collections Received = 4500 (AppointmentPayment, NO double count with session) + 2000 (ProductSalePayment) = 6500
+        $this->assertEquals(6500.00, (float) $response->json('stats.total_patient_paid'));
+        $this->assertEquals(4500.00, (float) $response->json('payment_modes.upi'));
+        $this->assertEquals(2000.00, (float) $response->json('payment_modes.bank'));
+        // Staff Commission = 1200 (session) + 300 (AppointmentPayment partner) + 200 (ProductSale partner) = 1700
+        $this->assertEquals(1700.00, (float) $response->json('stats.total_staff_commission'));
+        $this->assertEquals(400.00, (float) $response->json('stats.cleared_staff_commission'));
+        $this->assertEquals(1300.00, (float) $response->json('stats.pending_staff_commission'));
+        // Only active service counted
+        $this->assertEquals(1, $response->json('stats.active_packages'));
+        // Overdue pending session lowers completion rate to 50% (1 completed / 2 non-cancelled)
+        $this->assertEquals(50, $response->json('stats.session_completion_rate'));
+
+        // Verify Staff login dashboard reflects true pending commission, partner commissions, and today schedule flag
+        Sanctum::actingAs($this->staff, ['role:staff']);
+        $staffRes = $this->getJson('/api/admin/dashboard');
+        $staffRes->assertStatus(200);
+        $this->assertEquals(1700.00, (float) $staffRes->json('stats.total_staff_commission'));
+        $this->assertEquals(1700.00, (float) $staffRes->json('stats.today_staff_commission'));
+        $this->assertEquals(400.00, (float) $staffRes->json('stats.cleared_staff_commission'));
+        $this->assertEquals(1300.00, (float) $staffRes->json('stats.pending_staff_commission'));
+        $this->assertEquals(1, $staffRes->json('stats.today_sessions'));
+        $this->assertEquals(0, $staffRes->json('stats.today_active_sessions'));
+        $this->assertEquals(1, $staffRes->json('stats.today_completed_sessions'));
+        $this->assertEquals(50, $staffRes->json('stats.session_completion_rate'));
+        $todayRows = collect($staffRes->json('schedule_sessions'))->where('is_today', true);
+        $this->assertCount(1, $todayRows);
+        $this->assertEquals(1500.00, (float) $todayRows->first()['staff_commission']);
     }
 }

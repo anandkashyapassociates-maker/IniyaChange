@@ -144,10 +144,13 @@ export default function AdminDashboardPage() {
   const newPatientsThisMonth = isStaff ? 0 : (stats?.new_customers_this_month ?? 0);
   const todaySessionsCount = stats?.today_sessions ?? (isStaff ? 0 : (masterStats?.today_sessions ?? 0));
   const upcomingQueueCount = stats?.upcoming_appointments ?? (isStaff ? 0 : (masterStats?.upcoming_sessions ?? 0));
+  const todayActiveCount = stats?.today_active_sessions ?? upcomingQueueCount;
+  const todayCompletedCount = stats?.today_completed_sessions ?? 0;
   const pendingCount = stats?.pending_sessions ?? (isStaff ? 0 : (masterStats?.pending_sessions ?? 0));
   const inProgressCount = stats?.in_progress_sessions ?? (isStaff ? 0 : (masterStats?.in_progress_sessions ?? 0));
   const completedCount = stats?.completed_sessions ?? (isStaff ? 0 : (masterStats?.completed_sessions ?? 0));
   const cancelledCount = stats?.cancelled_sessions ?? (isStaff ? 0 : (masterStats?.cancelled_sessions ?? 0));
+  const nonCancelledCount = stats?.non_cancelled_sessions ?? (completedCount + inProgressCount + pendingCount);
   const activePackages = stats?.active_packages ?? (isStaff ? 0 : (categoryStats?.active ?? categoryStats?.total ?? 0));
   const lowStockCount = isStaff ? 0 : (stats?.low_stock_count ?? inventoryStats?.total_low_stock_alerts ?? 0);
   const totalInventory = stats?.total_inventory_products ?? (isStaff ? 0 : (inventoryStats?.total_products ?? 0));
@@ -162,45 +165,42 @@ export default function AdminDashboardPage() {
   const totalPatientPaid = stats?.total_patient_paid ?? stats?.total_payment_received ?? 0;
   const todayStaffCommission = stats?.today_staff_commission ?? 0;
   const totalStaffCommission = stats?.total_staff_commission ?? 0;
+  const clearedStaffCommission = stats?.cleared_staff_commission ?? 0;
+  const pendingStaffCommission = stats?.pending_staff_commission ?? 0;
 
-  const totalCollections =
-    (payment_modes.cash || 0) +
-    (payment_modes.upi || 0) +
-    (payment_modes.card || 0) +
-    (payment_modes.bank || 0) || totalPatientPaid || 1;
-
-  // Filtered live queue sessions
+  // Filtered live queue sessions (cap visible list to 8 while preserving tab-specific slices)
   const filteredSessions = Array.isArray(schedule_sessions)
-    ? queueTab === 'all'
-      ? schedule_sessions
-      : schedule_sessions.filter((s) => s.status === queueTab)
+    ? (queueTab === 'all'
+        ? schedule_sessions
+        : schedule_sessions.filter((s) => s.status === queueTab)
+      ).slice(0, 8)
+    : [];
+  const todayScheduleSessions = Array.isArray(schedule_sessions)
+    ? schedule_sessions.filter((s) => s.is_today)
     : [];
 
   const adminDisplayName = user?.name || account?.name || (isStaff ? 'Dr. Staff Practitioner' : 'Clinic Administrator');
   const greeting = getIndianGreeting();
 
-  // Fallback revenue chart dataset if empty
-  const fallbackChartVal = isStaff ? (totalStaffCommission || 0) : (totalRevenue || 0);
+  // Dynamic zero-filled revenue chart fallback if API returns empty
+  const empty6Months = Array.from({ length: 6 }, (_, idx) => {
+    const d = new Date();
+    d.setMonth(d.getMonth() - (5 - idx));
+    return { label: d.toLocaleString('en-US', { month: 'short' }), value: 0, display: '₹0' };
+  });
   const defaultRevenueDataByPeriod = {
-    'Last 6 Months': [
-      { label: 'Jun', value: 0, display: '₹0' },
-      { label: 'Jul', value: 0, display: '₹0' },
-      { label: 'Aug', value: 0, display: '₹0' },
-      { label: 'Sep', value: 0, display: '₹0' },
-      { label: 'Oct', value: 0, display: '₹0' },
-      { label: 'Nov', value: fallbackChartVal, display: `₹${fallbackChartVal.toLocaleString('en-IN')}` },
-    ],
+    'Last 6 Months': empty6Months,
     'Last 30 Days': [
       { label: 'Week 1', value: 0, display: '₹0' },
       { label: 'Week 2', value: 0, display: '₹0' },
       { label: 'Week 3', value: 0, display: '₹0' },
-      { label: 'Week 4', value: fallbackChartVal, display: `₹${fallbackChartVal.toLocaleString('en-IN')}` },
+      { label: 'Week 4', value: 0, display: '₹0' },
     ],
     'This Year': [
       { label: 'Q1', value: 0, display: '₹0' },
       { label: 'Q2', value: 0, display: '₹0' },
       { label: 'Q3', value: 0, display: '₹0' },
-      { label: 'Q4', value: fallbackChartVal, display: `₹${fallbackChartVal.toLocaleString('en-IN')}` },
+      { label: 'Q4', value: 0, display: '₹0' },
     ],
   };
 
@@ -460,11 +460,17 @@ export default function AdminDashboardPage() {
               <StatCard
                 title="Today's Services"
                 value={todaySessionsCount}
-                subtitle={`${inProgressCount} active • ${pendingCount} pending`}
+                subtitle={`${todayActiveCount} active/pending • ${todayCompletedCount} completed`}
                 icon={Clock}
                 colorScheme="emerald"
-                trend={todaySessionsCount > 0 ? `${todaySessionsCount} Today` : '0 Active'}
-                trendColor={todaySessionsCount > 0 ? 'emerald' : 'slate'}
+                trend={
+                  todayActiveCount > 0
+                    ? `${todayActiveCount} Active`
+                    : todayCompletedCount > 0
+                      ? `${todayCompletedCount} Closed`
+                      : '0 Today'
+                }
+                trendColor={todayActiveCount > 0 ? 'emerald' : todayCompletedCount > 0 ? 'blue' : 'slate'}
                 actionText="Live ↗"
               />
             </Link>
@@ -506,7 +512,7 @@ export default function AdminDashboardPage() {
               <StatCard
                 title="Pending Queue"
                 value={pendingCount}
-                subtitle="Upcoming patient appointments"
+                subtitle={`${upcomingQueueCount} upcoming active • ${pendingCount} awaiting`}
                 icon={Clock}
                 colorScheme="amber"
                 trend={pendingCount > 0 ? `${pendingCount} Awaiting` : '0 Pending'}
@@ -516,15 +522,16 @@ export default function AdminDashboardPage() {
             </Link>
 
             {/* STAFF CARD 5: Pending Commission */}
-            <Link to="/admin/my-payments" className="block">
+            <Link to="/admin/my-payments" className="block group">
               <StatCard
                 title="Pending Commission"
-                value={totalStaffCommission > 0 ? `₹${totalStaffCommission.toLocaleString('en-IN')}` : '₹0'}
-                subtitle="Total pending commission"
+                value={pendingStaffCommission > 0 ? `₹${pendingStaffCommission.toLocaleString('en-IN')}` : '₹0'}
+                subtitle={`₹${clearedStaffCommission.toLocaleString('en-IN')} already paid out`}
                 icon={IndianRupee}
                 colorScheme="amber"
-                trend={totalStaffCommission > 0 ? 'Pending' : 'Settled'}
-                trendColor={totalStaffCommission > 0 ? 'amber' : 'emerald'}
+                animateCount={false}
+                trend={pendingStaffCommission > 0 ? 'Pending' : 'Settled'}
+                trendColor={pendingStaffCommission > 0 ? 'amber' : 'emerald'}
                 actionText="Payments ↗"
               />
             </Link>
@@ -532,12 +539,12 @@ export default function AdminDashboardPage() {
 
           {/* STAFF ROW 3: Cleared & Earned Commissions Matrix (2 Cards, col-6 / 2-col Grid with Mobile Responsive) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-4 sm:gap-5">
-            {/* STAFF CARD 9: Today's Cleared Commission */}
-            <div className="block">
+            {/* STAFF CARD 9: Today's Earned Commission */}
+            <Link to="/admin/my-payments" className="block group">
               <StatCard
                 title="Today's Commission"
                 value={todayStaffCommission > 0 ? `₹${todayStaffCommission.toLocaleString('en-IN')}` : '₹0'}
-                subtitle="Cleared from today's treatments"
+                subtitle="Earned from today's services & sales"
                 icon={IndianRupee}
                 colorScheme="teal"
                 animateCount={false}
@@ -545,14 +552,14 @@ export default function AdminDashboardPage() {
                 trendColor={todayStaffCommission > 0 ? 'emerald' : 'slate'}
                 actionText="Payout ↗"
               />
-            </div>
+            </Link>
 
             {/* STAFF CARD 10: Total Earned Commission */}
-            <div className="block">
+            <Link to="/admin/my-payments" className="block group">
               <StatCard
                 title="Total Commission"
                 value={totalStaffCommission > 0 ? `₹${totalStaffCommission.toLocaleString('en-IN')}` : '₹0'}
-                subtitle="Earned across completed sessions"
+                subtitle="Clinical services & retail product sales"
                 icon={Award}
                 colorScheme="purple"
                 animateCount={false}
@@ -560,7 +567,7 @@ export default function AdminDashboardPage() {
                 trendColor={totalStaffCommission > 0 ? 'purple' : 'slate'}
                 actionText="Earnings ↗"
               />
-            </div>
+            </Link>
           </div>
         </div>
       ) : (
@@ -584,11 +591,17 @@ export default function AdminDashboardPage() {
             <StatCard
               title="Today's OPD Consultations"
               value={todaySessionsCount}
-              subtitle={`${upcomingQueueCount} in active queue today`}
+              subtitle={`${todayActiveCount} pending/active • ${todayCompletedCount} completed`}
               icon={Calendar}
               colorScheme="emerald"
-              trend={todaySessionsCount > 0 ? `${todaySessionsCount} In Queue` : '0 In Queue'}
-              trendColor={todaySessionsCount > 0 ? 'emerald' : 'slate'}
+              trend={
+                todayActiveCount > 0
+                  ? `${todayActiveCount} In Queue`
+                  : todayCompletedCount > 0
+                    ? `${todayCompletedCount} Closed`
+                    : '0 Today'
+              }
+              trendColor={todayActiveCount > 0 ? 'emerald' : todayCompletedCount > 0 ? 'blue' : 'slate'}
               actionText="Queue ↗"
             />
           </Link>
@@ -628,12 +641,18 @@ export default function AdminDashboardPage() {
             <StatCard
               title="Staff Commissions"
               value={totalStaffCommission > 0 ? `₹${totalStaffCommission.toLocaleString('en-IN')}` : '₹0'}
-              subtitle={`₹${todayStaffCommission.toLocaleString('en-IN')} cleared today`}
+              subtitle={`₹${todayStaffCommission.toLocaleString('en-IN')} earned today`}
               icon={Award}
               colorScheme="purple"
               animateCount={false}
-              trend={totalStaffCommission > 0 ? `₹${totalStaffCommission.toLocaleString('en-IN')} Cleared` : '₹0 Cleared'}
-              trendColor={totalStaffCommission > 0 ? 'purple' : 'slate'}
+              trend={
+                clearedStaffCommission > 0
+                  ? `₹${clearedStaffCommission.toLocaleString('en-IN')} Paid`
+                  : totalStaffCommission > 0
+                    ? `₹${pendingStaffCommission.toLocaleString('en-IN')} Pending`
+                    : '₹0 Earned'
+              }
+              trendColor={clearedStaffCommission > 0 ? 'emerald' : totalStaffCommission > 0 ? 'amber' : 'slate'}
               actionText="Payouts ↗"
             />
           </div>
@@ -643,7 +662,7 @@ export default function AdminDashboardPage() {
             <StatCard
               title="Execution Success Rate"
               value={`${sessionCompletionRate}%`}
-              subtitle={`${completedCount} of ${stats?.total_sessions || 0} sessions closed`}
+              subtitle={`${completedCount} of ${nonCancelledCount} sessions closed`}
               icon={CheckCircle2}
               colorScheme="amber"
               animateCount={false}
@@ -916,7 +935,7 @@ export default function AdminDashboardPage() {
               {/* Filter Tabs */}
               <div className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl border border-slate-200/60 shadow-2xs self-start sm:self-auto">
                 {[
-                  { key: 'all', label: 'All', count: schedule_sessions.length },
+                  { key: 'all', label: 'All', count: nonCancelledCount },
                   { key: 'in_progress', label: 'Active', count: inProgressCount },
                   { key: 'pending', label: 'Pending', count: pendingCount },
                   { key: 'completed', label: 'Closed', count: completedCount },
@@ -1093,7 +1112,7 @@ export default function AdminDashboardPage() {
           <div className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between text-xs relative z-10">
             <span className="inline-flex items-center gap-2 text-slate-500 font-medium">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Live Queue Feed &bull; {filteredSessions.length} active sessions</span>
+              <span>Live Queue Feed &bull; {filteredSessions.length} session{filteredSessions.length === 1 ? '' : 's'} shown</span>
             </span>
             <Link
               to={isStaff ? '/admin/my-appointments' : '/admin/appointments'}
@@ -1553,7 +1572,7 @@ export default function AdminDashboardPage() {
               </div>
 
               <div className="mt-4">
-                {schedule_sessions.length === 0 ? (
+                {todayScheduleSessions.length === 0 ? (
                   <div className="py-12 text-center text-xs text-slate-400">
                     <div className="w-14 h-14 rounded-2xl bg-teal-50 border border-teal-100 text-teal-600 flex items-center justify-center shadow-xs mx-auto mb-3 icon-3d">
                       <Calendar className="w-7 h-7 drop-shadow-xs" />
@@ -1570,7 +1589,7 @@ export default function AdminDashboardPage() {
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                    {schedule_sessions.map((ses) => (
+                    {todayScheduleSessions.map((ses) => (
                       <div
                         key={ses.id}
                         className="p-3.5 rounded-2xl bg-slate-50/70 hover:bg-white border border-slate-200/70 hover:border-teal-300 hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 flex flex-col justify-between group/sched relative overflow-hidden"
