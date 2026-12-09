@@ -4,19 +4,335 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AdminActivityLog;
+use App\Models\AppointmentPayment;
 use App\Models\AppointmentSession;
 use App\Models\Customer;
 use App\Models\InventoryProduct;
 use App\Models\MasterAppointment;
+use App\Models\Payout;
+use App\Models\ProductSale;
+use App\Models\ProductSalePayment;
 use App\Models\Service;
 use App\Models\Staff;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 class AdminDashboardController extends Controller
 {
+    /**
+     * Normalize raw payment mode strings into canonical dashboard buckets.
+     */
+    protected function normalizePaymentMode(?string $mode): string
+    {
+        $normalized = strtolower(trim((string) $mode));
+
+        if ($normalized === 'cash') {
+            return 'cash';
+        }
+        if ($normalized === 'upi' || str_contains($normalized, 'qr')) {
+            return 'upi';
+        }
+        if ($normalized === 'card') {
+            return 'card';
+        }
+        if (in_array($normalized, ['bank', 'bank_transfer', 'neft', 'rtgs', 'imps'], true)) {
+            return 'bank';
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * Sum staff commissions embedded inside JSON sales_partner_commissions arrays.
+     *
+     * @return array{total: float, today: float}
+     */
+    protected function sumPartnerStaffCommissions(
+        ?int $staffId,
+        ?int $clinicId,
+        string $todayStr,
+        ?string $startDate = null,
+        ?string $endDate = null
+    ): array {
+        $total = 0.0;
+        $today = 0.0;
+
+        $aptPayQuery = AppointmentPayment::whereNotNull('sales_partner_commissions');
+        if ($clinicId) {
+            $aptPayQuery->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
+        }
+        if ($startDate && $endDate) {
+            $aptPayQuery->whereBetween('payment_date', [$startDate, $endDate]);
+        }
+
+        foreach ($aptPayQuery->get(['id', 'payment_date', 'sales_partner_commissions']) as $pmt) {
+            if (! is_array($pmt->sales_partner_commissions)) {
+                continue;
+            }
+            $isToday = $pmt->payment_date && Carbon::parse($pmt->payment_date)->toDateString() === $todayStr;
+            foreach ($pmt->sales_partner_commissions as $sp) {
+                if (($sp['partner_type'] ?? null) !== 'staff') {
+                    continue;
+                }
+                if ($staffId !== null && (int) ($sp['partner_id'] ?? 0) !== $staffId) {
+                    continue;
+                }
+                $amt = (float) ($sp['commission_amount'] ?? 0);
+                $total += $amt;
+                if ($isToday) {
+                    $today += $amt;
+                }
+            }
+        }
+
+        $saleQuery = ProductSale::whereNotNull('sales_partner_commissions');
+        if ($clinicId) {
+            $saleQuery->where('clinic_id', $clinicId);
+        }
+        if ($startDate && $endDate) {
+            $saleQuery->whereBetween('sale_date', [$startDate, $endDate]);
+        }
+
+        foreach ($saleQuery->get(['id', 'sale_date', 'sales_partner_commissions']) as $ps) {
+            if (! is_array($ps->sales_partner_commissions)) {
+                continue;
+            }
+            $isToday = $ps->sale_date && Carbon::parse($ps->sale_date)->toDateString() === $todayStr;
+            foreach ($ps->sales_partner_commissions as $sp) {
+                if (($sp['partner_type'] ?? null) !== 'staff') {
+                    continue;
+                }
+                if ($staffId !== null && (int) ($sp['partner_id'] ?? 0) !== $staffId) {
+                    continue;
+                }
+                $amt = (float) ($sp['commission_amount'] ?? ($sp['product_commission_amount'] ?? 0));
+                $total += $amt;
+                if ($isToday) {
+                    $today += $amt;
+                }
+            }
+        }
+
+        return [
+            'total' => round($total, 2),
+            'today' => round($today, 2),
+        ];
+    }
+
+    /**
+     * Calculate reconciled clinic collections & payment mode breakdown across both
+     * Appointments/Counselling (AppointmentPayment + legacy sessions) and Retail Product Sales.
+     *
+     * @return array{total: float, today: float, modes: array{cash: float, upi: float, card: float, bank: float}, appointment_discount: float}
+     */
+    protected function computeClinicCollections(
+        ?int $clinicId,
+        string $todayStr,
+        ?string $startDate = null,
+        ?string $endDate = null
+    ): array {
+        $modes = [
+            'cash' => 0.0,
+            'upi' => 0.0,
+            'card' => 0.0,
+            'bank' => 0.0,
+        ];
+        $total = 0.0;
+        $today = 0.0;
+        $appointmentDiscount = 0.0;
+
+        // 1. AppointmentPayment rows (authoritative installment records for Appointments & Counselling)
+        $aptPayQuery = AppointmentPayment::whereHas('masterAppointment', function ($mq) use ($clinicId) {
+            if ($clinicId) {
+                $mq->where('clinic_id', $clinicId);
+            }
+        });
+        if ($startDate && $endDate) {
+            $aptPayQuery->whereBetween('payment_date', [$startDate, $endDate]);
+        }
+
+        foreach ($aptPayQuery->get(['amount', 'service_discount', 'product_discount', 'payment_date', 'payment_mode']) as $pmt) {
+            $amt = (float) ($pmt->amount ?? 0);
+            $total += $amt;
+            $appointmentDiscount += (float) ($pmt->service_discount ?? 0) + (float) ($pmt->product_discount ?? 0);
+            if ($pmt->payment_date && Carbon::parse($pmt->payment_date)->toDateString() === $todayStr) {
+                $today += $amt;
+            }
+            $bucket = $this->normalizePaymentMode($pmt->payment_mode);
+            if (isset($modes[$bucket])) {
+                $modes[$bucket] += $amt;
+            }
+        }
+
+        // 2. Legacy sessions ONLY on appointments without AppointmentPayment rows (prevents double-counting)
+        $legacySessionQuery = AppointmentSession::whereNotNull('payment_amount')
+            ->where('payment_amount', '>', 0)
+            ->whereHas('masterAppointment', function ($mq) use ($clinicId) {
+                if ($clinicId) {
+                    $mq->where('clinic_id', $clinicId);
+                }
+                $mq->whereDoesntHave('payments');
+            });
+        if ($startDate && $endDate) {
+            $legacySessionQuery->where(function ($q) use ($startDate, $endDate) {
+                $q->whereBetween('payment_date', [$startDate, $endDate])
+                    ->orWhere(function ($sq) use ($startDate, $endDate) {
+                        $sq->whereNull('payment_date')
+                            ->whereBetween('session_date', [$startDate, $endDate]);
+                    });
+            });
+        }
+
+        foreach ($legacySessionQuery->get(['payment_amount', 'payment_date', 'payment_mode', 'updated_at']) as $ls) {
+            $amt = (float) ($ls->payment_amount ?? 0);
+            $total += $amt;
+            $effDate = $ls->payment_date
+                ? Carbon::parse($ls->payment_date)->toDateString()
+                : ($ls->updated_at ? $ls->updated_at->toDateString() : null);
+            if ($effDate === $todayStr) {
+                $today += $amt;
+            }
+            $bucket = $this->normalizePaymentMode($ls->payment_mode);
+            if (isset($modes[$bucket])) {
+                $modes[$bucket] += $amt;
+            }
+        }
+
+        // 3. Retail ProductSalePayment rows (soft-deleted sales excluded via whereHas)
+        $prodPayQuery = ProductSalePayment::whereHas('productSale', function ($sq) use ($clinicId) {
+            if ($clinicId) {
+                $sq->where('clinic_id', $clinicId);
+            }
+        });
+        if ($startDate && $endDate) {
+            $prodPayQuery->whereBetween('payment_date', [$startDate, $endDate]);
+        }
+
+        foreach ($prodPayQuery->get(['amount', 'payment_date', 'payment_mode']) as $pp) {
+            $amt = (float) ($pp->amount ?? 0);
+            $total += $amt;
+            if ($pp->payment_date && Carbon::parse($pp->payment_date)->toDateString() === $todayStr) {
+                $today += $amt;
+            }
+            $bucket = $this->normalizePaymentMode($pp->payment_mode);
+            if (isset($modes[$bucket])) {
+                $modes[$bucket] += $amt;
+            }
+        }
+
+        // 4. Legacy ProductSale rows that have no ProductSalePayment rows
+        $legacyProdQuery = ProductSale::whereNotNull('paid_amount')
+            ->where('paid_amount', '>', 0)
+            ->whereDoesntHave('payments');
+        if ($clinicId) {
+            $legacyProdQuery->where('clinic_id', $clinicId);
+        }
+        if ($startDate && $endDate) {
+            $legacyProdQuery->whereBetween('sale_date', [$startDate, $endDate]);
+        }
+
+        foreach ($legacyProdQuery->get(['paid_amount', 'sale_date', 'payment_mode']) as $lp) {
+            $amt = (float) ($lp->paid_amount ?? 0);
+            $total += $amt;
+            if ($lp->sale_date && Carbon::parse($lp->sale_date)->toDateString() === $todayStr) {
+                $today += $amt;
+            }
+            $bucket = $this->normalizePaymentMode($lp->payment_mode);
+            if (isset($modes[$bucket])) {
+                $modes[$bucket] += $amt;
+            }
+        }
+
+        foreach ($modes as $key => $val) {
+            $modes[$key] = round($val, 2);
+        }
+
+        return [
+            'total' => round($total, 2),
+            'today' => round($today, 2),
+            'modes' => $modes,
+            'appointment_discount' => round($appointmentDiscount, 2),
+        ];
+    }
+
+    /**
+     * Format a collection of AppointmentSession models into schedule queue entries.
+     */
+    protected function mapScheduleSessions(Collection $sessions, ?int $staffId = null, ?string $todayStr = null): Collection
+    {
+        $todayStr = $todayStr ?: Carbon::today()->toDateString();
+
+        return $sessions->map(function ($s) use ($staffId, $todayStr) {
+            $customer = $s->masterAppointment?->customer;
+            $formattedTime = $s->session_time;
+            try {
+                $formattedTime = Carbon::parse($s->session_time)->format('h:i A');
+            } catch (\Throwable) {
+                // keep raw string
+            }
+
+            $formattedDate = $s->session_date;
+            $isToday = false;
+            try {
+                $parsedDate = Carbon::parse($s->session_date);
+                $isToday = $parsedDate->toDateString() === $todayStr;
+                $formattedDate = $parsedDate->format('M d, Y');
+            } catch (\Throwable) {
+                // keep raw string
+            }
+
+            $targetStaffId = $staffId ?? ($s->executed_by_staff_id ?: $s->staff_id);
+            $partnerComm = 0.0;
+            $payments = $s->masterAppointment?->payments;
+            if ($payments && $targetStaffId) {
+                foreach ($payments as $pmt) {
+                    if (! is_array($pmt->sales_partner_commissions)) {
+                        continue;
+                    }
+                    foreach ($pmt->sales_partner_commissions as $sp) {
+                        if (($sp['partner_type'] ?? null) !== 'staff') {
+                            continue;
+                        }
+                        if ((int) ($sp['partner_id'] ?? 0) !== (int) $targetStaffId) {
+                            continue;
+                        }
+                        $spSid = isset($sp['session_id']) && $sp['session_id'] ? (int) $sp['session_id'] : null;
+                        if ($spSid === (int) $s->id || ($spSid === null && (int) $s->session_number === 1)) {
+                            $partnerComm += (float) ($sp['commission_amount'] ?? ($sp['service_commission_amount'] ?? 0));
+                        }
+                    }
+                }
+            }
+            $effectiveCommission = round((float) ($s->staff_commission ?? 0) + $partnerComm, 2);
+
+            return [
+                'id' => $s->id,
+                'master_appointment_id' => $s->master_appointment_id,
+                'appointment_number' => $s->masterAppointment?->appointment_number ?? '',
+                'session_number' => $s->session_number,
+                'time' => $formattedTime,
+                'date' => $formattedDate,
+                'is_today' => $isToday,
+                'treatment_name' => $s->service?->name ?: ($s->treatment_details ?: 'Clinical Session'),
+                'patient_name' => $customer?->name ?? 'Walk-in Patient',
+                'patient_mobile' => $customer?->mobile ?? '',
+                'patient_gender' => $customer?->gender ?? '',
+                'patient_initial' => strtoupper(substr($customer?->name ?? 'PT', 0, 2)),
+                'doctor_name' => $s->staff?->name ?? 'Staff Practitioner',
+                'doctor_department' => $s->staff?->department ?? 'OPD Clinic',
+                'status' => $s->status,
+                'fee' => (float) ($s->consultation_fee ?? $s->service?->price ?? $s->payment_amount ?? 0),
+                'payment_amount' => (float) ($s->payment_amount ?? 0),
+                'payment_mode' => $s->payment_mode ?? '',
+                'staff_commission' => $effectiveCommission,
+            ];
+        });
+    }
+
     /**
      * Dashboard statistics, financial analytics, OPD live queue, and clinical metrics.
      */
@@ -108,6 +424,12 @@ class AdminDashboardController extends Controller
         $todaySessionsCount = (clone $sessionsQuery)->whereDate('session_date', $todayStr)
             ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
             ->count();
+        $todayActiveSessionsCount = (clone $sessionsQuery)->whereDate('session_date', $todayStr)
+            ->whereIn('status', [AppointmentSession::STATUS_PENDING, AppointmentSession::STATUS_IN_PROGRESS])
+            ->count();
+        $todayCompletedSessionsCount = (clone $sessionsQuery)->whereDate('session_date', $todayStr)
+            ->where('status', AppointmentSession::STATUS_COMPLETED)
+            ->count();
 
         // Session Status Counts
         $pendingSessions = (clone $sessionsQuery)->where('status', AppointmentSession::STATUS_PENDING)->count();
@@ -115,34 +437,61 @@ class AdminDashboardController extends Controller
         $completedSessions = (clone $sessionsQuery)->where('status', AppointmentSession::STATUS_COMPLETED)->count();
         $cancelledSessions = (clone $sessionsQuery)->where('status', AppointmentSession::STATUS_CANCELLED)->count();
 
-        // Upcoming consultations
+        // Upcoming active consultations
         $upcomingSessionsCount = (clone $sessionsQuery)->where('session_date', '>=', $todayStr)
             ->whereIn('status', [AppointmentSession::STATUS_PENDING, AppointmentSession::STATUS_IN_PROGRESS])
             ->count();
 
-        $totalActionable = $completedSessions + $upcomingSessionsCount;
-        $sessionCompletionRate = $totalActionable > 0 ? (int) round(($completedSessions / $totalActionable) * 100) : 0;
+        $nonCancelledSessions = $completedSessions + $pendingSessions + $inProgressSessions;
+        $sessionCompletionRate = $nonCancelledSessions > 0 ? (int) round(($completedSessions / $nonCancelledSessions) * 100) : 0;
 
         // 2. Financial Metrics & Patient Collections
+        $totalRetailSales = 0.0;
+        $todayRetailSales = 0.0;
+        $totalAppointmentBooked = 0.0;
+        $todayAppointmentBooked = 0.0;
+        $totalDiscount = 0.0;
+
         if ($isStaffUser && $adminId) {
-            $totalStaffCommission = (float) AppointmentSession::forStaff($adminId)
+            $sessionTotalComm = (float) AppointmentSession::forStaff($adminId)
                 ->where('status', AppointmentSession::STATUS_COMPLETED)
                 ->sum('staff_commission');
 
-            $todayStaffCommission = (float) AppointmentSession::forStaff($adminId)
+            $sessionTodayComm = (float) AppointmentSession::forStaff($adminId)
                 ->whereDate('session_date', $todayStr)
                 ->where('status', AppointmentSession::STATUS_COMPLETED)
                 ->sum('staff_commission');
 
+            $partnerComm = $this->sumPartnerStaffCommissions($adminId, null, $todayStr);
+
+            $totalStaffCommission = round($sessionTotalComm + $partnerComm['total'], 2);
+            $todayStaffCommission = round($sessionTodayComm + $partnerComm['today'], 2);
+
+            $staffPayoutsQuery = Payout::where('staff_id', $adminId)
+                ->where('payout_type', Payout::TYPE_STAFF);
+
+            $clearedStaffCommission = round((float) (clone $staffPayoutsQuery)
+                ->where(function ($q) {
+                    $q->where('paid_amount', '>', 0)->orWhere('status', Payout::STATUS_COMPLETED);
+                })
+                ->sum(DB::raw('CASE WHEN paid_amount > 0 THEN paid_amount ELSE amount END')), 2);
+            $todayClearedCommission = round((float) (clone $staffPayoutsQuery)
+                ->where(function ($q) {
+                    $q->where('paid_amount', '>', 0)->orWhere('status', Payout::STATUS_COMPLETED);
+                })
+                ->whereDate('payout_date', $todayStr)
+                ->sum(DB::raw('CASE WHEN paid_amount > 0 THEN paid_amount ELSE amount END')), 2);
+            $pendingStaffCommission = max(0.0, round($totalStaffCommission - $clearedStaffCommission, 2));
+
             $todayRevenue = $todayStaffCommission;
             $totalRevenue = $totalStaffCommission;
 
-            $totalPatientPaid = (float) AppointmentSession::forStaff($adminId)
+            $totalPatientPaid = round((float) AppointmentSession::forStaff($adminId)
                 ->whereNotNull('payment_amount')
                 ->where('payment_amount', '>', 0)
-                ->sum('payment_amount');
+                ->sum('payment_amount'), 2);
 
-            $todayPatientPaid = (float) AppointmentSession::forStaff($adminId)
+            $todayPatientPaid = round((float) AppointmentSession::forStaff($adminId)
                 ->whereNotNull('payment_amount')
                 ->where('payment_amount', '>', 0)
                 ->where(function ($q) use ($todayStr) {
@@ -152,76 +501,81 @@ class AdminDashboardController extends Controller
                                 ->whereDate('updated_at', $todayStr);
                         });
                 })
-                ->sum('payment_amount');
-        } else {
-            $todayRevenue = (float) (clone $masterQuery)->whereDate('appointment_date', $todayStr)->sum('appointment_fees');
-            $totalRevenue = (float) (clone $masterQuery)->sum('appointment_fees');
+                ->sum('payment_amount'), 2);
 
-            $totalPatientPaid = (float) (clone $sessionsQuery)->whereNotNull('payment_amount')->sum('payment_amount');
-            $todayPatientPaid = (float) (clone $sessionsQuery)->whereDate('payment_date', $todayStr)
+            $paymentModes = [
+                'cash' => 0.0,
+                'upi' => 0.0,
+                'card' => 0.0,
+                'bank' => 0.0,
+            ];
+            $staffModeRows = AppointmentSession::forStaff($adminId)
                 ->whereNotNull('payment_amount')
-                ->sum('payment_amount');
+                ->where('payment_amount', '>', 0)
+                ->get(['payment_mode', 'payment_amount']);
+            foreach ($staffModeRows as $row) {
+                $bucket = $this->normalizePaymentMode($row->payment_mode);
+                if (isset($paymentModes[$bucket])) {
+                    $paymentModes[$bucket] += (float) ($row->payment_amount ?? 0);
+                }
+            }
+            foreach ($paymentModes as $k => $v) {
+                $paymentModes[$k] = round($v, 2);
+            }
+        } else {
+            // Appointments & Counselling Booked Value (clinic-scoped)
+            $todayAppointmentBooked = (float) (clone $masterQuery)->whereDate('appointment_date', $todayStr)->sum('appointment_fees');
+            $totalAppointmentBooked = (float) (clone $masterQuery)->sum('appointment_fees');
 
-            $totalStaffCommission = (float) (clone $sessionsQuery)->sum('staff_commission');
-            $todayStaffCommission = (float) (clone $sessionsQuery)->whereDate('session_date', $todayStr)
+            // Retail Product Sales (clinic-scoped)
+            $productSalesQuery = ProductSale::query();
+            if ($clinicId) {
+                $productSalesQuery->where('clinic_id', $clinicId);
+            }
+            $todayRetailSales = (float) (clone $productSalesQuery)->whereDate('sale_date', $todayStr)->sum('total_amount');
+            $totalRetailSales = (float) (clone $productSalesQuery)->sum('total_amount');
+
+            $todayRevenue = round($todayAppointmentBooked + $todayRetailSales, 2);
+            $totalRevenue = round($totalAppointmentBooked + $totalRetailSales, 2);
+
+            // Reconciled Patient Collections & Payment Modes (Appointments + Retail Sales)
+            $collections = $this->computeClinicCollections($clinicId, $todayStr);
+            $totalPatientPaid = $collections['total'];
+            $todayPatientPaid = $collections['today'];
+            $paymentModes = $collections['modes'];
+            $totalDiscount = $collections['appointment_discount'];
+
+            // Total Staff Commissions Earned across Sessions, AppointmentPayments, and Retail ProductSales
+            $sessionTotalComm = (float) (clone $sessionsQuery)
+                ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
+                ->sum('staff_commission');
+            $sessionTodayComm = (float) (clone $sessionsQuery)
+                ->whereDate('session_date', $todayStr)
                 ->where('status', AppointmentSession::STATUS_COMPLETED)
                 ->sum('staff_commission');
 
-            if ($isStaffUser && $adminId) {
-                $partnerPayments = \App\Models\AppointmentPayment::whereNotNull('sales_partner_commissions')
-                    ->get(['id', 'payment_date', 'sales_partner_commissions']);
-                foreach ($partnerPayments as $pmt) {
-                    if (! is_array($pmt->sales_partner_commissions)) {
-                        continue;
-                    }
-                    foreach ($pmt->sales_partner_commissions as $sp) {
-                        if (($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === (int) $adminId) {
-                            $amt = (float) ($sp['commission_amount'] ?? 0);
-                            $totalStaffCommission += $amt;
-                            if ($pmt->payment_date && \Carbon\Carbon::parse($pmt->payment_date)->toDateString() === $todayStr) {
-                                $todayStaffCommission += $amt;
-                            }
-                        }
-                    }
-                }
-                $partnerProductSales = \App\Models\ProductSale::whereNotNull('sales_partner_commissions')
-                    ->get(['id', 'sale_date', 'sales_partner_commissions']);
-                foreach ($partnerProductSales as $ps) {
-                    if (! is_array($ps->sales_partner_commissions)) {
-                        continue;
-                    }
-                    foreach ($ps->sales_partner_commissions as $sp) {
-                        if (($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === (int) $adminId) {
-                            $amt = (float) ($sp['commission_amount'] ?? 0);
-                            $totalStaffCommission += $amt;
-                            if ($ps->sale_date && \Carbon\Carbon::parse($ps->sale_date)->toDateString() === $todayStr) {
-                                $todayStaffCommission += $amt;
-                            }
-                        }
-                    }
-                }
+            $partnerComm = $this->sumPartnerStaffCommissions(null, $clinicId, $todayStr);
 
-                $totalStaffCommission = round($totalStaffCommission, 2);
-                $todayStaffCommission = round($todayStaffCommission, 2);
-            }
-        }
+            $totalStaffCommission = round($sessionTotalComm + $partnerComm['total'], 2);
+            $todayStaffCommission = round($sessionTodayComm + $partnerComm['today'], 2);
 
-        // Payment Modes Breakdown (Filtered for staff member if logged in as staff; clinic-wise for admin)
-        $paymentModesQuery = AppointmentSession::whereHas('masterAppointment', function ($mq) use ($clinicId) {
+            $clinicPayoutsQuery = Payout::where('payout_type', Payout::TYPE_STAFF);
             if ($clinicId) {
-                $mq->where('clinic_id', $clinicId);
+                $clinicPayoutsQuery->whereHas('staff', fn ($sq) => $sq->where('clinic_id', $clinicId));
             }
-        });
-        if ($isStaffUser && $adminId) {
-            $paymentModesQuery->forStaff($adminId);
+            $clearedStaffCommission = round((float) (clone $clinicPayoutsQuery)
+                ->where(function ($q) {
+                    $q->where('paid_amount', '>', 0)->orWhere('status', Payout::STATUS_COMPLETED);
+                })
+                ->sum(DB::raw('CASE WHEN paid_amount > 0 THEN paid_amount ELSE amount END')), 2);
+            $todayClearedCommission = round((float) (clone $clinicPayoutsQuery)
+                ->where(function ($q) {
+                    $q->where('paid_amount', '>', 0)->orWhere('status', Payout::STATUS_COMPLETED);
+                })
+                ->whereDate('payout_date', $todayStr)
+                ->sum(DB::raw('CASE WHEN paid_amount > 0 THEN paid_amount ELSE amount END')), 2);
+            $pendingStaffCommission = max(0.0, round($totalStaffCommission - $clearedStaffCommission, 2));
         }
-
-        $paymentModes = [
-            'cash' => (float) (clone $paymentModesQuery)->where('payment_mode', 'cash')->sum('payment_amount'),
-            'upi' => (float) (clone $paymentModesQuery)->where('payment_mode', 'upi')->sum('payment_amount'),
-            'card' => (float) (clone $paymentModesQuery)->where('payment_mode', 'card')->sum('payment_amount'),
-            'bank' => (float) (clone $paymentModesQuery)->where('payment_mode', 'bank')->sum('payment_amount'),
-        ];
 
         // 3. Inventory Metrics: Strictly separated between Consumable Products & Selling Products
         $lowStockCount = 0;
@@ -301,8 +655,8 @@ class AdminDashboardController extends Controller
                 ->get(['id', 'staff_code', 'name', 'department', 'designation', 'mobile', 'clinic_id']);
         }
 
-        // 5. Active Clinical Services Catalog & Top Services (Scoped to this staff's sessions if staff)
-        $activePackages = Service::count();
+        // 5. Active Clinical Services Catalog & Top Services (Strictly active services)
+        $activePackages = Service::where('status', 'active')->count();
         if ($isStaffUser && $adminId) {
             $topServices = Service::whereHas('sessions', function ($q) use ($adminId) {
                 $q->forStaff($adminId);
@@ -321,7 +675,7 @@ class AdminDashboardController extends Controller
             })
                 ->withCount(['sessions' => function ($sq) use ($clinicId) {
                     if ($clinicId) {
-                        $sq->whereHas('masterAppointment', fn($mq) => $mq->where('clinic_id', $clinicId));
+                        $sq->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
                     }
                 }])
                 ->orderByDesc('sessions_count')
@@ -340,9 +694,10 @@ class AdminDashboardController extends Controller
                 ->get(['id', 'name', 'mobile', 'email', 'gender', 'age', 'created_at']);
         }
 
-        // 8. Upcoming & Today's Clinical Schedule Feed (Filtered for staff member if staff; clinic-wise for admin)
-        $scheduleSessionsQuery = AppointmentSession::with([
+        // 8. Live OPD Schedule Feed (Fetch top entries across each tab so Active/Pending/Closed tabs never show false empty)
+        $baseScheduleQuery = AppointmentSession::with([
             'masterAppointment.customer:id,name,mobile,email,gender,age',
+            'masterAppointment.payments:id,master_appointment_id,sales_partner_commissions',
             'staff:id,staff_code,name,department',
             'service:id,name,price',
         ])
@@ -354,52 +709,34 @@ class AdminDashboardController extends Controller
             });
 
         if ($isStaffUser && $adminId) {
-            $scheduleSessionsQuery->forStaff($adminId);
+            $baseScheduleQuery->forStaff($adminId);
         }
 
-        $scheduleSessions = $scheduleSessionsQuery
-            ->orderByRaw("CASE WHEN session_date = '{$todayStr}' THEN 0 WHEN session_date > '{$todayStr}' THEN 1 ELSE 2 END ASC")
-            ->orderBy('session_date', 'asc')
-            ->orderBy('session_time', 'asc')
+        $applyScheduleOrder = function ($q) use ($todayStr) {
+            return $q->orderByRaw("CASE WHEN session_date = '{$todayStr}' THEN 0 WHEN session_date > '{$todayStr}' THEN 1 ELSE 2 END ASC")
+                ->orderBy('session_date', 'asc')
+                ->orderBy('session_time', 'asc')
+                ->orderByDesc('id');
+        };
+
+        $primaryFeed = $applyScheduleOrder(clone $baseScheduleQuery)->take(8)->get();
+        $inProgFeed = $applyScheduleOrder((clone $baseScheduleQuery)->where('status', AppointmentSession::STATUS_IN_PROGRESS))->take(8)->get();
+        $pendingFeed = $applyScheduleOrder((clone $baseScheduleQuery)->where('status', AppointmentSession::STATUS_PENDING))->take(8)->get();
+        $completedFeed = (clone $baseScheduleQuery)
+            ->where('status', AppointmentSession::STATUS_COMPLETED)
+            ->orderByDesc('session_date')
+            ->orderByDesc('id')
             ->take(8)
-            ->get()
-            ->map(function ($s) {
-                $customer = $s->masterAppointment?->customer;
-                $formattedTime = $s->session_time;
-                try {
-                    $formattedTime = Carbon::parse($s->session_time)->format('h:i A');
-                } catch (\Throwable) {
-                    // keep raw string
-                }
+            ->get();
 
-                $formattedDate = $s->session_date;
-                try {
-                    $formattedDate = Carbon::parse($s->session_date)->format('M d, Y');
-                } catch (\Throwable) {
-                    // keep raw string
-                }
+        $mergedSchedule = $primaryFeed
+            ->concat($inProgFeed)
+            ->concat($pendingFeed)
+            ->concat($completedFeed)
+            ->unique('id')
+            ->values();
 
-                return [
-                    'id' => $s->id,
-                    'master_appointment_id' => $s->master_appointment_id,
-                    'appointment_number' => $s->masterAppointment?->appointment_number ?? '',
-                    'session_number' => $s->session_number,
-                    'time' => $formattedTime,
-                    'date' => $formattedDate,
-                    'treatment_name' => $s->service?->name ?: ($s->treatment_details ?: 'Clinical Session'),
-                    'patient_name' => $customer?->name ?? 'Walk-in Patient',
-                    'patient_mobile' => $customer?->mobile ?? '',
-                    'patient_gender' => $customer?->gender ?? '',
-                    'patient_initial' => strtoupper(substr($customer?->name ?? 'PT', 0, 2)),
-                    'doctor_name' => $s->staff?->name ?? 'Staff Practitioner',
-                    'doctor_department' => $s->staff?->department ?? 'OPD Clinic',
-                    'status' => $s->status,
-                    'fee' => (float) ($s->service?->price ?? 0),
-                    'payment_amount' => (float) ($s->payment_amount ?? 0),
-                    'payment_mode' => $s->payment_mode ?? '',
-                    'staff_commission' => (float) ($s->staff_commission ?? 0),
-                ];
-            });
+        $scheduleSessions = $this->mapScheduleSessions($mergedSchedule, $isStaffUser ? $adminId : null, $todayStr);
 
         return response()->json([
             'stats' => [
@@ -408,7 +745,10 @@ class AdminDashboardController extends Controller
                 'total_appointments' => $totalMasterAppointments,
                 'today_appointments' => $todayMasterAppointments,
                 'total_sessions' => $totalSessions,
+                'non_cancelled_sessions' => $nonCancelledSessions,
                 'today_sessions' => $todaySessionsCount,
+                'today_active_sessions' => $todayActiveSessionsCount,
+                'today_completed_sessions' => $todayCompletedSessionsCount,
                 'upcoming_appointments' => $upcomingSessionsCount,
                 'pending_sessions' => $pendingSessions,
                 'in_progress_sessions' => $inProgressSessions,
@@ -417,12 +757,20 @@ class AdminDashboardController extends Controller
                 'session_completion_rate' => $sessionCompletionRate,
                 'today_revenue' => $todayRevenue,
                 'total_revenue' => $totalRevenue,
+                'today_appointment_booked' => round($todayAppointmentBooked, 2),
+                'total_appointment_booked' => round($totalAppointmentBooked, 2),
+                'today_retail_sales' => round($todayRetailSales, 2),
+                'total_retail_sales' => round($totalRetailSales, 2),
+                'total_discount' => $totalDiscount,
                 'today_patient_paid' => $todayPatientPaid,
                 'total_patient_paid' => $totalPatientPaid,
                 'today_payment_received' => $todayPatientPaid,
                 'total_payment_received' => $totalPatientPaid,
                 'today_staff_commission' => $todayStaffCommission,
                 'total_staff_commission' => $totalStaffCommission,
+                'cleared_staff_commission' => $clearedStaffCommission,
+                'today_cleared_commission' => $todayClearedCommission,
+                'pending_staff_commission' => $pendingStaffCommission,
                 'active_packages' => $activePackages,
                 'active_staff_count' => $activeStaffCount,
                 'low_stock_count' => $lowStockCount,
@@ -468,6 +816,39 @@ class AdminDashboardController extends Controller
     protected function buildRevenueTrends(?int $staffId = null, ?int $clinicId = null): array
     {
         $now = Carbon::now();
+        $todayStr = Carbon::today()->toDateString();
+
+        $computeWindow = function (string $start, string $end) use ($staffId, $clinicId, $todayStr): array {
+            if ($staffId) {
+                $sessionComm = (float) AppointmentSession::forStaff($staffId)
+                    ->whereBetween('session_date', [$start, $end])
+                    ->where('status', AppointmentSession::STATUS_COMPLETED)
+                    ->sum('staff_commission');
+                $partner = $this->sumPartnerStaffCommissions($staffId, null, $todayStr, $start, $end);
+                $revenue = round($sessionComm + $partner['total'], 2);
+
+                $collections = round((float) AppointmentSession::forStaff($staffId)
+                    ->whereBetween('session_date', [$start, $end])
+                    ->whereNotNull('payment_amount')
+                    ->sum('payment_amount'), 2);
+                $val = $revenue > 0 ? $revenue : $collections;
+
+                return [$val, $revenue, $collections];
+            }
+
+            $masterQ = MasterAppointment::whereBetween('appointment_date', [$start, $end]);
+            $saleQ = ProductSale::whereBetween('sale_date', [$start, $end]);
+            if ($clinicId) {
+                $masterQ->where('clinic_id', $clinicId);
+                $saleQ->where('clinic_id', $clinicId);
+            }
+
+            $revenue = round((float) $masterQ->sum('appointment_fees') + (float) $saleQ->sum('total_amount'), 2);
+            $collections = $this->computeClinicCollections($clinicId, $todayStr, $start, $end)['total'];
+            $val = $revenue > 0 ? $revenue : $collections;
+
+            return [$val, $revenue, $collections];
+        };
 
         // 1. Last 6 Months (Real Data)
         $last6Months = [];
@@ -476,30 +857,7 @@ class AdminDashboardController extends Controller
             $start = $monthDate->copy()->startOfMonth()->toDateString();
             $end = $monthDate->copy()->endOfMonth()->toDateString();
 
-            if ($staffId) {
-                $commission = (float) AppointmentSession::forStaff($staffId)
-                    ->whereBetween('session_date', [$start, $end])
-                    ->where('status', AppointmentSession::STATUS_COMPLETED)
-                    ->sum('staff_commission');
-                $collections = (float) AppointmentSession::forStaff($staffId)
-                    ->whereBetween('session_date', [$start, $end])
-                    ->whereNotNull('payment_amount')
-                    ->sum('payment_amount');
-                $displayVal = $commission > 0 ? $commission : ($collections > 0 ? $collections : 0);
-                $revenue = $commission;
-            } else {
-                $masterQ = MasterAppointment::whereBetween('appointment_date', [$start, $end]);
-                $sessionQ = AppointmentSession::whereBetween('session_date', [$start, $end]);
-                if ($clinicId) {
-                    $masterQ->where('clinic_id', $clinicId);
-                    $sessionQ->whereHas('masterAppointment', fn($mq) => $mq->where('clinic_id', $clinicId));
-                }
-                $revenue = (float) $masterQ->sum('appointment_fees');
-                $collections = (float) $sessionQ
-                    ->whereNotNull('payment_amount')
-                    ->sum('payment_amount');
-                $displayVal = $revenue > 0 ? $revenue : ($collections > 0 ? $collections : 0);
-            }
+            [$displayVal, $revenue, $collections] = $computeWindow($start, $end);
 
             $last6Months[] = [
                 'label' => $monthDate->format('M'),
@@ -510,35 +868,13 @@ class AdminDashboardController extends Controller
             ];
         }
 
-        // 2. Last 30 Days (4 Weeks Real Data)
+        // 2. Last 30 Days (4 Non-Overlapping 7-Day Windows)
         $last30Days = [];
         for ($w = 3; $w >= 0; $w--) {
-            $wStart = $now->copy()->subDays(($w + 1) * 7)->toDateString();
+            $wStart = $now->copy()->subDays((($w + 1) * 7) - 1)->toDateString();
             $wEnd = $now->copy()->subDays($w * 7)->toDateString();
 
-            if ($staffId) {
-                $rev = (float) AppointmentSession::forStaff($staffId)
-                    ->whereBetween('session_date', [$wStart, $wEnd])
-                    ->where('status', AppointmentSession::STATUS_COMPLETED)
-                    ->sum('staff_commission');
-                $col = (float) AppointmentSession::forStaff($staffId)
-                    ->whereBetween('session_date', [$wStart, $wEnd])
-                    ->whereNotNull('payment_amount')
-                    ->sum('payment_amount');
-                $val = $rev > 0 ? $rev : $col;
-            } else {
-                $masterQ = MasterAppointment::whereBetween('appointment_date', [$wStart, $wEnd]);
-                $sessionQ = AppointmentSession::whereBetween('session_date', [$wStart, $wEnd]);
-                if ($clinicId) {
-                    $masterQ->where('clinic_id', $clinicId);
-                    $sessionQ->whereHas('masterAppointment', fn($mq) => $mq->where('clinic_id', $clinicId));
-                }
-                $rev = (float) $masterQ->sum('appointment_fees');
-                $col = (float) $sessionQ
-                    ->whereNotNull('payment_amount')
-                    ->sum('payment_amount');
-                $val = $rev > 0 ? $rev : $col;
-            }
+            [$val, $rev, $col] = $computeWindow($wStart, $wEnd);
             $weekNum = 4 - $w;
 
             $last30Days[] = [
@@ -563,29 +899,7 @@ class AdminDashboardController extends Controller
             $qStart = Carbon::create($now->year, $startM, 1)->startOfMonth()->toDateString();
             $qEnd = Carbon::create($now->year, $endM, 1)->endOfMonth()->toDateString();
 
-            if ($staffId) {
-                $qRev = (float) AppointmentSession::forStaff($staffId)
-                    ->whereBetween('session_date', [$qStart, $qEnd])
-                    ->where('status', AppointmentSession::STATUS_COMPLETED)
-                    ->sum('staff_commission');
-                $qCol = (float) AppointmentSession::forStaff($staffId)
-                    ->whereBetween('session_date', [$qStart, $qEnd])
-                    ->whereNotNull('payment_amount')
-                    ->sum('payment_amount');
-                $qVal = $qRev > 0 ? $qRev : $qCol;
-            } else {
-                $masterQ = MasterAppointment::whereBetween('appointment_date', [$qStart, $qEnd]);
-                $sessionQ = AppointmentSession::whereBetween('session_date', [$qStart, $qEnd]);
-                if ($clinicId) {
-                    $masterQ->where('clinic_id', $clinicId);
-                    $sessionQ->whereHas('masterAppointment', fn($mq) => $mq->where('clinic_id', $clinicId));
-                }
-                $qRev = (float) $masterQ->sum('appointment_fees');
-                $qCol = (float) $sessionQ
-                    ->whereNotNull('payment_amount')
-                    ->sum('payment_amount');
-                $qVal = $qRev > 0 ? $qRev : $qCol;
-            }
+            [$qVal, $qRev, $qCol] = $computeWindow($qStart, $qEnd);
 
             $thisYear[] = [
                 'label' => $qName,
