@@ -343,6 +343,7 @@ export function StatWaveSparkline({
  */
 export function SplineAreaChart({
   title = 'Revenue Overview',
+  subtitle = 'Monthly analytics trend & execution telemetry',
   icon: Icon,
   headline = '₹0',
   trendBadge = 'Real Database',
@@ -525,7 +526,7 @@ export function SplineAreaChart({
                 {title}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5 truncate font-normal">
-                Monthly analytics trend &amp; session execution telemetry
+                {subtitle}
               </p>
             </div>
           </div>

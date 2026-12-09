@@ -662,7 +662,7 @@ export default function AdminDashboardPage() {
             <StatCard
               title="Execution Success Rate"
               value={`${sessionCompletionRate}%`}
-              subtitle={`${completedCount} of ${nonCancelledCount} sessions closed`}
+              subtitle={`${completedCount} of ${nonCancelledCount} services closed`}
               icon={CheckCircle2}
               colorScheme="amber"
               animateCount={false}
@@ -710,6 +710,7 @@ export default function AdminDashboardPage() {
         <div className="lg:col-span-7 xl:col-span-7 flex flex-col min-w-0">
           <SplineAreaChart
             title={isStaff ? 'My Clinical Earnings & Commissions Trend' : 'OPD Revenue & Collections Trend'}
+            subtitle="Monthly analytics trend & service execution telemetry"
             icon={TrendingUp}
             headline={`₹${(isStaff ? totalStaffCommission : totalRevenue || 0).toLocaleString('en-IN')}`}
             trendBadge={isStaff ? 'Personal Earnings' : 'Real Clinic Ledger'}
@@ -723,7 +724,7 @@ export default function AdminDashboardPage() {
         <div className="lg:col-span-5 xl:col-span-5 flex flex-col space-y-4 min-w-0">
           {/* Donut Card */}
           <MultiSegmentDonut
-            title={isStaff ? 'My Session Status Distribution' : 'Session Execution Status'}
+            title={isStaff ? 'My Service Status Distribution' : 'Service Execution Status'}
             icon={Clock}
             segments={[
               { label: 'Completed', value: completedCount, color: '#10b981', dotClass: 'bg-emerald-500' },
@@ -749,7 +750,7 @@ export default function AdminDashboardPage() {
                 </div>
                 <div>
                   <h3 className="text-sm sm:text-base font-bold text-slate-900 font-display">
-                    {isStaff ? 'Patient Payments in My Sessions' : 'Collections by Payment Mode'}
+                    {isStaff ? 'Patient Payments in My Services' : 'Collections by Payment Mode'}
                   </h3>
                   <p className="text-xs text-slate-500 font-medium mt-0.5">
                     Total ₹{(totalPatientPaid || 0).toLocaleString('en-IN')} Received &bull; Reconciled
@@ -922,11 +923,11 @@ export default function AdminDashboardPage() {
                 </div>
                 <div>
                   <h2 className="text-sm sm:text-base font-bold font-display tracking-tight text-slate-900">
-                    {isStaff ? 'My Scheduled Patient Consultations' : 'Live OPD Clinical Queue & Sessions'}
+                    {isStaff ? 'My Scheduled Patient Consultations' : 'Live OPD Clinical Queue & Services'}
                   </h2>
                   <p className="text-xs text-slate-500 font-medium mt-0.5">
                     {isStaff
-                      ? 'Your personal patient treatment queue and assigned sessions'
+                      ? 'Your personal patient treatment queue and assigned services'
                       : 'Real-time consultation feed with patient & doctor assignment'}
                   </p>
                 </div>
@@ -968,7 +969,7 @@ export default function AdminDashboardPage() {
                 <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-blue-50 to-indigo-50/80 border border-blue-100/80 text-blue-600 flex items-center justify-center shadow-xs mx-auto mb-3.5 icon-3d group-hover:scale-105 transition-transform duration-300">
                   <Calendar className="w-7 h-7 drop-shadow-xs" />
                 </div>
-                <p className="text-sm font-bold text-slate-800">No sessions match the selected filter</p>
+                <p className="text-sm font-bold text-slate-800">No services match the selected filter</p>
                 <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
                   {isStaff ? 'All consultations for this filter are cleared' : 'Schedule an appointment or review all consultations'}
                 </p>
@@ -997,7 +998,7 @@ export default function AdminDashboardPage() {
                     <tr className="border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-400 bg-slate-50/60">
                       <th className="py-2.5 px-3 rounded-l-lg">Time / Date</th>
                       <th className="py-2.5 px-3">Patient Profile</th>
-                      <th className="py-2.5 px-3">{isStaff ? 'Treatment & Session' : 'Doctor on Duty'}</th>
+                      <th className="py-2.5 px-3">{isStaff ? 'Treatment & Service' : 'Doctor on Duty'}</th>
                       <th className="py-2.5 px-3">Payment</th>
                       <th className="py-2.5 px-3">{isStaff ? 'Commission' : 'Status'}</th>
                       {isStaff && <th className="py-2.5 px-3">Execution</th>}
@@ -1040,15 +1041,15 @@ export default function AdminDashboardPage() {
                             </div>
                           </td>
 
-                          {/* Staff sees Treatment & Session #; Admin sees Doctor on Duty */}
+                          {/* Staff sees Treatment & Service #; Admin sees Doctor on Duty */}
                           <td className="py-3 px-3 whitespace-nowrap">
                             {isStaff ? (
                               <div>
                                 <span className="font-medium text-slate-800 block truncate max-w-[150px]" title={ses.treatment_name}>
-                                  {ses.treatment_name || 'Clinical Session'}
+                                  {ses.treatment_name || 'Clinical Service'}
                                 </span>
                                 <span className="text-[10px] text-blue-600 font-semibold">
-                                  Session #{ses.session_number || 1} • {ses.appointment_number}
+                                  Service #{ses.session_number || 1} • {ses.appointment_number}
                                 </span>
                               </div>
                             ) : (
@@ -1095,7 +1096,7 @@ export default function AdminDashboardPage() {
                             <Link
                               to={isStaff ? `/admin/my-appointments/${ses.id}` : `/admin/appointments/${ses.master_appointment_id || ses.id}`}
                               className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-all inline-flex items-center justify-center hover:scale-110"
-                              title={isStaff ? 'Open Session Clinical Details' : 'View Master Appointment & Clinical File'}
+                              title={isStaff ? 'Open Service Clinical Details' : 'View Master Appointment & Clinical File'}
                             >
                               <Eye className="w-4 h-4" />
                             </Link>
@@ -1112,7 +1113,7 @@ export default function AdminDashboardPage() {
           <div className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between text-xs relative z-10">
             <span className="inline-flex items-center gap-2 text-slate-500 font-medium">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Live Queue Feed &bull; {filteredSessions.length} session{filteredSessions.length === 1 ? '' : 's'} shown</span>
+              <span>Live Queue Feed &bull; {filteredSessions.length} service{filteredSessions.length === 1 ? '' : 's'} shown</span>
             </span>
             <Link
               to={isStaff ? '/admin/my-appointments' : '/admin/appointments'}
@@ -1169,7 +1170,7 @@ export default function AdminDashboardPage() {
                       My Appointments Queue
                     </span>
                     <span className="text-xs text-slate-400 group-hover/tile:text-slate-500 transition-colors mt-0.5 block leading-snug">
-                      Assigned patient clinical sessions & records
+                      Assigned patient clinical services &amp; records
                     </span>
                   </div>
                 </Link>
@@ -1318,7 +1319,7 @@ export default function AdminDashboardPage() {
                       Clinical Reports
                     </span>
                     <span className="text-[11px] text-slate-400 group-hover/tile:text-slate-500 transition-colors mt-0.5 block leading-snug">
-                      Sessions, fees &amp; audits
+                      Services, fees &amp; audits
                     </span>
                   </div>
                 </Link>
@@ -1392,7 +1393,7 @@ export default function AdminDashboardPage() {
                       </div>
 
                       <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/70 shrink-0 font-mono shadow-2xs">
-                        {doc.today_sessions_count || 0} session{doc.today_sessions_count === 1 ? '' : 's'}
+                        {doc.today_sessions_count || 0} service{doc.today_sessions_count === 1 ? '' : 's'}
                       </span>
                     </div>
                   ))
@@ -1604,7 +1605,7 @@ export default function AdminDashboardPage() {
                                 {ses.patient_name}
                               </span>
                               <span className="text-[11px] text-slate-400 block truncate">
-                                Session #{ses.session_number || 1} &bull; {ses.appointment_number || '--'}
+                                Service #{ses.session_number || 1} &bull; {ses.appointment_number || '--'}
                               </span>
                             </div>
                           </div>
@@ -1615,7 +1616,7 @@ export default function AdminDashboardPage() {
 
                         <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
                           <span className="text-[11px] text-slate-500 font-medium truncate max-w-[170px]" title={ses.treatment_name}>
-                            {ses.treatment_name || 'Clinical Session'}
+                            {ses.treatment_name || 'Clinical Service'}
                           </span>
                           <Link
                             to={`/admin/my-appointments/${ses.id}`}
@@ -1633,7 +1634,7 @@ export default function AdminDashboardPage() {
             </div>
 
             <div className="mt-5 pt-3.5 border-t border-slate-100 flex items-center justify-between relative z-10 text-xs">
-              <span className="text-slate-400 font-medium">{stats?.total_sessions || 0} total sessions assigned</span>
+              <span className="text-slate-400 font-medium">{stats?.total_sessions || 0} total services assigned</span>
               <Link to="/admin/my-appointments" className="font-bold text-teal-600 hover:text-teal-700 flex items-center gap-1 font-display group/link">
                 <span>Open All Appointments Queue</span>
                 <ChevronRight className="w-3.5 h-3.5 group-hover/link:translate-x-1 transition-transform" />
