@@ -799,11 +799,11 @@ export default function SuperAdminDashboardPage() {
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
           {/* CARD 1: Clinical Appointments & OPD */}
           <Link
             to="/superadmin/reports/appointments"
-            className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-2xs hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 group flex flex-col justify-between relative overflow-hidden"
+            className="md:col-span-5 bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-2xs hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 group flex flex-col justify-between relative overflow-hidden"
           >
             <div className="absolute -top-12 -right-12 w-32 h-32 bg-emerald-500/5 rounded-full blur-2xl group-hover:bg-emerald-500/10 transition-colors pointer-events-none" />
 
@@ -822,7 +822,7 @@ export default function SuperAdminDashboardPage() {
               </div>
 
               <p className="text-xs text-slate-500 mt-2 font-medium leading-relaxed">
-                {summary.total_appointment_sessions} Clinical Sessions &bull; {summary.total_customers} Registered Patients
+                {summary.total_appointment_sessions} Clinical Services &bull; {summary.total_customers} Registered Patients
               </p>
             </div>
 
@@ -840,7 +840,7 @@ export default function SuperAdminDashboardPage() {
           {/* CARD 2: Inventory Supplies & Valuation */}
           <Link
             to="/superadmin/inventory/overview"
-            className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-2xs hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 group flex flex-col justify-between relative overflow-hidden"
+            className="md:col-span-7 bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-2xs hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 group flex flex-col justify-between relative overflow-hidden"
           >
             <div className="absolute -top-12 -right-12 w-32 h-32 bg-amber-500/5 rounded-full blur-2xl group-hover:bg-amber-500/10 transition-colors pointer-events-none" />
 
@@ -854,7 +854,6 @@ export default function SuperAdminDashboardPage() {
                 </div>
               </div>
 
-              {/* Full amount rendered clearly without truncate or dots */}
               <div className="text-2xl sm:text-[28px] lg:text-3xl font-black text-slate-900 tracking-tight tabular-numbers whitespace-nowrap">
                 {formatCurrency(summary.total_inventory_valuation)}
               </div>
@@ -876,7 +875,7 @@ export default function SuperAdminDashboardPage() {
           </Link>
 
           {/* CARD 3: Financial Settlements & Payouts */}
-          <Link
+          {/* <Link
             to="/superadmin/payouts/ledger"
             className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-2xs hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 group flex flex-col justify-between relative overflow-hidden"
           >
@@ -892,7 +891,6 @@ export default function SuperAdminDashboardPage() {
                 </div>
               </div>
 
-              {/* Full amount rendered clearly without truncate or dots */}
               <div className="text-2xl sm:text-[28px] lg:text-3xl font-black text-slate-900 tracking-tight tabular-numbers whitespace-nowrap">
                 {formatCurrency(summary.total_disbursed)}
               </div>
@@ -911,7 +909,7 @@ export default function SuperAdminDashboardPage() {
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </span>
             </div>
-          </Link>
+          </Link> */}
         </div>
       </div>
 
@@ -1057,7 +1055,7 @@ export default function SuperAdminDashboardPage() {
               Clinical OPD &amp; Daily Appointments
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Real-time daily patient consultation appointments and session tracking.
+              Real-time daily patient consultation appointments and service tracking.
             </p>
           </div>
           <Link
@@ -1103,7 +1101,7 @@ export default function SuperAdminDashboardPage() {
               {/* 3D Glass Mini Metric Tiles */}
               <div className="grid grid-cols-2 gap-2.5 mt-5 pt-4 border-t border-white/20 text-xs">
                 <div className="bg-white/15 backdrop-blur-md border border-white/25 rounded-2xl p-3.5 hover:bg-white/25 hover:scale-[1.02] transition-all duration-300 shadow-xs">
-                  <span className="text-[10px] text-white/80 uppercase font-bold block">Today Sessions</span>
+                  <span className="text-[10px] text-white/80 uppercase font-bold block">Today Services</span>
                   <span className="text-xl font-extrabold text-white block mt-0.5 tabular-numbers">
                     <AnimatedCounter value={summary.today_sessions_count} />
                   </span>
@@ -1138,7 +1136,7 @@ export default function SuperAdminDashboardPage() {
                     <Stethoscope className="w-5 h-5 drop-shadow-sm" />
                   </div>
                   <div className="min-w-0">
-                    <span className="text-sm font-bold text-slate-800 block truncate">Clinical Sessions Status</span>
+                    <span className="text-sm font-bold text-slate-800 block truncate">Clinical Services Status</span>
                     <span className="text-[11px] text-slate-400 font-medium block">OPD consultation tokens</span>
                   </div>
                 </div>
@@ -1148,7 +1146,7 @@ export default function SuperAdminDashboardPage() {
               </div>
 
               <p className="text-xs text-slate-500 mb-4 leading-relaxed">
-                Breakdown of active treatments and clinical sessions conducted by staff.
+                Breakdown of active treatments and clinical services conducted by staff.
               </p>
 
               {/* Status Breakdown with 3D glowing status dots and hover states */}
@@ -1156,7 +1154,7 @@ export default function SuperAdminDashboardPage() {
                 <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50/80 border border-slate-100/80 hover:bg-amber-50/50 hover:border-amber-200/70 hover:translate-x-1 transition-all duration-200 group/row">
                   <span className="flex items-center gap-2.5 font-medium text-xs text-slate-700">
                     <span className="w-3 h-3 rounded-full bg-amber-400 shadow-sm shadow-amber-400/50 group-hover/row:scale-125 transition-transform" />
-                    Pending Sessions
+                    Pending Services
                   </span>
                   <strong className="font-mono text-xs font-bold text-slate-900 tabular-numbers">
                     <AnimatedCounter value={modules.clinical?.sessions_pending || 0} />
@@ -1176,7 +1174,7 @@ export default function SuperAdminDashboardPage() {
                 <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50/80 border border-slate-100/80 hover:bg-emerald-50/50 hover:border-emerald-200/70 hover:translate-x-1 transition-all duration-200 group/row">
                   <span className="flex items-center gap-2.5 font-medium text-xs text-slate-700">
                     <span className="w-3 h-3 rounded-full bg-emerald-500 shadow-sm shadow-emerald-500/50 group-hover/row:scale-125 transition-transform" />
-                    Completed Sessions
+                    Completed Services
                   </span>
                   <strong className="font-mono text-xs font-bold text-slate-900 tabular-numbers">
                     <AnimatedCounter value={modules.clinical?.sessions_completed || 0} />
@@ -1186,7 +1184,7 @@ export default function SuperAdminDashboardPage() {
                 <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50/80 border border-slate-100/80 hover:bg-rose-50/50 hover:border-rose-200/70 hover:translate-x-1 transition-all duration-200 group/row">
                   <span className="flex items-center gap-2.5 font-medium text-xs text-slate-700">
                     <span className="w-3 h-3 rounded-full bg-rose-500 shadow-sm shadow-rose-500/50 group-hover/row:scale-125 transition-transform" />
-                    Cancelled Sessions
+                    Cancelled Services
                   </span>
                   <strong className="font-mono text-xs font-bold text-slate-900 tabular-numbers">
                     <AnimatedCounter value={modules.clinical?.sessions_cancelled || 0} />
@@ -1201,7 +1199,7 @@ export default function SuperAdminDashboardPage() {
                 to="/superadmin/reports/sessions"
                 className="text-xs font-bold text-emerald-600 hover:text-emerald-800 transition-colors inline-flex items-center gap-1 group/link"
               >
-                <span>Session Analytics</span>
+                <span>Service Analytics</span>
                 <ArrowUpRight className="w-3.5 h-3.5 group-hover/link:translate-x-0.5 group-hover/link:-translate-y-0.5 transition-transform" />
               </Link>
             </div>

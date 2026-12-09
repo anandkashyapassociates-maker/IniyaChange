@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import {
   Truck,
   PlusCircle,
@@ -25,6 +26,8 @@ import { payoutService } from '../services/payoutService';
 import { useToast } from '../../context/ToastContext';
 
 export default function VendorPayoutsPage() {
+  const { vendorId } = useParams();
+  const navigate = useNavigate();
   const toast = useToast();
 
   // Data states
@@ -46,6 +49,8 @@ export default function VendorPayoutsPage() {
     per_page: 15,
   });
   const [isLoading, setIsLoading] = useState(true);
+  const [vendorDropdownOpen, setVendorDropdownOpen] = useState(false);
+  const [vendorSearch, setVendorSearch] = useState('');
 
   // Filters
   const [search, setSearch] = useState('');
@@ -93,7 +98,7 @@ export default function VendorPayoutsPage() {
         page,
         per_page: perPage,
         search: search.trim() || undefined,
-        vendor_id: selectedVendorId || undefined,
+        vendor_id: vendorId || selectedVendorId || undefined,
         account_type: selectedAccountType || undefined,
         status: selectedStatus || undefined,
         from_date: fromDate || undefined,
@@ -119,7 +124,7 @@ export default function VendorPayoutsPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [page, perPage, search, selectedVendorId, selectedAccountType, selectedStatus, fromDate, toDate, toast]);
+  }, [page, perPage, search, selectedVendorId, vendorId, selectedAccountType, selectedStatus, fromDate, toDate, toast]);
 
   useEffect(() => {
     loadVendorOptions();
@@ -181,6 +186,11 @@ export default function VendorPayoutsPage() {
     if (!formData.vendor_id) errors.vendor_id = 'Please select a vendor / supplier';
     if (!formData.amount || Number(formData.amount) <= 0) {
       errors.amount = 'Valid amount is required';
+    } else if (!editingPayout) {
+      const selVendor = vendorOptions.find((v) => String(v.id) === String(formData.vendor_id));
+      if (selVendor && Number(formData.amount) > Number(selVendor.pending_balance || 0)) {
+        errors.amount = `Amount cannot exceed pending balance (₹${Number(selVendor.pending_balance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })})`;
+      }
     }
     if (!formData.payout_date) errors.payout_date = 'Payout date is required';
     if (!formData.account_type) errors.account_type = 'Please select Cash or Bank';
@@ -202,6 +212,7 @@ export default function VendorPayoutsPage() {
       setIsModalOpen(false);
       setEditingPayout(null);
       fetchPayouts();
+      loadVendorOptions();
     } catch (err) {
       if (err.response?.data?.errors) {
         setFormErrors(err.response.data.errors);
@@ -258,13 +269,13 @@ export default function VendorPayoutsPage() {
             <span className="hidden sm:inline">Refresh</span>
           </button>
 
-          <button
+          {/* <button
             onClick={handleOpenModal}
             className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-amber-600 via-orange-600 to-amber-700 hover:from-amber-700 hover:to-orange-700 rounded-xl shadow-sm hover:shadow-md transition-all cursor-pointer"
           >
             <PlusCircle className="w-4 h-4" />
             <span>Disburse Vendor Payout</span>
-          </button>
+          </button> */}
         </div>
       </div>
 
@@ -398,24 +409,76 @@ export default function VendorPayoutsPage() {
             />
           </div>
 
-          {/* Vendor Dropdown */}
-          <div>
-            <select
-              value={selectedVendorId}
-              onChange={(e) => {
-                setSelectedVendorId(e.target.value);
-                setPage(1);
+          {/* Vendor Searchable Dropdown */}
+          {!vendorId && (
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setVendorDropdownOpen((o) => !o);
+                setVendorSearch('');
               }}
-              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 text-slate-700"
+              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-2 text-left text-slate-700 hover:border-amber-400 cursor-pointer"
             >
-              <option value="">All Vendors / Suppliers</option>
-              {vendorOptions.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.vendor_name} {v.company_name ? `(${v.company_name})` : ''} &bull; {v.vendor_code}
-                </option>
-              ))}
-            </select>
+              <span className="truncate">
+                {selectedVendorId
+                  ? (() => {
+                      const v = vendorOptions.find((x) => String(x.id) === String(selectedVendorId));
+                      return v ? `${v.vendor_name}${v.company_name ? ` (${v.company_name})` : ''}` : 'All Vendors / Suppliers';
+                    })()
+                  : 'All Vendors / Suppliers'}
+              </span>
+              <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            </button>
+            {vendorDropdownOpen && (
+              <div className="absolute left-0 right-0 mt-1 z-30 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden">
+                <div className="p-2 border-b border-slate-100 bg-slate-50">
+                  <input
+                    type="text"
+                    value={vendorSearch}
+                    onChange={(e) => setVendorSearch(e.target.value)}
+                    placeholder="Search vendor..."
+                    autoFocus
+                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-hidden"
+                  />
+                </div>
+                <div className="max-h-48 overflow-y-auto divide-y divide-slate-100 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedVendorId('');
+                      setPage(1);
+                      setVendorDropdownOpen(false);
+                    }}
+                    className={`w-full px-3 py-2 text-left hover:bg-amber-50 cursor-pointer ${!selectedVendorId ? 'font-bold text-amber-700 bg-amber-50/50' : 'text-slate-700'}`}
+                  >
+                    All Vendors / Suppliers
+                  </button>
+                  {vendorOptions
+                    .filter((v) =>
+                      `${v.vendor_name} ${v.company_name || ''} ${v.vendor_code || ''}`
+                        .toLowerCase()
+                        .includes(vendorSearch.toLowerCase())
+                    )
+                    .map((v) => (
+                      <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedVendorId(String(v.id));
+                          setPage(1);
+                          setVendorDropdownOpen(false);
+                        }}
+                        className={`w-full px-3 py-2 text-left hover:bg-amber-50 cursor-pointer ${String(selectedVendorId) === String(v.id) ? 'font-bold text-amber-700 bg-amber-50/50' : 'text-slate-700'}`}
+                      >
+                        {v.vendor_name} {v.company_name ? `(${v.company_name})` : ''} &bull; {v.vendor_code}
+                      </button>
+                    ))}
+                </div>
+              </div>
+            )}
           </div>
+          )}
 
           {/* Status Filter */}
           <div>
@@ -477,16 +540,124 @@ export default function VendorPayoutsPage() {
         </div>
       </div>
 
-      {/* Payouts Table - All English Column Headers */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-            <h2 className="text-sm font-semibold text-slate-800">Vendor Disbursement Register</h2>
-            <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">
-              {pagination.total} records
-            </span>
+      {/* All Vendors Summary (Default) vs Vendor Disbursement Register (Detail View) */}
+      {!vendorId ? (
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+              <h2 className="text-sm font-semibold text-slate-800">All Vendors Payout Summary</h2>
+              <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">
+                {vendorOptions.length} vendors
+              </span>
+            </div>
           </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-50/80 text-slate-600 border-b border-slate-200/80 uppercase font-semibold text-[10px] tracking-wider">
+                  <th className="py-3 px-3 w-10 text-center">Sr.</th>
+                  <th className="py-3 px-4">Vendor / Supplier</th>
+                  <th className="py-3 px-3 text-right">Purchase Qty</th>
+                  <th className="py-3 px-4 text-right">Total Bill (₹)</th>
+                  <th className="py-3 px-4 text-right">Paid Amount (₹)</th>
+                  <th className="py-3 px-4 text-right">Balance Due (₹)</th>
+                  <th className="py-3 px-3 text-center">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {vendorOptions.length === 0 ? (
+                  <tr>
+                    <td colSpan="7" className="py-10 text-center text-slate-400">
+                      No vendors found.
+                    </td>
+                  </tr>
+                ) : (
+                  vendorOptions
+                    .filter((v) => !selectedVendorId || String(v.id) === String(selectedVendorId))
+                    .map((v, idx) => {
+                    const totalBill = Number(v.total_purchased_amount || 0);
+                    const pendingBal = Number(v.pending_balance || 0);
+                    const paidAmt = Math.max(0, totalBill - pendingBal);
+                    return (
+                      <tr key={v.id} className="hover:bg-amber-50/30 transition-colors">
+                        <td className="py-3 px-3 text-center text-slate-400 font-mono text-[11px]">{idx + 1}</td>
+                        <td className="py-3 px-4">
+                          <div className="font-bold text-slate-900">{v.vendor_name}</div>
+                          <div className="text-[10px] text-slate-400 font-mono">
+                            {v.vendor_code || ''} {v.company_name ? `• ${v.company_name}` : ''}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono text-slate-700">
+                          {Number(v.total_purchased_qty || 0).toLocaleString('en-IN')} Units
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">
+                          {formatCurrency(totalBill)}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono font-bold text-emerald-600">
+                          {formatCurrency(paidAmt)}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono font-bold text-amber-600">
+                          {formatCurrency(pendingBal)}
+                        </td>
+                        <td className="py-3 px-3 text-center">
+                          <div className="inline-flex items-center justify-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/superadmin/payouts/vendors/${v.id}`)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition-colors cursor-pointer"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>View</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingPayout(null);
+                                setFormData({
+                                  vendor_id: String(v.id),
+                                  amount: pendingBal > 0 ? String(pendingBal) : '',
+                                  payout_date: new Date().toISOString().split('T')[0],
+                                  account_type: 'Bank',
+                                  reference_number: '',
+                                  note: '',
+                                });
+                                setFormErrors({});
+                                setIsModalOpen(true);
+                              }}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-amber-600 text-white hover:bg-amber-700 transition-colors cursor-pointer"
+                            >
+                              <PlusCircle className="w-3.5 h-3.5" />
+                              <span>Payout</span>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => navigate('/superadmin/payouts/vendors')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer mr-1"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                <span>All Vendors</span>
+              </button>
+              <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+              <h2 className="text-sm font-semibold text-slate-800">Vendor Disbursement Register</h2>
+              <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">
+                {pagination.total} records
+              </span>
+            </div>
 
           <div className="text-xs text-slate-500">
             Page {pagination.current_page} of {pagination.last_page}
@@ -509,7 +680,7 @@ export default function VendorPayoutsPage() {
                 <th className="py-3 px-3 text-center">Status</th>
                 <th className="py-3 px-3 text-center">Payment Mode</th>
                 <th className="py-3 px-3">Note / Remarks</th>
-                <th className="py-3 px-3 text-center">Actions</th>
+                {/* <th className="py-3 px-3 text-center">Actions</th> */}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -651,7 +822,7 @@ export default function VendorPayoutsPage() {
                         {item.note || <span className="text-slate-300 italic">-</span>}
                       </td>
 
-                      <td className="py-3 px-3 text-center">
+                      {/* <td className="py-3 px-3 text-center">
                         <div className="flex items-center justify-center gap-1">
                           <button
                             onClick={() => {
@@ -671,7 +842,7 @@ export default function VendorPayoutsPage() {
                             <Edit className="w-3.5 h-3.5" />
                           </button>
                         </div>
-                      </td>
+                      </td> */}
                     </tr>
                   );
                 })
@@ -708,6 +879,7 @@ export default function VendorPayoutsPage() {
           </div>
         )}
       </div>
+      )}
 
       {/* ======================================================== */}
       {/* RECORD VENDOR PAYOUT MODAL (Clean Standard Form)         */}
@@ -745,14 +917,14 @@ export default function VendorPayoutsPage() {
               {/* Vendor Selection */}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  {editingPayout ? 'Vendor / Supplier (Read Only)' : 'Select Vendor / Supplier'} <span className="text-rose-500">*</span>
+                  {(editingPayout || formData.vendor_id) ? 'Vendor / Supplier (Read Only)' : 'Select Vendor / Supplier'} <span className="text-rose-500">*</span>
                 </label>
-                {editingPayout ? (
+                {(editingPayout || formData.vendor_id) ? (
                   <div className="w-full px-3 py-2.5 text-xs bg-slate-100 border border-slate-300 rounded-xl text-slate-800 font-medium flex items-center justify-between cursor-not-allowed select-none">
                     <span className="font-semibold text-slate-900">
-                      {editingPayout.vendor?.vendor_name || vendorOptions.find((v) => String(v.id) === String(formData.vendor_id))?.vendor_name || 'Vendor'}
+                      {editingPayout?.vendor?.vendor_name || vendorOptions.find((v) => String(v.id) === String(formData.vendor_id))?.vendor_name || 'Vendor'}
                       <span className="text-slate-500 font-mono text-[11px] ml-1.5">
-                        ({editingPayout.vendor?.vendor_code || vendorOptions.find((v) => String(v.id) === String(formData.vendor_id))?.vendor_code || `ID: ${formData.vendor_id}`})
+                        ({editingPayout?.vendor?.vendor_code || vendorOptions.find((v) => String(v.id) === String(formData.vendor_id))?.vendor_code || `ID: ${formData.vendor_id}`})
                       </span>
                     </span>
                     <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-200 text-slate-600 border border-slate-300">

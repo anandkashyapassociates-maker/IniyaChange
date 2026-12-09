@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Link, useNavigate, useParams, useLocation } from 'react-router-dom';
+import { Link, useNavigate, useParams, useLocation, useSearchParams } from 'react-router-dom';
 import {
   Wallet,
   Building2,
@@ -28,10 +28,12 @@ import { useToast } from '../../context/ToastContext';
 export default function StaffPayoutCreatePage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
   const { id } = useParams();
   const toast = useToast();
 
   const isEditMode = Boolean(id);
+  const prefillStaffId = searchParams.get('staff_id') || location.state?.staff_id || '';
 
   // Data collections
   const [clinics, setClinics] = useState([]);
@@ -56,6 +58,23 @@ export default function StaffPayoutCreatePage() {
     note: '',
   });
   const [formErrors, setFormErrors] = useState({});
+
+  useEffect(() => {
+    if (isEditMode || !prefillStaffId || clinics.length === 0 || staffOptions.length === 0) return;
+    const st = staffOptions.find((s) => String(s.id) === String(prefillStaffId)) || location.state?.staff;
+    if (!st) return;
+    const clinic = clinics.find((c) => String(c.id) === String(st.clinic_id));
+    if (clinic) {
+      setSelectedLocation(clinic.location || clinic.city || clinic.address || clinic.name || '');
+    }
+    const pendingBal = Number(st.pending_balance ?? 0);
+    setFormData((prev) => ({
+      ...prev,
+      clinic_id: st.clinic_id ? String(st.clinic_id) : prev.clinic_id,
+      staff_id: String(st.id),
+      amount: pendingBal > 0 ? String(pendingBal) : prev.amount,
+    }));
+  }, [isEditMode, prefillStaffId, clinics, staffOptions, location.state]);
 
   // Existing payout if in edit mode
   const [existingPayout, setExistingPayout] = useState(null);
@@ -528,7 +547,7 @@ export default function StaffPayoutCreatePage() {
                 <select
                   value={selectedLocation}
                   onChange={(e) => handleLocationSelect(e.target.value)}
-                  disabled={isLoadingClinics}
+                  disabled={isLoadingClinics || Boolean(prefillStaffId)}
                   className="w-full px-3.5 py-2.5 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-slate-800 cursor-pointer font-medium disabled:bg-slate-100 disabled:cursor-not-allowed shadow-2xs"
                 >
                   <option value="">-- Choose Location --</option>
@@ -679,7 +698,7 @@ export default function StaffPayoutCreatePage() {
             <select
               value={formData.staff_id}
               onChange={(e) => handleStaffSelect(e.target.value)}
-              disabled={!formData.clinic_id}
+              disabled={!formData.clinic_id || Boolean(prefillStaffId)}
               className="w-full px-3.5 py-3 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-slate-800 disabled:bg-slate-100 disabled:cursor-not-allowed cursor-pointer shadow-2xs font-medium"
             >
               <option value="">

@@ -141,19 +141,20 @@ class SuperAdminDashboardController extends Controller
         $totalCollectionsReceived = (float) (AppointmentSession::whereNotNull('payment_amount')->sum('payment_amount') ?? 0);
         $todayCollectionsReceived = (float) (AppointmentSession::whereDate('payment_date', $today)->whereNotNull('payment_amount')->sum('payment_amount') ?? 0);
 
-        $totalStaffCommission = (float) (AppointmentSession::sum('staff_commission') ?? 0);
-        $todayStaffCommission = (float) (AppointmentSession::whereDate('session_date', $today)->where('status', AppointmentSession::STATUS_COMPLETED)->sum('staff_commission') ?? 0);
+        $totalStaffCommission = (float) (Payout::where('payout_type', Payout::TYPE_STAFF)->sum('total_amount') ?? 0);
+        $todayStaffCommission = (float) (Payout::where('payout_type', Payout::TYPE_STAFF)->whereDate('payout_date', $today)->whereIn('status', [Payout::STATUS_COMPLETED, Payout::STATUS_PARTIAL])->sum('paid_amount') ?? 0);
 
         // 8. Payout Management Metrics
         $totalPayouts = Payout::count();
         $staffPayoutsCount = Payout::where('payout_type', Payout::TYPE_STAFF)->count();
-        $staffPayoutsDisbursed = (float) (Payout::where('payout_type', Payout::TYPE_STAFF)->where('status', Payout::STATUS_COMPLETED)->sum('paid_amount') ?? 0);
+        $staffPayoutsDisbursed = (float) (Payout::where('payout_type', Payout::TYPE_STAFF)->whereIn('status', [Payout::STATUS_COMPLETED, Payout::STATUS_PARTIAL])->sum('paid_amount') ?? 0);
         $staffPayoutsPending = (float) (Payout::where('payout_type', Payout::TYPE_STAFF)->whereIn('status', [Payout::STATUS_PENDING, Payout::STATUS_PARTIAL])->sum('balance_amount') ?? 0);
         $vendorPayoutsCount = Payout::where('payout_type', Payout::TYPE_VENDOR)->count();
-        $vendorPayoutsDisbursed = (float) (Payout::where('payout_type', Payout::TYPE_VENDOR)->where('status', Payout::STATUS_COMPLETED)->sum('paid_amount') ?? 0);
-        $vendorPayoutsPending = (float) (Payout::where('payout_type', Payout::TYPE_VENDOR)->whereIn('status', [Payout::STATUS_PENDING, Payout::STATUS_PARTIAL])->sum('balance_amount') ?? 0);
+        $vendorPayoutsDisbursed = (float) (Payout::where('payout_type', Payout::TYPE_VENDOR)->whereIn('status', [Payout::STATUS_COMPLETED, Payout::STATUS_PARTIAL])->sum('paid_amount') ?? 0);
+        $totalVendorBill = (float) (\App\Models\InventoryStockLog::where('type', 'purchase')->whereNotNull('vendor_id')->selectRaw('SUM(quantity * buy_price) as total_val')->value('total_val') ?? 0);
+        $vendorPayoutsPending = max(0, $totalVendorBill - $vendorPayoutsDisbursed);
         $salesPayoutsCount = Payout::where('payout_type', Payout::TYPE_SALES)->count();
-        $salesPayoutsDisbursed = (float) (Payout::where('payout_type', Payout::TYPE_SALES)->where('status', Payout::STATUS_COMPLETED)->sum('paid_amount') ?? 0);
+        $salesPayoutsDisbursed = (float) (Payout::where('payout_type', Payout::TYPE_SALES)->whereIn('status', [Payout::STATUS_COMPLETED, Payout::STATUS_PARTIAL])->sum('paid_amount') ?? 0);
         $salesPayoutsPending = (float) (Payout::where('payout_type', Payout::TYPE_SALES)->whereIn('status', [Payout::STATUS_PENDING, Payout::STATUS_PARTIAL])->sum('balance_amount') ?? 0);
         $totalDisbursed = $staffPayoutsDisbursed + $vendorPayoutsDisbursed + $salesPayoutsDisbursed;
         $pendingPayoutLiabilities = (float) (Payout::whereIn('status', [Payout::STATUS_PENDING, Payout::STATUS_PARTIAL])->sum('balance_amount') ?? 0);
@@ -393,7 +394,7 @@ class SuperAdminDashboardController extends Controller
                 'department_breakdown' => $departmentBreakdown,
                 'workforce_donut' => [
                     ['label' => 'Administrators', 'value' => $totalAdmins, 'color' => '#3b82f6', 'dotClass' => 'bg-blue-500'],
-                    ['label' => 'Medical Staff', 'value' => $totalStaff, 'color' => '#10b981', 'dotClass' => 'bg-emerald-500'],
+                    ['label' => 'Staff', 'value' => $totalStaff, 'color' => '#10b981', 'dotClass' => 'bg-emerald-500'],
                     ['label' => 'Vendors & Suppliers', 'value' => $totalVendors, 'color' => '#f59e0b', 'dotClass' => 'bg-amber-500'],
                     // ['label' => 'Sales Team', 'value' => $totalSales, 'color' => '#8b5cf6', 'dotClass' => 'bg-purple-500'],
                 ],
