@@ -738,6 +738,14 @@ class PayoutController extends Controller
             ->where('vendor_id', $vendor->id)
             ->sum('paid_amount');
 
+        $pendingBalance = max(0.00, round($totalPurchases - $previouslyPaid, 2));
+        if ($totalPurchases > 0 && $paidAmount > $pendingBalance) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Payout amount (₹' . number_format($paidAmount, 2) . ') cannot exceed the vendor\'s pending balance (₹' . number_format($pendingBalance, 2) . ').',
+            ], 422);
+        }
+
         // Total Payout amount is the vendor's total purchase bill from inventory_stock_logs
         $totalAmount = $totalPurchases > 0 ? $totalPurchases : (float) ($request->input('total_amount') ?? $paidAmount);
 
