@@ -317,7 +317,7 @@ class AdminDashboardController extends Controller
                 'time' => $formattedTime,
                 'date' => $formattedDate,
                 'is_today' => $isToday,
-                'treatment_name' => $s->service?->name ?: ($s->treatment_details ?: 'Clinical Session'),
+                'treatment_name' => $s->service?->name ?: ($s->treatment_details ?: 'Clinical Service'),
                 'patient_name' => $customer?->name ?? 'Walk-in Patient',
                 'patient_mobile' => $customer?->mobile ?? '',
                 'patient_gender' => $customer?->gender ?? '',
