@@ -15,6 +15,8 @@ export default function ServiceModal({
   const [selectedCategoryId, setSelectedCategoryId] = useState('');
   const [selectedSubCategoryId, setSelectedSubCategoryId] = useState('');
   const [name, setName] = useState('');
+  const [slots, setSlots] = useState('1');
+  const [perSlotPrice, setPerSlotPrice] = useState('');
   const [price, setPrice] = useState('');
   const [description, setDescription] = useState('');
   const [status, setStatus] = useState('active');
@@ -31,6 +33,14 @@ export default function ServiceModal({
       setSelectedCategoryId(parentCatId ? String(parentCatId) : '');
       setSelectedSubCategoryId(service.service_category_id ? String(service.service_category_id) : '');
       setName(service.name || '');
+      const initSlots = service.slots ? Math.max(1, parseInt(service.slots, 10) || 1) : 1;
+      setSlots(String(initSlots));
+      const initPerSlot = service.per_slot_price !== undefined && service.per_slot_price !== null
+        ? String(service.per_slot_price)
+        : service.price !== undefined && service.price !== null
+          ? String((Number(service.price) / initSlots).toFixed(2))
+          : '';
+      setPerSlotPrice(initPerSlot);
       setPrice(service.price !== undefined && service.price !== null ? String(service.price) : '');
       setDescription(service.description || '');
       setStatus(service.status || 'active');
@@ -43,6 +53,8 @@ export default function ServiceModal({
         : '';
       setSelectedSubCategoryId(subId);
       setName('');
+      setSlots('1');
+      setPerSlotPrice('');
       setPrice('');
       setDescription('');
       setStatus('active');
@@ -85,6 +97,8 @@ export default function ServiceModal({
       service_category_id: Number(selectedSubCategoryId),
       name: name.trim(),
       price: Number(price),
+      slots: Math.max(1, parseInt(slots, 10) || 1),
+      per_slot_price: perSlotPrice !== '' ? Number(perSlotPrice) : null,
       description: description.trim() || null,
       status,
     });
@@ -124,7 +138,7 @@ export default function ServiceModal({
           )}
 
           {/* 1. Category (Read-only) */}
-          <div>
+          <div className="hidden">
             <div className="flex items-center justify-between mb-1.5">
               <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
                 1. Category <span className="text-rose-500">*</span>
@@ -160,7 +174,7 @@ export default function ServiceModal({
           </div>
 
           {/* 2. Sub-Category (Read-only) */}
-          <div>
+          <div className="hidden">
             <div className="flex items-center justify-between mb-1.5">
               <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
                 2. Sub-Category <span className="text-rose-500">*</span>
@@ -210,10 +224,72 @@ export default function ServiceModal({
             />
           </div>
 
+          {/* Slots & Per Slot Price */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                Slots <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                value={slots}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (raw === '') {
+                    setSlots('1');
+                    setPrice(perSlotPrice !== '' ? (1 * (parseFloat(perSlotPrice) || 0)).toFixed(2) : '');
+                    return;
+                  }
+                  const val = Math.max(1, parseInt(raw, 10) || 1);
+                  setSlots(String(val));
+                  if (perSlotPrice !== '') {
+                    setPrice((val * (parseFloat(perSlotPrice) || 0)).toFixed(2));
+                  }
+                }}
+                disabled={loading}
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all font-bold"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                Per Slot Price (₹) <span className="text-rose-500">*</span>
+              </label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                  <IndianRupee className="w-4 h-4" />
+                </div>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={perSlotPrice}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setPerSlotPrice(val);
+                    const s = Math.max(1, parseInt(slots, 10) || 1);
+                    setPrice(val !== '' ? (s * (parseFloat(val) || 0)).toFixed(2) : '');
+                  }}
+                  placeholder="0.00"
+                  disabled={loading}
+                  className="w-full pl-9 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all font-bold"
+                />
+              </div>
+            </div>
+          </div>
+
           <div>
-            <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-              Standard Price (₹) <span className="text-rose-500">*</span>
-            </label>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
+                Standard Price (₹) <span className="text-rose-500">*</span>
+              </label>
+              <span className="inline-flex items-center space-x-1 text-[10px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
+                <Lock className="w-2.5 h-2.5 text-slate-400" />
+                <span>Read-only</span>
+              </span>
+            </div>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
                 <IndianRupee className="w-4 h-4" />
@@ -222,11 +298,10 @@ export default function ServiceModal({
                 type="number"
                 step="0.01"
                 min="0"
+                readOnly
                 value={price}
-                onChange={(e) => setPrice(e.target.value)}
                 placeholder="0.00"
-                disabled={loading}
-                className="w-full pl-9 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all font-bold"
+                className="w-full pl-9 pr-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm text-slate-700 font-bold cursor-not-allowed select-none focus:outline-none"
               />
             </div>
           </div>

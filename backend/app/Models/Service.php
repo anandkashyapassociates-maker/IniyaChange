@@ -18,11 +18,15 @@ class Service extends Model
         'name',
         'description',
         'price',
+        'slots',
+        'per_slot_price',
         'status',
     ];
 
     protected $casts = [
         'price' => 'decimal:2',
+        'slots' => 'integer',
+        'per_slot_price' => 'decimal:2',
     ];
 
     /**
