@@ -909,18 +909,18 @@ export default function AdminServicesManagementPage() {
                             }`}
                             title={svc.status === 'active' ? 'Active' : 'Inactive'}
                           />
+                          <span className="text-[11px] font-medium text-slate-400 shrink-0">
+                            ({svc.slots || 1} {Number(svc.slots || 1) === 1 ? 'Slot' : 'Slots'})
+                          </span>
                         </div>
 
                         {/* Consultation Fee Display */}
-                        <div className="mt-1.5 flex items-baseline gap-1 text-emerald-700 font-bold flex-wrap">
+                        <div className="mt-1.5 flex items-baseline gap-1 text-emerald-700 font-bold">
                           <span className="text-xs">₹</span>
                           <span className="text-base font-extrabold font-mono tracking-tight">
                             {Number(svc.price || 0).toLocaleString('en-IN', {
                               minimumFractionDigits: 2,
                             })}
-                          </span>
-                          <span className="ml-1.5 text-[11px] font-medium text-slate-400">
-                            ({svc.slots || 1} {Number(svc.slots || 1) === 1 ? 'Slot' : 'Slots'} &bull; ₹{Number(svc.per_slot_price ?? svc.price ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}/slot)
                           </span>
                         </div>
 

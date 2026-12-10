@@ -895,18 +895,18 @@ class MasterAppointmentController extends Controller
         $totalFees = (float) $master->recalculateFees();
         $sessions = $master->sessions()->with('service')->orderBy('session_number')->get();
 
-        if ($master->booking_type !== 'counselling' && $sessions->count() > 0 && ! $sessions->contains('status', 'completed')) {
-            return response()->json([
-                'success' => false,
-                'message' => 'At least one service must be completed before collecting payment.',
-            ], 422);
-        }
+        // if ($master->booking_type !== 'counselling' && $sessions->count() > 0 && ! $sessions->contains('status', 'completed')) {
+        //     return response()->json([
+        //         'success' => false,
+        //         'message' => 'At least one service must be completed before collecting payment.',
+        //     ], 422);
+        // }
 
         if ($master->booking_type !== 'counselling' && $sessions->count() > 0) {
-            $completedServiceFees = (float) $sessions->where('status', 'completed')->sum(
+            $completedServiceFees = (float) $sessions->where('status', '!=', 'cancelled')->sum(
                 fn ($s) => (float) ($s->consultation_fee ?? $s->service?->price ?? 0.0)
             );
-            $completedServicePaid = (float) $sessions->where('status', 'completed')->sum(
+            $completedServicePaid = (float) $sessions->where('status', '!=', 'cancelled')->sum(
                 fn ($s) => (float) ($s->payment_amount ?? 0.0)
             );
             $completedServiceRemaining = max(0.0, round($completedServiceFees - $completedServicePaid, 2));

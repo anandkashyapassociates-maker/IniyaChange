@@ -243,9 +243,9 @@ export default function AppRoutes() {
           {/* Staff Personal Portal: Accessible only to Staff */}
           <Route path="/admin/my-appointments" element={<StaffMyAppointmentsPage />} />
           <Route path="/admin/my-appointments/:id" element={<StaffAppointmentDetailsPage />} />
-          <Route path="/admin/my-payments" element={<StaffPaymentsReportPage />} />
+          {/* <Route path="/admin/my-payments" element={<StaffPaymentsReportPage />} />
           <Route path="/admin/staff/payments-report" element={<Navigate to="/admin/my-payments" replace />} />
-          <Route path="/admin/payments-report" element={<Navigate to="/admin/my-payments" replace />} />
+          <Route path="/admin/payments-report" element={<Navigate to="/admin/my-payments" replace />} /> */}
 
           {/* ADMIN-ONLY MODULES: Staff cannot open via URL, direct navigation, or typing in address bar */}
           <Route element={<AdminOnlyRoute />}>
@@ -308,7 +308,7 @@ export default function AppRoutes() {
             <Route path="/admin/reports/appointments" element={<AppointmentReportsPage role="admin" defaultTab="appointments" />} />
             <Route path="/admin/reports/sessions" element={<AppointmentReportsPage role="admin" defaultTab="sessions" />} />
             <Route path="/admin/reports/retail" element={<RetailReportsPage role="admin" />} />
-            <Route path="/admin/reports/payouts" element={<AdminPayoutsReportsPage />} />
+            {/* <Route path="/admin/reports/payouts" element={<AdminPayoutsReportsPage />} /> */}
             <Route path="/admin/reports" element={<Navigate to="/admin/reports/appointments" replace />} />
           </Route>
         </Route>

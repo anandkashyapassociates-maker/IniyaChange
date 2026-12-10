@@ -95,10 +95,10 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
   const getRowDirectoryPath = (row) => (isRowCounselling(row) ? '/admin/counselling' : '/admin/appointments');
 
   const handleOpenCollectionModal = (row) => {
-    if (!isRowCounselling(row) && Array.isArray(row.sessions) && row.sessions.length > 0 && !row.sessions.some((s) => s.status === 'completed')) {
-      toast.warning('At least one service must be completed before collecting payment.');
-      return;
-    }
+    // if (!isRowCounselling(row) && Array.isArray(row.sessions) && row.sessions.length > 0 && !row.sessions.some((s) => s.status === 'completed')) {
+    //   toast.warning('At least one service must be completed before collecting payment.');
+    //   return;
+    // }
     navigate(`${getRowBasePath(row)}/${row.id}/collection`, {
       state: { from: getRowDirectoryPath(row) },
     });
