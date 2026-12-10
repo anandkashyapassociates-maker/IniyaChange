@@ -62,7 +62,9 @@ class AppointmentSession extends Model
      */
     protected $fillable = [
         'master_appointment_id',
+        'master_appointment_service_id',
         'session_number',
+        'slot_number',
         'service_id',
         'consultation_fee',
         'treatment_details',
@@ -156,6 +158,7 @@ class AppointmentSession extends Model
     {
         return [
             'session_number' => 'integer',
+            'slot_number' => 'integer',
             'duration_minutes' => 'integer',
             'consultation_fee' => 'decimal:2',
             'session_date' => 'date:Y-m-d',
@@ -204,6 +207,14 @@ class AppointmentSession extends Model
     public function masterAppointment(): BelongsTo
     {
         return $this->belongsTo(MasterAppointment::class, 'master_appointment_id');
+    }
+
+    /**
+     * Parent purchased package service (when booked via Running Packages).
+     */
+    public function packageService(): BelongsTo
+    {
+        return $this->belongsTo(MasterAppointmentService::class, 'master_appointment_service_id');
     }
 
     /**

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AdminActivityLog;
 use App\Models\AppointmentSession;
 use App\Models\MasterAppointment;
+use App\Models\MasterAppointmentService;
 use App\Models\Service;
 use App\Models\Staff;
 use App\Models\StaffTimeBlock;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class AppointmentSessionController extends Controller
 {
@@ -34,10 +36,11 @@ class AppointmentSessionController extends Controller
         }
 
         $validated = $request->validate([
+            'master_appointment_service_id' => ['nullable', 'integer', 'exists:master_appointment_services,id'],
             'service_id' => ['required', 'exists:services,id'],
             'treatment_details' => ['nullable', 'string', 'max:5000'],
-            'session_date' => ['required', 'date', 'after_or_equal:today'],
-            'session_time' => ['required', 'string', 'max:20'],
+            'session_date' => ['nullable', 'date', 'after_or_equal:today'],
+            'session_time' => ['nullable', 'string', 'max:20'],
             'duration_minutes' => ['nullable', 'integer', 'min:5', 'max:480'],
             'room' => ['nullable', 'string', 'max:100'],
             'request_preference' => ['nullable', 'string', 'max:50'],
@@ -51,11 +54,30 @@ class AppointmentSessionController extends Controller
             'image' => ['nullable'],
         ]);
 
+        $pkgService = null;
+        $slotNumber = null;
+        if (! empty($validated['master_appointment_service_id'])) {
+            $pkgService = MasterAppointmentService::where('id', $validated['master_appointment_service_id'])
+                ->where('master_appointment_id', $master->id)
+                ->firstOrFail();
+
+            $activeCount = $master->sessions()
+                ->where('master_appointment_service_id', $pkgService->id)
+                ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
+                ->count();
+            if ($activeCount >= $pkgService->slots) {
+                throw ValidationException::withMessages([
+                    'master_appointment_service_id' => ['All '.$pkgService->slots.' slot(s) for this package service are already scheduled.'],
+                ]);
+            }
+            $slotNumber = $activeCount + 1;
+        }
+
         $nextSessionNumber = ($master->sessions()->max('session_number') ?? 0) + 1;
         $serviceModel = Service::find($validated['service_id']);
         $consultationFee = array_key_exists('consultation_fee', $validated) && $validated['consultation_fee'] !== null
             ? $validated['consultation_fee']
-            : ($serviceModel?->price ?? 0);
+            : ($pkgService ? ($pkgService->per_slot_fee ?? round((float) $pkgService->service_fee / max(1, $pkgService->slots), 2)) : ($serviceModel?->price ?? 0));
         $treatmentDetails = ! empty(trim((string) ($validated['treatment_details'] ?? '')))
             ? trim((string) $validated['treatment_details'])
             : ($serviceModel?->name ?? '');
@@ -83,13 +105,15 @@ class AppointmentSessionController extends Controller
 
         $session = AppointmentSession::create([
             'master_appointment_id' => $master->id,
+            'master_appointment_service_id' => $pkgService?->id,
             'session_number' => $nextSessionNumber,
+            'slot_number' => $slotNumber,
             'service_id' => $validated['service_id'] ?? null,
             'consultation_fee' => $consultationFee,
             'treatment_details' => $treatmentDetails,
             'image' => $sessionImagePath,
-            'session_date' => $validated['session_date'],
-            'session_time' => $validated['session_time'],
+            'session_date' => ! empty($validated['session_date']) ? $validated['session_date'] : Carbon::today()->toDateString(),
+            'session_time' => ! empty($validated['session_time']) ? $validated['session_time'] : Carbon::now()->format('H:i'),
             'duration_minutes' => $validated['duration_minutes'] ?? 60,
             'room' => $validated['room'] ?? null,
             'request_preference' => $validated['request_preference'] ?? 'Any',
@@ -109,6 +133,457 @@ class AppointmentSessionController extends Controller
             'message' => 'New session added successfully.',
             'data' => $session->load(['staff', 'executedBy', 'inventoryProduct', 'service.category.parent']),
             'new_appointment_fees' => (float) $master->appointment_fees,
+        ], 201);
+    }
+
+    /**
+     * Add an extra service (with slots & service fee) to an existing booked package.
+     */
+    public function storePackageService(Request $request, int $masterAppointmentId): JsonResponse
+    {
+        $master = MasterAppointment::findOrFail($masterAppointmentId);
+
+        $user = $request->user();
+        if ($user && ! empty($user->clinic_id) && (int) $master->clinic_id !== (int) $user->clinic_id) {
+            return response()->json([
+                'message' => 'Unauthorized: This package belongs to a different clinic branch.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'service_id' => ['required', 'exists:services,id'],
+            'slots' => ['nullable', 'integer', 'min:1'],
+            'service_fee' => ['required', 'numeric', 'min:0'],
+            'staff_id' => ['required', 'exists:staff,id'],
+            'treatment_details' => ['nullable', 'string', 'max:5000'],
+        ]);
+
+        if (! empty($master->clinic_id)) {
+            $staffValid = Staff::where('id', $validated['staff_id'])
+                ->where('clinic_id', $master->clinic_id)
+                ->exists();
+            if (! $staffValid) {
+                throw ValidationException::withMessages([
+                    'staff_id' => ['Selected staff member does not belong to this clinic branch.'],
+                ]);
+            }
+        }
+
+        $pkgService = DB::transaction(function () use ($master, $validated) {
+            $lockedMaster = MasterAppointment::lockForUpdate()->findOrFail($master->id);
+            $serviceModel = Service::find($validated['service_id']);
+            $slotsCount = max(1, (int) ($validated['slots'] ?? $serviceModel?->slots ?? 1));
+            $serviceFee = (float) ($validated['service_fee'] ?? $serviceModel?->price ?? 0);
+            $perSlotFee = round($serviceFee / $slotsCount, 2);
+
+            $created = MasterAppointmentService::create([
+                'master_appointment_id' => $lockedMaster->id,
+                'service_id' => $validated['service_id'],
+                'staff_id' => $validated['staff_id'],
+                'slots' => $slotsCount,
+                'service_fee' => $serviceFee,
+                'per_slot_fee' => $perSlotFee,
+                'treatment_details' => ! empty(trim((string) ($validated['treatment_details'] ?? '')))
+                    ? trim((string) $validated['treatment_details'])
+                    : null,
+            ]);
+
+            $lockedMaster->recalculateFees();
+
+            return $created->load(['staff:id,staff_code,name,department,designation', 'service.category.parent']);
+        });
+
+        $master->refresh();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Extra service added to package successfully.',
+            'data' => $pkgService,
+            'new_appointment_fees' => (float) $master->appointment_fees,
+        ], 201);
+    }
+
+    /**
+     * Create one or multiple appointments under a running package's services.
+     * Supports either date+time shorthand (book all due services or one specific package service
+     * with automatic +30 min doctor conflict shifting) or explicit appointments array.
+     */
+    public function storeBatch(Request $request, int $masterAppointmentId): JsonResponse
+    {
+        $master = MasterAppointment::findOrFail($masterAppointmentId);
+
+        $user = $request->user();
+        if ($user && ! empty($user->clinic_id) && (int) $master->clinic_id !== (int) $user->clinic_id) {
+            return response()->json([
+                'message' => 'Unauthorized: This package belongs to a different clinic branch.',
+            ], 403);
+        }
+
+        $today = Carbon::today()->toDateString();
+        $now = Carbon::now()->subMinutes(5);
+
+        $parseTimeToMinutes = static function (?string $timeStr): ?int {
+            if (! $timeStr) {
+                return null;
+            }
+            try {
+                $parsed = Carbon::parse(trim($timeStr));
+
+                return ((int) $parsed->hour * 60) + (int) $parsed->minute;
+            } catch (\Throwable) {
+                return null;
+            }
+        };
+
+        $formatMinutesToTime = static function (int $minutes): string {
+            $h = intdiv($minutes, 60);
+            $m = $minutes % 60;
+
+            return sprintf('%02d:%02d', $h, $m);
+        };
+
+        $resolveDoctorTime = static function (int $staffId, string $dateStr, string $requestedTime, array &$batchBookedByStaff) use ($parseTimeToMinutes, $formatMinutesToTime): string {
+            $reqMins = $parseTimeToMinutes($requestedTime);
+            if ($reqMins === null) {
+                return $requestedTime;
+            }
+
+            if (! array_key_exists($staffId, $batchBookedByStaff)) {
+                $existingTimes = AppointmentSession::where('staff_id', $staffId)
+                    ->whereDate('session_date', $dateStr)
+                    ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
+                    ->pluck('session_time');
+
+                $bookedMins = [];
+                foreach ($existingTimes as $t) {
+                    $m = $parseTimeToMinutes($t);
+                    if ($m !== null) {
+                        $bookedMins[] = $m;
+                    }
+                }
+                $batchBookedByStaff[$staffId] = $bookedMins;
+            }
+
+            $candidate = $reqMins;
+            while (true) {
+                $hasConflict = false;
+                foreach ($batchBookedByStaff[$staffId] as $bm) {
+                    if (abs($candidate - $bm) < 30) {
+                        $hasConflict = true;
+                        break;
+                    }
+                }
+                if (! $hasConflict) {
+                    break;
+                }
+                $candidate += 30;
+                if ($candidate >= 1440) {
+                    throw ValidationException::withMessages([
+                        'session_time' => ["No available 30-minute slot remaining on {$dateStr} for the assigned doctor."],
+                    ]);
+                }
+            }
+
+            $batchBookedByStaff[$staffId][] = $candidate;
+
+            return $formatMinutesToTime($candidate);
+        };
+
+        // Mode A: Clean Date & Time shorthand (+ New Appointment for all due services, or single Book Appointment)
+        if (! $request->has('appointments')) {
+            $shorthand = $request->validate([
+                'session_date' => ['required', 'date', 'after_or_equal:today'],
+                'session_time' => ['required', 'string', 'max:20'],
+                'master_appointment_service_id' => ['nullable', 'integer', 'exists:master_appointment_services,id'],
+            ]);
+
+            $reqDate = $shorthand['session_date'];
+            $reqTime = trim((string) $shorthand['session_time']);
+
+            if ($reqDate === $today) {
+                try {
+                    $sessionDateTime = Carbon::parse("{$today} {$reqTime}");
+                    if ($sessionDateTime->lt($now)) {
+                        throw ValidationException::withMessages([
+                            'session_time' => ['Appointment time cannot be in the past for today.'],
+                        ]);
+                    }
+                } catch (\Exception $e) {
+                    if ($e instanceof ValidationException) {
+                        throw $e;
+                    }
+                }
+            }
+
+            $createdSessions = DB::transaction(function () use ($master, $shorthand, $reqDate, $reqTime, $resolveDoctorTime) {
+                $lockedMaster = MasterAppointment::lockForUpdate()->findOrFail($master->id);
+                $nextSessionNumber = ($lockedMaster->sessions()->max('session_number') ?? 0);
+
+                $pkgServicesQuery = MasterAppointmentService::where('master_appointment_id', $lockedMaster->id)
+                    ->lockForUpdate()
+                    ->with('service:id,name,price,slots,per_slot_price')
+                    ->orderBy('id');
+
+                $targetPkgServiceId = ! empty($shorthand['master_appointment_service_id'])
+                    ? (int) $shorthand['master_appointment_service_id']
+                    : null;
+
+                if ($targetPkgServiceId) {
+                    $pkgSvc = (clone $pkgServicesQuery)->where('id', $targetPkgServiceId)->first();
+                    if (! $pkgSvc) {
+                        throw ValidationException::withMessages([
+                            'master_appointment_service_id' => ['Selected service does not belong to this package.'],
+                        ]);
+                    }
+                    $candidates = collect([$pkgSvc]);
+                } else {
+                    $candidates = $pkgServicesQuery->get();
+                }
+
+                if ($candidates->isEmpty()) {
+                    throw ValidationException::withMessages([
+                        'appointments' => ['No services found inside this package.'],
+                    ]);
+                }
+
+                $toSchedule = [];
+                $activeCountsByPkgSvc = [];
+                $allocatedFeesByPkgSvc = [];
+
+                foreach ($candidates as $pkgSvc) {
+                    $existingActive = $lockedMaster->sessions()
+                        ->where('master_appointment_service_id', $pkgSvc->id)
+                        ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
+                        ->get();
+                    $activeCount = $existingActive->count();
+                    $remaining = max(0, (int) $pkgSvc->slots - $activeCount);
+
+                    if ($remaining <= 0) {
+                        if ($targetPkgServiceId) {
+                            $svcName = $pkgSvc->service?->name ?? 'Service';
+                            throw ValidationException::withMessages([
+                                'master_appointment_service_id' => ["All {$pkgSvc->slots} slot(s) for {$svcName} are already scheduled."],
+                            ]);
+                        }
+                        // In New Appointment (all-due) mode, skip services with no slots left
+                        continue;
+                    }
+
+                    $activeCountsByPkgSvc[$pkgSvc->id] = $activeCount;
+                    $allocatedFeesByPkgSvc[$pkgSvc->id] = (float) $existingActive->sum('consultation_fee');
+                    $toSchedule[] = $pkgSvc;
+                }
+
+                if (empty($toSchedule)) {
+                    throw ValidationException::withMessages([
+                        'appointments' => ['All slots for every service in this package have already been scheduled.'],
+                    ]);
+                }
+
+                $batchBookedByStaff = [];
+                $created = [];
+
+                foreach ($toSchedule as $pkgSvc) {
+                    $staffId = (int) ($pkgSvc->staff_id ?: Staff::where('clinic_id', $lockedMaster->clinic_id)->value('id'));
+                    if (! $staffId) {
+                        throw ValidationException::withMessages([
+                            'staff_id' => ['No active doctor/staff found for this clinic branch.'],
+                        ]);
+                    }
+
+                    $resolvedTime = $resolveDoctorTime($staffId, $reqDate, $reqTime, $batchBookedByStaff);
+
+                    $currentActive = $activeCountsByPkgSvc[$pkgSvc->id];
+                    $slotNumber = $currentActive + 1;
+                    $remainingSlotsBefore = max(1, (int) $pkgSvc->slots - $currentActive);
+
+                    if ($remainingSlotsBefore === 1) {
+                        $fee = max(0.0, round((float) $pkgSvc->service_fee - $allocatedFeesByPkgSvc[$pkgSvc->id], 2));
+                    } else {
+                        $fee = round((float) ($pkgSvc->per_slot_fee ?? ((float) $pkgSvc->service_fee / max(1, (int) $pkgSvc->slots))), 2);
+                    }
+
+                    $nextSessionNumber++;
+                    $details = ! empty(trim((string) ($pkgSvc->treatment_details ?? '')))
+                        ? trim((string) $pkgSvc->treatment_details)
+                        : ($pkgSvc->service?->name ?? '');
+
+                    $created[] = AppointmentSession::create([
+                        'master_appointment_id' => $lockedMaster->id,
+                        'master_appointment_service_id' => $pkgSvc->id,
+                        'session_number' => $nextSessionNumber,
+                        'slot_number' => $slotNumber,
+                        'service_id' => $pkgSvc->service_id,
+                        'consultation_fee' => $fee,
+                        'treatment_details' => $details,
+                        'session_date' => $reqDate,
+                        'session_time' => $resolvedTime,
+                        'duration_minutes' => 60,
+                        'request_preference' => 'Any',
+                        'staff_id' => $staffId,
+                        'staff_commission' => 0,
+                        'status' => AppointmentSession::STATUS_PENDING,
+                    ]);
+                }
+
+                $lockedMaster->recalculateFees();
+
+                return collect($created)->map(fn ($s) => $s->load(['staff', 'executedBy', 'service.category.parent', 'packageService']));
+            });
+
+            return response()->json([
+                'success' => true,
+                'message' => count($createdSessions).' appointment(s) scheduled successfully.',
+                'data' => $createdSessions,
+            ], 201);
+        }
+
+        // Mode B: Explicit appointments array
+        $validated = $request->validate([
+            'appointments' => ['required', 'array', 'min:1', 'max:25'],
+            'appointments.*.master_appointment_service_id' => ['nullable', 'integer', 'exists:master_appointment_services,id'],
+            'appointments.*.service_id' => ['required', 'integer', 'exists:services,id'],
+            'appointments.*.staff_id' => ['required', 'integer', 'exists:staff,id'],
+            'appointments.*.session_date' => ['required', 'date', 'after_or_equal:today'],
+            'appointments.*.session_time' => ['required', 'string', 'max:20'],
+            'appointments.*.treatment_details' => ['nullable', 'string', 'max:5000'],
+        ]);
+
+        if (! empty($master->clinic_id)) {
+            foreach ($validated['appointments'] as $idx => $item) {
+                $staffValid = Staff::where('id', $item['staff_id'])
+                    ->where('clinic_id', $master->clinic_id)
+                    ->exists();
+                if (! $staffValid) {
+                    throw ValidationException::withMessages([
+                        "appointments.{$idx}.staff_id" => ['Selected staff member does not belong to this clinic branch.'],
+                    ]);
+                }
+            }
+        }
+
+        foreach ($validated['appointments'] as $idx => $item) {
+            if ($item['session_date'] === $today && ! empty($item['session_time'])) {
+                try {
+                    $sessionDateTime = Carbon::parse("{$today} ".trim((string) $item['session_time']));
+                    if ($sessionDateTime->lt($now)) {
+                        throw ValidationException::withMessages([
+                            "appointments.{$idx}.session_time" => ['Appointment #'.($idx + 1).' time cannot be in the past for today.'],
+                        ]);
+                    }
+                } catch (\Exception $e) {
+                    if ($e instanceof ValidationException) {
+                        throw $e;
+                    }
+                }
+            }
+        }
+
+        $createdSessions = DB::transaction(function () use ($master, $validated, $resolveDoctorTime) {
+            $lockedMaster = MasterAppointment::lockForUpdate()->findOrFail($master->id);
+            $nextSessionNumber = ($lockedMaster->sessions()->max('session_number') ?? 0);
+
+            $pkgServicesMap = MasterAppointmentService::where('master_appointment_id', $lockedMaster->id)
+                ->lockForUpdate()
+                ->with('service:id,name,price,slots,per_slot_price')
+                ->get()
+                ->keyBy('id');
+
+            // Pre-check slot quotas per package service
+            $incomingByPkgSvc = [];
+            foreach ($validated['appointments'] as $idx => $item) {
+                if (! empty($item['master_appointment_service_id'])) {
+                    $psId = (int) $item['master_appointment_service_id'];
+                    if (! $pkgServicesMap->has($psId)) {
+                        throw ValidationException::withMessages([
+                            "appointments.{$idx}.master_appointment_service_id" => ['Selected service does not belong to this package.'],
+                        ]);
+                    }
+                    $incomingByPkgSvc[$psId] = ($incomingByPkgSvc[$psId] ?? 0) + 1;
+                }
+            }
+
+            $activeCountsByPkgSvc = [];
+            $allocatedFeesByPkgSvc = [];
+            foreach ($incomingByPkgSvc as $psId => $incomingCount) {
+                $pkgSvc = $pkgServicesMap->get($psId);
+                $existingActive = $lockedMaster->sessions()
+                    ->where('master_appointment_service_id', $psId)
+                    ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
+                    ->get();
+                $activeCount = $existingActive->count();
+                $remaining = max(0, (int) $pkgSvc->slots - $activeCount);
+
+                if ($incomingCount > $remaining) {
+                    $svcName = $pkgSvc->service?->name ?? 'Service';
+                    throw ValidationException::withMessages([
+                        'appointments' => ["Cannot create {$incomingCount} appointment(s) for {$svcName}: only {$remaining} slot(s) remaining out of {$pkgSvc->slots}."],
+                    ]);
+                }
+
+                $activeCountsByPkgSvc[$psId] = $activeCount;
+                $allocatedFeesByPkgSvc[$psId] = (float) $existingActive->sum('consultation_fee');
+            }
+
+            $batchBookedByStaff = [];
+            $created = [];
+            foreach ($validated['appointments'] as $item) {
+                $nextSessionNumber++;
+                $serviceModel = Service::find($item['service_id']);
+                $psId = ! empty($item['master_appointment_service_id']) ? (int) $item['master_appointment_service_id'] : null;
+                $slotNumber = null;
+
+                if ($psId && $pkgServicesMap->has($psId)) {
+                    $pkgSvc = $pkgServicesMap->get($psId);
+                    $currentActive = $activeCountsByPkgSvc[$psId];
+                    $slotNumber = $currentActive + 1;
+                    $remainingSlotsBefore = max(1, (int) $pkgSvc->slots - $currentActive);
+
+                    if ($remainingSlotsBefore === 1) {
+                        $fee = max(0.0, round((float) $pkgSvc->service_fee - $allocatedFeesByPkgSvc[$psId], 2));
+                    } else {
+                        $fee = round((float) ($pkgSvc->per_slot_fee ?? ((float) $pkgSvc->service_fee / max(1, (int) $pkgSvc->slots))), 2);
+                    }
+
+                    $activeCountsByPkgSvc[$psId] = $currentActive + 1;
+                    $allocatedFeesByPkgSvc[$psId] += $fee;
+                } else {
+                    $fee = (float) ($serviceModel?->price ?? 0);
+                }
+
+                $resolvedTime = $resolveDoctorTime((int) $item['staff_id'], $item['session_date'], $item['session_time'], $batchBookedByStaff);
+
+                $details = ! empty(trim((string) ($item['treatment_details'] ?? '')))
+                    ? trim((string) $item['treatment_details'])
+                    : ($serviceModel?->name ?? '');
+
+                $created[] = AppointmentSession::create([
+                    'master_appointment_id' => $lockedMaster->id,
+                    'master_appointment_service_id' => $psId,
+                    'session_number' => $nextSessionNumber,
+                    'slot_number' => $slotNumber,
+                    'service_id' => $item['service_id'],
+                    'consultation_fee' => $fee,
+                    'treatment_details' => $details,
+                    'session_date' => $item['session_date'],
+                    'session_time' => $resolvedTime,
+                    'duration_minutes' => 60,
+                    'request_preference' => 'Any',
+                    'staff_id' => $item['staff_id'],
+                    'staff_commission' => 0,
+                    'status' => AppointmentSession::STATUS_PENDING,
+                ]);
+            }
+
+            $lockedMaster->recalculateFees();
+
+            return collect($created)->map(fn ($s) => $s->load(['staff', 'executedBy', 'service.category.parent', 'packageService']));
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => count($createdSessions).' appointment(s) scheduled successfully.',
+            'data' => $createdSessions,
         ], 201);
     }
 

@@ -35,6 +35,14 @@ export const adminMasterAppointmentService = {
     return adminApi.post(`/admin/master-appointments/${masterId}/sessions`, data).then(r => r.data);
   },
 
+  addPackageService(masterId, data) {
+    return adminApi.post(`/admin/master-appointments/${masterId}/package-services`, data).then(r => r.data);
+  },
+
+  addPackageAppointments(masterId, data) {
+    return adminApi.post(`/admin/master-appointments/${masterId}/package-appointments`, data).then(r => r.data);
+  },
+
   updateSession(sessionId, data) {
     return adminApi.put(`/admin/sessions/${sessionId}`, data).then(r => r.data);
   },

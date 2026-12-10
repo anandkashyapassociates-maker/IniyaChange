@@ -12,7 +12,9 @@ use App\Models\Customer;
 use App\Models\InventoryProduct;
 use App\Models\InventoryStockLog;
 use App\Models\MasterAppointment;
+use App\Models\MasterAppointmentService;
 use App\Models\SalesMember;
+use App\Models\Service;
 use App\Models\ServiceCategory;
 use App\Models\Staff;
 use Carbon\Carbon;
@@ -38,12 +40,20 @@ class MasterAppointmentController extends Controller
             'payments',
             'products.product.category:id,name,slug',
             'products.product.brand:id,name',
+            'packageServices' => function ($pq) {
+                $pq->with([
+                    'staff:id,staff_code,name,department,designation',
+                    'service:id,service_category_id,name,price,slots,per_slot_price',
+                    'service.category:id,parent_id,name',
+                    'service.category.parent:id,name',
+                ])->orderBy('id');
+            },
             'sessions' => function ($q) {
                 $q->with([
                     'staff:id,staff_code,name,department,designation',
                     'executedBy:id,staff_code,name,department,designation',
                     'inventoryProduct:id,product_name,business_unit',
-                    'service:id,service_category_id,name,price',
+                    'service:id,service_category_id,name,price,slots,per_slot_price',
                     'service.category:id,parent_id,name',
                     'service.category.parent:id,name',
                 ])->orderBy('session_number');
@@ -110,6 +120,11 @@ class MasterAppointmentController extends Controller
             }
         }
 
+        // Filter for Running Packages (unscheduled slots remain OR pending/in_progress sessions OR no sessions yet)
+        if ($request->boolean('running_only')) {
+            $this->applyRunningPackageScope($query);
+        }
+
         // Filter by Session Status (e.g. show appointments that have sessions with this status)
         if ($status = $request->input('status')) {
             if ($status !== 'all' && in_array($status, AppointmentSession::ALL_STATUSES, true)) {
@@ -122,21 +137,30 @@ class MasterAppointmentController extends Controller
         $perPage = (int) $request->input('per_page', 10);
         $appointments = $query->orderByDesc('id')->paginate($perPage);
 
-        // Append session count statistics to each master appointment for easy frontend consumption
+        // Append session & package slot count statistics to each master appointment
         $appointments->getCollection()->transform(function (MasterAppointment $appt) {
             $sessions = $appt->sessions;
             $products = $appt->products;
+            $packageServices = $appt->packageServices;
 
             // Self-heal BEFORE assigning non-DB virtual attributes so saveQuietly() never includes them
-            if ($sessions->isNotEmpty() || $products->isNotEmpty()) {
-                $sessionFee = $sessions->reduce(function ($sum, $s) {
-                    $price = $s->consultation_fee ?? $s->service?->price ?? $s->payment_amount ?? 0;
-                    return $sum + (float) $price;
-                }, 0.0);
+            if ($packageServices->isNotEmpty() || $sessions->isNotEmpty() || $products->isNotEmpty()) {
+                $serviceFee = $packageServices->isNotEmpty()
+                    ? (float) $packageServices->sum(fn ($ps) => (float) ($ps->service_fee ?? 0))
+                        + (float) $sessions->whereNull('master_appointment_service_id')->reduce(function ($sum, $s) {
+                            $price = $s->consultation_fee ?? $s->service?->price ?? $s->payment_amount ?? 0;
+
+                            return $sum + (float) $price;
+                        }, 0.0)
+                    : (float) $sessions->reduce(function ($sum, $s) {
+                        $price = $s->consultation_fee ?? $s->service?->price ?? $s->payment_amount ?? 0;
+
+                        return $sum + (float) $price;
+                    }, 0.0);
                 $productFee = $products->reduce(function ($sum, $p) {
                     return $sum + (float) ($p->total_price ?? 0);
                 }, 0.0);
-                $computedFee = $sessionFee + $productFee;
+                $computedFee = $serviceFee + $productFee;
                 if ($computedFee > 0 && abs((float) $appt->appointment_fees - $computedFee) > 0.001) {
                     $appt->appointment_fees = $computedFee;
                     $appt->saveQuietly();
@@ -148,6 +172,26 @@ class MasterAppointmentController extends Controller
             $appt->in_progress_sessions_count = $sessions->where('status', AppointmentSession::STATUS_IN_PROGRESS)->count();
             $appt->completed_sessions_count = $sessions->where('status', AppointmentSession::STATUS_COMPLETED)->count();
             $appt->cancelled_sessions_count = $sessions->where('status', AppointmentSession::STATUS_CANCELLED)->count();
+
+            $activeSessionsCount = $sessions->where('status', '!=', AppointmentSession::STATUS_CANCELLED)->count();
+            if ($packageServices->isNotEmpty()) {
+                $totalPurchasedSlots = (int) $packageServices->sum(fn ($ps) => max(1, (int) ($ps->slots ?? 1)));
+                $closedSessionsCount = $appt->completed_sessions_count + $appt->cancelled_sessions_count;
+                $appt->total_purchased_slots = $totalPurchasedSlots;
+                $appt->scheduled_slots_count = $activeSessionsCount;
+                $appt->remaining_slots_count = max(0, $totalPurchasedSlots - $activeSessionsCount);
+                $appt->is_running_package = $sessions->isEmpty()
+                    || $appt->pending_sessions_count > 0
+                    || $appt->in_progress_sessions_count > 0
+                    || $totalPurchasedSlots > $closedSessionsCount;
+            } else {
+                $appt->total_purchased_slots = $sessions->count();
+                $appt->scheduled_slots_count = $activeSessionsCount;
+                $appt->remaining_slots_count = $appt->pending_sessions_count + $appt->in_progress_sessions_count;
+                $appt->is_running_package = $sessions->isEmpty()
+                    || $appt->pending_sessions_count > 0
+                    || $appt->in_progress_sessions_count > 0;
+            }
 
             return $appt;
         });
@@ -179,6 +223,7 @@ class MasterAppointmentController extends Controller
 
         $bookingTypeFilter = $request->input('booking_type');
         $hasBookingTypeFilter = in_array($bookingTypeFilter, ['appointment', 'counselling'], true);
+        $runningOnly = $request->boolean('running_only');
 
         $todayStr = Carbon::today()->toDateString();
         $masterQuery = MasterAppointment::query();
@@ -188,16 +233,22 @@ class MasterAppointmentController extends Controller
         if ($hasBookingTypeFilter) {
             $masterQuery->where('booking_type', $bookingTypeFilter);
         }
+        if ($runningOnly) {
+            $this->applyRunningPackageScope($masterQuery);
+        }
 
         $totalMasterAppointments = $isStaffUser ? 0 : (clone $masterQuery)->count();
         $todayMasterAppointments = $isStaffUser ? 0 : (clone $masterQuery)->whereDate('appointment_date', $todayStr)->count();
 
-        $sessionsQuery = AppointmentSession::whereHas('masterAppointment', function ($mq) use ($clinicId, $hasBookingTypeFilter, $bookingTypeFilter) {
+        $sessionsQuery = AppointmentSession::whereHas('masterAppointment', function ($mq) use ($clinicId, $hasBookingTypeFilter, $bookingTypeFilter, $runningOnly) {
             if ($clinicId) {
                 $mq->where('clinic_id', $clinicId);
             }
             if ($hasBookingTypeFilter) {
                 $mq->where('booking_type', $bookingTypeFilter);
+            }
+            if ($runningOnly) {
+                $this->applyRunningPackageScope($mq);
             }
         });
 
@@ -229,6 +280,10 @@ class MasterAppointmentController extends Controller
             $totalRevenue = (float) (clone $masterQuery)->sum('appointment_fees');
         }
 
+        $totalPurchasedSlots = (int) MasterAppointmentService::whereIn('master_appointment_id', (clone $masterQuery)->select('id'))->sum('slots');
+        $scheduledPackageSlots = (int) (clone $sessionsQuery)->where('status', '!=', AppointmentSession::STATUS_CANCELLED)->count();
+        $remainingPackageSlots = max(0, $totalPurchasedSlots - $scheduledPackageSlots);
+
         return response()->json([
             'success' => true,
             'data' => [
@@ -243,8 +298,29 @@ class MasterAppointmentController extends Controller
                 'cancelled_sessions' => $cancelledSessions,
                 'today_revenue' => $todayRevenue,
                 'total_revenue' => $totalRevenue,
+                'total_purchased_slots' => $totalPurchasedSlots,
+                'scheduled_slots' => $scheduledPackageSlots,
+                'remaining_slots' => $remainingPackageSlots,
             ],
         ]);
+    }
+
+    /**
+     * Scope query to running (non-finished) appointment packages.
+     */
+    private function applyRunningPackageScope($query): void
+    {
+        $query->where('booking_type', 'appointment')
+            ->where(function ($rq) {
+                $rq->doesntHave('sessions')
+                    ->orWhereHas('sessions', function ($sq) {
+                        $sq->whereIn('status', [AppointmentSession::STATUS_PENDING, AppointmentSession::STATUS_IN_PROGRESS]);
+                    })
+                    ->orWhereRaw(
+                        '(SELECT COALESCE(SUM(slots), 0) FROM master_appointment_services WHERE master_appointment_services.master_appointment_id = master_appointments.id) > (SELECT COUNT(*) FROM appointment_sessions WHERE appointment_sessions.master_appointment_id = master_appointments.id AND appointment_sessions.status IN (?, ?))',
+                        [AppointmentSession::STATUS_COMPLETED, AppointmentSession::STATUS_CANCELLED]
+                    );
+            });
     }
 
     /**
@@ -335,6 +411,12 @@ class MasterAppointmentController extends Controller
                 $request->merge(['sessions' => $decodedSessions]);
             }
         }
+        if (is_string($request->input('package_services'))) {
+            $decodedPackageServices = json_decode($request->input('package_services'), true);
+            if (is_array($decodedPackageServices)) {
+                $request->merge(['package_services' => $decodedPackageServices]);
+            }
+        }
 
         $bookingType = $request->input('booking_type', 'appointment');
         if (! in_array($bookingType, ['appointment', 'counselling'], true)) {
@@ -350,12 +432,18 @@ class MasterAppointmentController extends Controller
             'sales_commission' => ['nullable', 'numeric', 'min:0'],
             'appointment_fees' => ['required', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:5000'],
-            'sessions' => ['required', 'array', 'min:1'],
+            'package_services' => ['required_without:sessions', 'array', 'min:1'],
+            'package_services.*.service_id' => ['required', 'exists:services,id'],
+            'package_services.*.slots' => ['nullable', 'integer', 'min:1'],
+            'package_services.*.service_fee' => ['required', 'numeric', 'min:0'],
+            'package_services.*.staff_id' => ['required', 'exists:staff,id'],
+            'package_services.*.treatment_details' => ['nullable', 'string', 'max:5000'],
+            'sessions' => ['required_without:package_services', 'array', 'min:1'],
             'sessions.*.service_id' => [$isCounselling ? 'nullable' : 'required', 'exists:services,id'],
             'sessions.*.consultation_fee' => ['required', 'numeric', 'min:0'],
             'sessions.*.treatment_details' => [$isCounselling ? 'required' : 'nullable', 'string', 'max:5000'],
             'sessions.*.session_date' => ['required', 'date', 'after_or_equal:today'],
-            'sessions.*.session_time' => ['required', 'string', 'max:20'],
+            'sessions.*.session_time' => ['nullable', 'string', 'max:20'],
             'sessions.*.duration_minutes' => ['nullable', 'integer', 'min:5', 'max:480'],
             'sessions.*.room' => ['nullable', 'string', 'max:100'],
             'sessions.*.request_preference' => ['nullable', 'string', 'max:50'],
@@ -399,14 +487,14 @@ class MasterAppointmentController extends Controller
         $now = Carbon::now()->subMinutes(5);
         $apptDate = $validated['appointment_date'] ?? $today;
 
-        foreach ($validated['sessions'] as $idx => $sessionData) {
+        foreach (($validated['sessions'] ?? []) as $idx => $sessionData) {
             if ($sessionData['session_date'] < $apptDate) {
                 throw ValidationException::withMessages([
                     "sessions.{$idx}.session_date" => ['Session #'.($idx + 1)." date ({$sessionData['session_date']}) cannot be earlier than Consultation Date ({$apptDate})."],
                 ]);
             }
 
-            if ($sessionData['session_date'] === $today) {
+            if ($sessionData['session_date'] === $today && ! empty($sessionData['session_time'])) {
                 try {
                     $timeClean = trim((string) $sessionData['session_time']);
                     $sessionDateTime = Carbon::parse("{$today} {$timeClean}");
@@ -439,7 +527,7 @@ class MasterAppointmentController extends Controller
                 }
             }
 
-            foreach ($validated['sessions'] as $idx => $sData) {
+            foreach (($validated['sessions'] ?? []) as $idx => $sData) {
                 $staffValid = Staff::where('id', $sData['staff_id'])
                     ->where('clinic_id', $clinicId)
                     ->exists();
@@ -449,17 +537,28 @@ class MasterAppointmentController extends Controller
                     ]);
                 }
             }
+
+            foreach (($validated['package_services'] ?? []) as $idx => $psData) {
+                $staffValid = Staff::where('id', $psData['staff_id'])
+                    ->where('clinic_id', $clinicId)
+                    ->exists();
+                if (! $staffValid) {
+                    throw ValidationException::withMessages([
+                        "package_services.{$idx}.staff_id" => ['Selected staff member does not belong to your assigned clinic.'],
+                    ]);
+                }
+            }
         }
 
-        $masterAppointment = DB::transaction(function () use ($validated, $request, $imagePath, $clinicId, $bookingType) {
-            $appointmentNumber = MasterAppointment::generateUniqueNumber($validated['appointment_date'], $bookingType);
+        $masterAppointment = DB::transaction(function () use ($validated, $request, $imagePath, $clinicId, $bookingType, $apptDate) {
+            $appointmentNumber = MasterAppointment::generateUniqueNumber($apptDate, $bookingType);
 
             $master = MasterAppointment::create([
                 'clinic_id' => $clinicId,
                 'appointment_number' => $appointmentNumber,
                 'booking_type' => $bookingType,
                 'customer_id' => $validated['customer_id'],
-                'appointment_date' => $validated['appointment_date'],
+                'appointment_date' => $apptDate,
                 'sales_team_id' => $validated['sales_team_id'] ?? null,
                 'sales_commission' => $validated['sales_commission'] ?? 0.00,
                 'appointment_fees' => $validated['appointment_fees'],
@@ -468,7 +567,26 @@ class MasterAppointmentController extends Controller
                 'admin_id' => $request->user()?->id,
             ]);
 
-            foreach ($validated['sessions'] as $i => $sData) {
+            foreach (($validated['package_services'] ?? []) as $psData) {
+                $serviceModel = Service::find($psData['service_id']);
+                $slotsCount = max(1, (int) ($psData['slots'] ?? $serviceModel?->slots ?? 1));
+                $serviceFee = (float) ($psData['service_fee'] ?? $serviceModel?->price ?? 0);
+                $perSlotFee = round($serviceFee / $slotsCount, 2);
+
+                MasterAppointmentService::create([
+                    'master_appointment_id' => $master->id,
+                    'service_id' => $psData['service_id'],
+                    'staff_id' => $psData['staff_id'],
+                    'slots' => $slotsCount,
+                    'service_fee' => $serviceFee,
+                    'per_slot_fee' => $perSlotFee,
+                    'treatment_details' => ! empty(trim((string) ($psData['treatment_details'] ?? '')))
+                        ? trim((string) $psData['treatment_details'])
+                        : null,
+                ]);
+            }
+
+            foreach (($validated['sessions'] ?? []) as $i => $sData) {
                 $productIds = ! empty($sData['inventory_product_ids'])
                     ? array_map('intval', (array) $sData['inventory_product_ids'])
                     : (! empty($sData['inventory_product_id']) ? [(int) $sData['inventory_product_id']] : []);
@@ -501,7 +619,7 @@ class MasterAppointmentController extends Controller
                     'treatment_details' => $sData['treatment_details'] ?? '',
                     'image' => $sessionImagePath,
                     'session_date' => $sData['session_date'],
-                    'session_time' => $sData['session_time'],
+                    'session_time' => ! empty($sData['session_time']) ? $sData['session_time'] : Carbon::now()->format('H:i'),
                     'duration_minutes' => $sData['duration_minutes'] ?? 60,
                     'room' => $sData['room'] ?? null,
                     'request_preference' => $sData['request_preference'] ?? 'Any',
@@ -520,6 +638,8 @@ class MasterAppointmentController extends Controller
             return $master->load([
                 'customer:id,name,mobile,email',
                 'salesTeam:id,sales_code,name,department',
+                'packageServices.staff:id,staff_code,name,department',
+                'packageServices.service.category.parent',
                 'sessions.staff:id,staff_code,name,department',
                 'sessions.executedBy:id,staff_code,name,department',
                 'sessions.inventoryProduct:id,product_name',
@@ -527,9 +647,15 @@ class MasterAppointmentController extends Controller
             ]);
         });
 
+        $pkgSvcCount = count($validated['package_services'] ?? []);
+        $sessCount = count($validated['sessions'] ?? []);
+        $successMsg = $pkgSvcCount > 0 && $sessCount === 0
+            ? 'Package booked with '.$pkgSvcCount.' service(s) successfully.'
+            : 'Master appointment with '.$sessCount.' session(s) created successfully.';
+
         return response()->json([
             'success' => true,
-            'message' => 'Master appointment with '.count($validated['sessions']).' session(s) created successfully.',
+            'message' => $successMsg,
             'data' => $masterAppointment,
         ], 201);
     }
@@ -547,12 +673,19 @@ class MasterAppointmentController extends Controller
             'payments.admin:id,name,email',
             'products.product.category:id,name,slug',
             'products.product.brand:id,name',
+            'packageServices' => function ($pq) {
+                $pq->with([
+                    'staff:id,staff_code,name,department,designation',
+                    'service.category.parent',
+                ])->orderBy('id');
+            },
             'sessions' => function ($q) {
                 $q->with([
                     'staff',
                     'executedBy',
                     'inventoryProduct',
                     'service.category.parent',
+                    'packageService',
                     'rescheduleHistories.oldStaff',
                     'rescheduleHistories.newStaff',
                 ])->orderBy('session_number');
@@ -566,15 +699,23 @@ class MasterAppointmentController extends Controller
             ], 403);
         }
 
-        if ($master->sessions->isNotEmpty() || $master->products->isNotEmpty()) {
-            $sessionFee = $master->sessions->reduce(function ($sum, $s) {
-                $price = $s->consultation_fee ?? $s->service?->price ?? $s->payment_amount ?? 0;
-                return $sum + (float) $price;
-            }, 0.0);
+        if ($master->packageServices->isNotEmpty() || $master->sessions->isNotEmpty() || $master->products->isNotEmpty()) {
+            $serviceFee = $master->packageServices->isNotEmpty()
+                ? (float) $master->packageServices->sum(fn ($ps) => (float) ($ps->service_fee ?? 0))
+                    + (float) $master->sessions->whereNull('master_appointment_service_id')->reduce(function ($sum, $s) {
+                        $price = $s->consultation_fee ?? $s->service?->price ?? $s->payment_amount ?? 0;
+
+                        return $sum + (float) $price;
+                    }, 0.0)
+                : (float) $master->sessions->reduce(function ($sum, $s) {
+                    $price = $s->consultation_fee ?? $s->service?->price ?? $s->payment_amount ?? 0;
+
+                    return $sum + (float) $price;
+                }, 0.0);
             $productFee = $master->products->reduce(function ($sum, $p) {
                 return $sum + (float) ($p->total_price ?? 0);
             }, 0.0);
-            $computedFee = $sessionFee + $productFee;
+            $computedFee = $serviceFee + $productFee;
             if ($computedFee > 0 && abs((float) $master->appointment_fees - $computedFee) > 0.001) {
                 $master->appointment_fees = $computedFee;
                 $master->saveQuietly();
