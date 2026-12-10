@@ -76,7 +76,7 @@ export default function AdminMasterAppointmentCreatePage() {
 
   // Master form state
   const [customerId, setCustomerId] = useState('');
-  const [appointmentDate, setAppointmentDate] = useState(preDate && preDate >= todayStr ? preDate : todayStr);
+  const appointmentDate = preDate && preDate >= todayStr ? preDate : todayStr;
   const [notes, setNotes] = useState('');
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);
@@ -109,11 +109,6 @@ export default function AdminMasterAppointmentCreatePage() {
       setImagePreview(null);
     }
   };
-
-  // Selected customer preview
-  const selectedCustomer = useMemo(() => {
-    return customers.find((c) => String(c.id) === String(customerId)) || null;
-  }, [customers, customerId]);
 
   // Clinical Services state (each item represents one Service card)
   const [sessions, setSessions] = useState([
@@ -207,11 +202,6 @@ export default function AdminMasterAppointmentCreatePage() {
       isMounted = false;
     };
   }, [preServiceId, preCategoryId, preSubCategoryId]);
-
-  // Consultation Date change handler
-  const handleAppointmentDateChange = (newDate) => {
-    setAppointmentDate(newDate);
-  };
 
   // Service card handler methods
   const handleAddService = () => {
@@ -323,18 +313,8 @@ export default function AdminMasterAppointmentCreatePage() {
       return;
     }
 
-    if (!appointmentDate) {
-      setError('Please select the Consultation Date.');
-      return;
-    }
-
     if (sessions.length === 0) {
-      setError('Please add at least one session.');
-      return;
-    }
-
-    if (!imageFile) {
-      setError('Appointment image is required. Please upload an image.');
+      setError('Please add at least one service.');
       return;
     }
 
@@ -402,11 +382,11 @@ export default function AdminMasterAppointmentCreatePage() {
 
       const res = await adminMasterAppointmentService.create(formData);
 
-      toast.success(res.message || 'Appointment created successfully!');
+      toast.success(res.message || 'Package booked successfully!');
       navigate('/admin/appointments');
     } catch (err) {
-      console.error('Master appointment booking error:', err);
-      let msg = 'Failed to save appointment. Please check all fields.';
+      console.error('Package booking error:', err);
+      let msg = 'Failed to save package booking. Please check all fields.';
 
       if (err.response?.data?.errors) {
         const errorList = Object.values(err.response.data.errors).flat();
@@ -432,7 +412,7 @@ export default function AdminMasterAppointmentCreatePage() {
         <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-blue-500 via-indigo-600 to-violet-600 shadow-lg sm:shadow-xl shadow-indigo-500/25 flex items-center justify-center text-white animate-pulse">
           <HeartPulse className="w-6 h-6 sm:w-7 sm:h-7 drop-shadow" />
         </div>
-        <p className="text-sm sm:text-base font-bold text-slate-800 mt-4 font-display">Loading Appointment Form...</p>
+        <p className="text-sm sm:text-base font-bold text-slate-800 mt-4 font-display">Loading Package Booking Form...</p>
         <p className="text-xs text-slate-400 mt-1 text-center">Fetching patients, doctors, and clinic services</p>
       </div>
     );
@@ -449,7 +429,7 @@ export default function AdminMasterAppointmentCreatePage() {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight font-display">
-                Book Appointment
+                Book Packages
               </h1>
               {user?.clinic && (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs font-semibold rounded-full bg-teal-50 text-teal-700 border border-teal-200">
@@ -459,7 +439,7 @@ export default function AdminMasterAppointmentCreatePage() {
               )}
             </div>
             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 truncate sm:whitespace-normal">
-              Schedule clinical consultation and treatment sessions
+              Schedule clinical packages and treatment services
             </p>
           </div>
         </div>
@@ -470,7 +450,7 @@ export default function AdminMasterAppointmentCreatePage() {
           className="inline-flex items-center justify-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold shadow-xs hover:shadow transition-all cursor-pointer w-full sm:w-auto"
         >
           <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-500" />
-          <span>Back to Appointments</span>
+          <span>Back to Packages</span>
         </button>
       </div>
 
@@ -483,38 +463,38 @@ export default function AdminMasterAppointmentCreatePage() {
       )}
 
       <form onSubmit={handleSubmit} className="space-y-5 sm:space-y-8">
-        {/* SECTION 1: MASTER APPOINTMENT DETAILS */}
-        <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-7 lg:p-8 border border-slate-200/80 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.03)] space-y-4 sm:space-y-6">
-          {/* Card Header (Responsive wrap on mobile so "+ New Patient" never clips) */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 sm:pb-5 border-b border-slate-100 gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-gradient-to-br from-blue-500 via-blue-600 to-indigo-600 shadow-md shadow-blue-500/25 ring-2 ring-blue-50 flex items-center justify-center text-white shrink-0">
-                <User className="w-4 h-4 sm:w-5 sm:h-5 drop-shadow-sm" />
+        {/* SECTION 1: COMPACT SINGLE-ROW PATIENT & PACKAGE DETAILS */}
+        <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.03)] space-y-3.5">
+          {/* Compact Card Header */}
+          <div className="flex flex-wrap items-center justify-between pb-3 border-b border-slate-100 gap-2.5">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-blue-500 via-blue-600 to-indigo-600 shadow-sm shadow-blue-500/25 ring-2 ring-blue-50 flex items-center justify-center text-white shrink-0">
+                <User className="w-4 h-4 drop-shadow-sm" />
               </div>
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex items-center gap-2 flex-wrap">
                 <h2 className="text-sm sm:text-base font-bold text-slate-900 font-display">
                   1. Patient &amp; Consultation Details
                 </h2>
-                <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
-                  Select patient and consultation date
-                </p>
+                <span className="text-[11px] text-slate-400 hidden sm:inline">
+                  &bull; Select patient, optional image &amp; notes
+                </span>
               </div>
             </div>
 
             <Link
               to="/admin/customers/create"
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50/80 hover:bg-blue-100 border border-blue-200/80 rounded-xl transition-all cursor-pointer self-start sm:self-center"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50/80 hover:bg-blue-100 border border-blue-200/80 rounded-xl transition-all cursor-pointer"
             >
               <UserPlus className="w-3.5 h-3.5 text-blue-600" />
               <span>+ New Patient</span>
             </Link>
           </div>
 
-          {/* Form Fields: Patient & Date */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-            {/* Customer Dropdown */}
-            <div>
-              <label className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5 sm:mb-2">
+          {/* Single-Row Compact Controls: Patient + Optional Image + Notes */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+            {/* Patient Dropdown */}
+            <div className="lg:col-span-5">
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Patient <span className="text-rose-500">*</span>
               </label>
               <PatientSelectDropdown
@@ -523,49 +503,12 @@ export default function AdminMasterAppointmentCreatePage() {
                 onChange={(val) => setCustomerId(val)}
                 placeholder="-- Select Patient --"
               />
-
-              {/* Selected Patient Compact Info */}
-              {selectedCustomer && (
-                <div className="mt-2 flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs text-slate-600 bg-blue-50/60 border border-blue-100 rounded-xl px-2.5 py-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0" />
-                  <span className="font-semibold text-blue-950 truncate max-w-[140px] sm:max-w-none">{selectedCustomer.name}</span>
-                  {selectedCustomer.mobile && <span className="text-slate-500">• {selectedCustomer.mobile}</span>}
-                  {selectedCustomer.gender && <span className="text-slate-500 capitalize">• {selectedCustomer.gender}</span>}
-                </div>
-              )}
             </div>
 
-            {/* Master Appointment Date */}
-            <div>
-              <div className="flex items-center justify-between mb-1.5 sm:mb-2">
-                <label className="block text-xs sm:text-sm font-semibold text-slate-700">
-                  Consultation Date <span className="text-rose-500">*</span>
-                </label>
-                <button
-                  type="button"
-                  onClick={() => handleAppointmentDateChange(todayStr)}
-                  className="text-xs font-semibold text-blue-600 hover:text-blue-700 transition-colors cursor-pointer"
-                >
-                  Set Today
-                </button>
-              </div>
-              <input
-                type="date"
-                min={todayStr}
-                value={appointmentDate}
-                onChange={(e) => handleAppointmentDateChange(e.target.value)}
-                required
-                className="w-full px-3.5 py-2.5 sm:px-4 sm:py-3 bg-slate-50/70 hover:bg-slate-50 border border-slate-200/90 rounded-xl sm:rounded-2xl text-xs sm:text-sm text-slate-800 font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all cursor-pointer shadow-xs"
-              />
-            </div>
-          </div>
-
-          {/* 2-Column Row: Image & Notes (Half-Half) */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5 items-stretch">
-            {/* Consultation / Appointment Image (Required) */}
-            <div className="flex flex-col justify-between">
-              <label className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5 sm:mb-2">
-                Image <span className="text-rose-500">*</span>
+            {/* Compact Image Upload (Optional) */}
+            <div className="lg:col-span-4">
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Image <span className="text-slate-400 font-normal">(Optional)</span>
               </label>
 
               <input
@@ -573,7 +516,6 @@ export default function AdminMasterAppointmentCreatePage() {
                 name="image"
                 id="appointment_image"
                 accept="image/*"
-                required
                 onChange={handleImageChange}
                 className="hidden"
               />
@@ -581,77 +523,64 @@ export default function AdminMasterAppointmentCreatePage() {
               {!imagePreview ? (
                 <label
                   htmlFor="appointment_image"
-                  className="group flex-1 flex flex-col items-center justify-center border-2 border-dashed border-slate-300 hover:border-blue-500 hover:bg-blue-50/40 rounded-2xl p-4 sm:p-5 transition-all cursor-pointer text-center bg-slate-50/60 min-h-[120px]"
+                  className="group h-[44px] px-3 border border-dashed border-slate-300 hover:border-blue-500 hover:bg-blue-50/40 rounded-xl sm:rounded-2xl transition-all cursor-pointer bg-slate-50/70 flex items-center justify-between gap-2 shadow-xs"
                 >
-                  <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 group-hover:bg-blue-600 group-hover:text-white flex items-center justify-center transition-all mb-2 shadow-xs">
-                    <Upload className="w-4 h-4" />
-                  </div>
-                  <div className="text-xs sm:text-sm font-semibold text-slate-800 group-hover:text-blue-600 transition-colors">
-                    Click to browse and upload image <span className="text-rose-500">*</span>
-                  </div>
-                  <p className="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">
-                    Supported: PNG, JPG, JPEG, WEBP (Max 10MB)
-                  </p>
+                  <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 group-hover:text-blue-600 truncate">
+                    <Upload className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                    <span className="truncate">Upload Image (Optional)</span>
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-mono shrink-0">Max 10MB</span>
                 </label>
               ) : (
-                <div className="flex-1 p-3 sm:p-3.5 bg-slate-50/90 border border-slate-200/90 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden border border-slate-200 bg-white shrink-0 shadow-xs">
-                      <img
-                        src={imagePreview}
-                        alt="Appointment Preview"
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                        <Check className="w-3 h-3" /> Image Selected
-                      </span>
-                      <p className="text-xs sm:text-sm font-semibold text-slate-800 truncate mt-1">
-                        {imageFile?.name}
-                      </p>
-                      <p className="text-[11px] text-slate-400 font-mono">
-                        {(imageFile?.size / (1024 * 1024)).toFixed(2)} MB
-                      </p>
-                    </div>
+                <div className="h-[44px] px-2.5 bg-slate-50/90 border border-slate-200/90 rounded-xl sm:rounded-2xl flex items-center justify-between gap-2 shadow-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <img
+                      src={imagePreview}
+                      alt="Package Preview"
+                      className="w-7 h-7 rounded-lg object-cover border border-slate-200 shrink-0"
+                    />
+                    <span className="text-xs font-semibold text-slate-800 truncate">
+                      {imageFile?.name}
+                    </span>
                   </div>
 
-                  <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
+                  <div className="flex items-center gap-1 shrink-0">
                     <label
                       htmlFor="appointment_image"
-                      className="px-2.5 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl transition-all cursor-pointer shadow-xs"
+                      className="px-2 py-1 text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-all cursor-pointer"
                     >
                       Change
                     </label>
                     <button
                       type="button"
                       onClick={handleRemoveImage}
-                      className="p-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 border border-rose-200/80 rounded-xl transition-all cursor-pointer"
+                      className="p-1 text-rose-600 hover:bg-rose-50 rounded-lg transition-all cursor-pointer"
                       title="Remove Image"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
               )}
             </div>
 
-            {/* Optional Notes */}
-            <div className="flex flex-col justify-between">
-              <label className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5 sm:mb-2">
-                Notes (Optional)
+            {/* Compact Single-Line Notes (Optional) */}
+            <div className="lg:col-span-3">
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Notes <span className="text-slate-400 font-normal">(Optional)</span>
               </label>
-              <textarea
+              <input
+                type="text"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Clinical remarks, patient instructions, or special notes..."
-                className="w-full flex-1 min-h-[120px] px-3.5 py-2.5 sm:px-4 sm:py-3 bg-slate-50/70 hover:bg-slate-50 border border-slate-200/90 rounded-xl sm:rounded-2xl text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all resize-y shadow-xs"
+                placeholder="Clinical remarks or notes..."
+                className="w-full h-[44px] px-3.5 bg-slate-50/70 hover:bg-slate-50 border border-slate-200/90 rounded-xl sm:rounded-2xl text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all shadow-xs"
               />
             </div>
           </div>
         </div>
 
-        {/* SECTION 2: INDIVIDUAL CLINICAL SESSIONS */}
+        {/* SECTION 2: CREATE SERVICES */}
         <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-7 lg:p-8 border border-slate-200/80 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.03)] space-y-4 sm:space-y-6">
           {/* Section Header */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 sm:pb-5 border-b border-slate-100 gap-3">
@@ -661,7 +590,7 @@ export default function AdminMasterAppointmentCreatePage() {
               </div>
               <div className="min-w-0 flex-1">
                 <h2 className="text-sm sm:text-base font-bold text-slate-900 font-display">
-                  2. Clinical Services
+                  2. Create Services
                 </h2>
                 <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
                   Procedures, doctor assignment, and schedules

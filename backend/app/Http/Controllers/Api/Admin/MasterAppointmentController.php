@@ -345,7 +345,7 @@ class MasterAppointmentController extends Controller
         $validated = $request->validate([
             'booking_type' => ['nullable', 'string', 'in:appointment,counselling'],
             'customer_id' => ['required', 'exists:customers,id'],
-            'appointment_date' => ['required', 'date', 'after_or_equal:today'],
+            'appointment_date' => ['nullable', 'date', 'after_or_equal:today'],
             'sales_team_id' => ['nullable', 'exists:sales_members,id'],
             'sales_commission' => ['nullable', 'numeric', 'min:0'],
             'appointment_fees' => ['required', 'numeric', 'min:0'],
@@ -354,7 +354,7 @@ class MasterAppointmentController extends Controller
             'sessions.*.service_id' => [$isCounselling ? 'nullable' : 'required', 'exists:services,id'],
             'sessions.*.consultation_fee' => ['required', 'numeric', 'min:0'],
             'sessions.*.treatment_details' => [$isCounselling ? 'required' : 'nullable', 'string', 'max:5000'],
-            'sessions.*.session_date' => ['required', 'date', 'after_or_equal:today', 'after_or_equal:appointment_date'],
+            'sessions.*.session_date' => ['required', 'date', 'after_or_equal:today'],
             'sessions.*.session_time' => ['required', 'string', 'max:20'],
             'sessions.*.duration_minutes' => ['nullable', 'integer', 'min:5', 'max:480'],
             'sessions.*.room' => ['nullable', 'string', 'max:100'],
@@ -394,16 +394,10 @@ class MasterAppointmentController extends Controller
             }
         }
 
-        if (! $isCounselling && ! $imagePath) {
-            throw ValidationException::withMessages([
-                'image' => ['The appointment image is required.'],
-            ]);
-        }
-
-        // Validate session dates against appointment_date and session times against current time
+        // Appointment/package image is optional
         $today = Carbon::today()->toDateString();
         $now = Carbon::now()->subMinutes(5);
-        $apptDate = $validated['appointment_date'];
+        $apptDate = $validated['appointment_date'] ?? $today;
 
         foreach ($validated['sessions'] as $idx => $sessionData) {
             if ($sessionData['session_date'] < $apptDate) {

@@ -546,12 +546,12 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
             )}
           </div>
           <h1 className="text-2xl font-bold text-slate-900">
-            {isCounsellingMode ? 'Counselling Directory' : 'Appointments Directory'}
+            {isCounsellingMode ? 'Counselling Directory' : 'Packages Directory'}
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
             {isCounsellingMode
               ? 'Manage patient counselling schedules, consultation fees, doctor assignments & payment receipts.'
-              : 'Manage master appointments, dynamic session schedules, staff commissions, and reschedule history.'}
+              : 'Manage booked packages, dynamic service schedules, staff commissions, and reschedule history.'}
           </p>
         </div>
 
@@ -571,7 +571,7 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
               }`}
           >
             <Plus className="w-4 h-4" />
-            <span>{isCounsellingMode ? 'New Counselling' : 'New Appointment'}</span>
+            <span>{isCounsellingMode ? 'New Counselling' : 'Book Packages'}</span>
           </button>
         </div>
       </div>
