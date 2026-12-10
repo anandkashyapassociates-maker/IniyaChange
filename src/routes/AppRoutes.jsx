@@ -254,8 +254,10 @@ export default function AppRoutes() {
             <Route path="/admin/clinic-management/staff" element={<AdminClinicStaffPage />} />
             {/* <Route path="/admin/clinic-management/sales" element={<AdminClinicSalesPage />} /> */}
 
-            {/* Appointments Management */}
+            {/* Appointments / Packages Management */}
             <Route path="/admin/appointments" element={<AdminMasterAppointmentsPage />} />
+            <Route path="/admin/appointments/running" element={<Navigate to="/admin/appointments" replace />} />
+            <Route path="/admin/running-packages" element={<Navigate to="/admin/appointments" replace />} />
             <Route path="/admin/appointments/create" element={<AdminMasterAppointmentCreatePage />} />
             <Route path="/admin/appointments/counselling/create" element={<Navigate to="/admin/counselling/create" replace />} />
             <Route path="/admin/appointments/calendar/add-service" element={<AdminCalendarAddServicePage />} />

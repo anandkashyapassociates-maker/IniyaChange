@@ -439,6 +439,8 @@ Route::prefix('admin')
 
             // Individual Session Management
             Route::post('/master-appointments/{id}/sessions', [AppointmentSessionController::class, 'store']);
+            Route::post('/master-appointments/{id}/package-services', [AppointmentSessionController::class, 'storePackageService']);
+            Route::post('/master-appointments/{id}/package-appointments', [AppointmentSessionController::class, 'storeBatch']);
             Route::put('/sessions/{id}', [AppointmentSessionController::class, 'update']);
             Route::patch('/sessions/{id}/status', [AppointmentSessionController::class, 'updateStatus']);
             Route::post('/sessions/{id}/repeat', [AppointmentSessionController::class, 'repeat']);

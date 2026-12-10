@@ -148,7 +148,11 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
         };
         if (search.trim()) params.search = search.trim();
         if (dateFilter) params.date = dateFilter;
-        if (statusFilter && statusFilter !== 'all') params.status = statusFilter;
+        if (statusFilter === 'running') {
+          params.running_only = 1;
+        } else if (statusFilter && statusFilter !== 'all') {
+          params.status = statusFilter;
+        }
         if (clinicFilter && clinicFilter !== 'all') params.clinic_id = clinicFilter;
         if (customerIdFilter) params.customer_id = customerIdFilter;
         if (salesTeamIdFilter) params.sales_team_id = salesTeamIdFilter;
@@ -224,6 +228,22 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
 
   const getRowTotalFee = (row) => {
     const baseFee = Number(row?.appointment_fees || 0);
+    if (Array.isArray(row?.package_services) && row.package_services.length > 0) {
+      const pkgSum = row.package_services.reduce((acc, ps) => {
+        const fee = Number(ps?.service_fee ?? ps?.service?.price ?? 0);
+        return acc + (Number.isNaN(fee) ? 0 : fee);
+      }, 0);
+      const extraSessionsSum = Array.isArray(row?.sessions)
+        ? row.sessions
+            .filter((s) => !s.master_appointment_service_id)
+            .reduce((acc, s) => acc + Number(s?.consultation_fee ?? s?.service?.price ?? 0), 0)
+        : 0;
+      const productSum = Array.isArray(row?.products)
+        ? row.products.reduce((acc, p) => acc + Number(p?.total_price ?? 0), 0)
+        : 0;
+      const total = pkgSum + extraSessionsSum + productSum;
+      if (total > 0) return total;
+    }
     if (Array.isArray(row?.sessions) && row.sessions.length > 0) {
       const sessionsSum = row.sessions.reduce((acc, s) => {
         const fee = Number(s?.consultation_fee ?? s?.service?.price ?? s?.payment_amount ?? 0);
@@ -433,23 +453,34 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
         const inProgress = row.in_progress_sessions_count || 0;
         const completed = row.completed_sessions_count || 0;
         const cancelled = row.cancelled_sessions_count || 0;
+        const hasPkgServices = Array.isArray(row.package_services) && row.package_services.length > 0;
+        const purchasedSlots = Number(row.total_purchased_slots ?? 0);
+        const scheduledSlots = Number(row.scheduled_slots_count ?? 0);
 
         return (
           <div className="space-y-1">
             <div className="flex items-center space-x-1.5 text-xs font-semibold text-slate-700">
               <Layers className="w-3.5 h-3.5 text-indigo-500" />
               <span>
-                {total}{' '}
-                {isCounsellingMode
-                  ? total === 1
-                    ? 'Counselling'
-                    : 'Counsellings'
-                  : total === 1
-                    ? 'Total Service'
-                    : 'Total Services'}
+                {hasPkgServices
+                  ? `${scheduledSlots}/${purchasedSlots} Slots Scheduled`
+                  : `${total} ${
+                      isCounsellingMode
+                        ? total === 1
+                          ? 'Counselling'
+                          : 'Counsellings'
+                        : total === 1
+                          ? 'Total Service'
+                          : 'Total Services'
+                    }`}
               </span>
             </div>
             <div className="flex flex-wrap gap-1">
+              {!isRowCounselling(row) && row.is_running_package && (
+                <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-blue-50 text-blue-700 border border-blue-200">
+                  Running
+                </span>
+              )}
               {pending > 0 && (
                 <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-amber-50 text-amber-700 border border-amber-200">
                   {pending} Pending
@@ -546,12 +577,12 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
             )}
           </div>
           <h1 className="text-2xl font-bold text-slate-900">
-            {isCounsellingMode ? 'Counselling Directory' : 'Appointments Directory'}
+            {isCounsellingMode ? 'Counselling Directory' : 'Packages Directory'}
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
             {isCounsellingMode
               ? 'Manage patient counselling schedules, consultation fees, doctor assignments & payment receipts.'
-              : 'Manage master appointments, dynamic session schedules, staff commissions, and reschedule history.'}
+              : 'Manage booked packages, dynamic service schedules, staff commissions, and reschedule history.'}
           </p>
         </div>
 
@@ -571,7 +602,7 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
               }`}
           >
             <Plus className="w-4 h-4" />
-            <span>{isCounsellingMode ? 'New Counselling' : 'New Appointment'}</span>
+            <span>{isCounsellingMode ? 'New Counselling' : 'Book Packages'}</span>
           </button>
         </div>
       </div>
@@ -755,6 +786,7 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
               className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-colors"
             >
               <option value="">All Statuses</option>
+              {!isCounsellingMode && <option value="running">Running Packages</option>}
               <option value="pending">Pending</option>
               <option value="in_progress">In Progress</option>
               <option value="completed">Completed</option>

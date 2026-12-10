@@ -79,9 +79,24 @@ class MasterAppointment extends Model
      */
     public function recalculateFees(): float
     {
-        $sessions = $this->sessions()->with('service')->get();
+        $packageServices = $this->relationLoaded('packageServices')
+            ? $this->packageServices
+            : $this->packageServices()->get();
+        $sessions = $this->relationLoaded('sessions')
+            ? $this->sessions
+            : $this->sessions()->with('service')->get();
         $total = 0.0;
-        foreach ($sessions as $session) {
+
+        if ($packageServices->isNotEmpty()) {
+            foreach ($packageServices as $pkgSvc) {
+                $total += (float) ($pkgSvc->service_fee ?? 0);
+            }
+            $standaloneSessions = $sessions->whereNull('master_appointment_service_id');
+        } else {
+            $standaloneSessions = $sessions;
+        }
+
+        foreach ($standaloneSessions as $session) {
             if ($session->consultation_fee !== null && (float) $session->consultation_fee >= 0) {
                 $total += (float) $session->consultation_fee;
             } elseif ($session->service && $session->service->price !== null) {
@@ -91,7 +106,9 @@ class MasterAppointment extends Model
             }
         }
 
-        $total += (float) $this->products()->sum('total_price');
+        $total += (float) ($this->relationLoaded('products')
+            ? $this->products->sum('total_price')
+            : $this->products()->sum('total_price'));
 
         $this->appointment_fees = $total;
         $this->saveQuietly();
@@ -201,6 +218,14 @@ class MasterAppointment extends Model
     public function sessions(): HasMany
     {
         return $this->hasMany(AppointmentSession::class, 'master_appointment_id')->orderBy('session_number');
+    }
+
+    /**
+     * Purchased package services and slot quotas under this master appointment.
+     */
+    public function packageServices(): HasMany
+    {
+        return $this->hasMany(MasterAppointmentService::class, 'master_appointment_id')->orderBy('id');
     }
 
     /**
