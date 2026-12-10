@@ -216,7 +216,7 @@ export default function Sidebar({
           },
           {
             key: 'appointments',
-            label: 'Appointments',
+            label: 'Packages',
             icon: Calendar,
             color: 'from-blue-600 to-indigo-600',
             isDropdown: true,
@@ -226,12 +226,12 @@ export default function Sidebar({
             children: [
               {
                 to: '/admin/appointments/create',
-                label: 'Create Appointments',
+                label: 'Book Packages',
                 icon: CalendarPlus,
               },
               {
                 to: '/admin/appointments',
-                label: 'Appointments Directory',
+                label: 'Packages Directory',
                 icon: ListFilter,
                 end: true,
               },

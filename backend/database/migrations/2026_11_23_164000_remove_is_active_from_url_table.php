@@ -12,8 +12,12 @@ return new class extends Migration
     public function up(): void
     {
         if (Schema::hasTable('url') && Schema::hasColumn('url', 'is_active')) {
+            if (Schema::hasIndex('url', 'url_is_active_index')) {
+                Schema::table('url', function (Blueprint $table) {
+                    $table->dropIndex('url_is_active_index');
+                });
+            }
             Schema::table('url', function (Blueprint $table) {
-                // Drop index if exists, then drop column
                 $table->dropColumn('is_active');
             });
         }

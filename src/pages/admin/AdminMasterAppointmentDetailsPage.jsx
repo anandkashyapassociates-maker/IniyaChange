@@ -40,6 +40,7 @@ import ConfirmDialog from '../../components/ConfirmDialog';
 import ProductMultiSelectDropdown from '../../components/admin/ProductMultiSelectDropdown';
 import AppointmentReceiptModal from '../../components/admin/AppointmentReceiptModal';
 import SessionProductsModal from '../../components/admin/SessionProductsModal';
+import PackageAppointmentsModal from '../../components/admin/PackageAppointmentsModal';
 import StaffAvatar from '../../components/StaffAvatar';
 import { useToast } from '../../context/ToastContext';
 import { useAdminAuth } from '../../features/auth/AdminAuthContext';
@@ -58,10 +59,6 @@ export default function AdminMasterAppointmentDetailsPage() {
     Boolean(user?.is_staff) ||
     user?.role === 'Staff Practitioner' ||
     Boolean(user?.staff_code);
-
-  if (isStaff) {
-    return <Navigate to="/admin/my-appointments" replace />;
-  }
 
   const [loading, setLoading] = useState(true);
   const [appointment, setAppointment] = useState(null);
@@ -82,12 +79,14 @@ export default function AdminMasterAppointmentDetailsPage() {
     ? 'Back to Service Calendar'
     : isCounselling
       ? 'Back to Counselling Directory'
-      : 'Back to Appointments Directory';
+      : 'Back to Packages Directory';
   const [staffList, setStaffList] = useState([]);
   const [inventoryProducts, setInventoryProducts] = useState([]);
   const [servicesTree, setServicesTree] = useState([]);
 
   // Modals state
+  const [showNewAppointmentModal, setShowNewAppointmentModal] = useState(false);
+  const [selectedPackageServiceId, setSelectedPackageServiceId] = useState(null);
   const [rescheduleSession, setRescheduleSession] = useState(null);
   const [reassignSession, setReassignSession] = useState(null);
   const [historySession, setHistorySession] = useState(null);
@@ -109,6 +108,11 @@ export default function AdminMasterAppointmentDetailsPage() {
     setReceiptModal({ isOpen: false, type: 'master', session: null, payment: null });
   };
 
+  const handleOpenNewAppointmentModal = (pkgServiceId = null) => {
+    setSelectedPackageServiceId(pkgServiceId);
+    setShowNewAppointmentModal(true);
+  };
+
   // Add extra session modal/form state
   const [showAddSessionModal, setShowAddSessionModal] = useState(false);
   const [addingSession, setAddingSession] = useState(false);
@@ -117,16 +121,13 @@ export default function AdminMasterAppointmentDetailsPage() {
     category_id: '',
     sub_category_id: '',
     service_id: '',
+    slots: '',
     service_price: '0',
     treatment_details: '',
-    session_date: todayStr,
-    session_time: '10:00',
     staff_id: '',
     staff_commission: '0',
     inventory_product_id: '',
     inventory_product_ids: [],
-    image_file: null,
-    image_preview: null,
   });
 
   const handleNewSessionCategoryChange = (catId) => {
@@ -135,6 +136,7 @@ export default function AdminMasterAppointmentDetailsPage() {
       category_id: catId,
       sub_category_id: '',
       service_id: '',
+      slots: '',
       service_price: '0',
     }));
   };
@@ -144,6 +146,7 @@ export default function AdminMasterAppointmentDetailsPage() {
       ...prev,
       sub_category_id: subId,
       service_id: '',
+      slots: '',
       service_price: '0',
     }));
   };
@@ -156,46 +159,14 @@ export default function AdminMasterAppointmentDetailsPage() {
     setNewSessionData((prev) => ({
       ...prev,
       service_id: serviceId,
-      service_price: svc ? String(svc.price) : '0',
-      treatment_details: prev.treatment_details?.trim() ? prev.treatment_details : (svc?.name || ''),
-    }));
-  };
-
-  const handleNewSessionImageChange = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!file.type.startsWith('image/')) {
-      toast.error('Please select a valid image file (PNG, JPG, WEBP).');
-      return;
-    }
-
-    if (file.size > 10 * 1024 * 1024) {
-      toast.error('Session image size cannot exceed 10MB.');
-      return;
-    }
-
-    const previewUrl = URL.createObjectURL(file);
-    setNewSessionData((prev) => ({
-      ...prev,
-      image_file: file,
-      image_preview: previewUrl,
-    }));
-  };
-
-  const handleRemoveNewSessionImage = () => {
-    if (newSessionData.image_preview) {
-      URL.revokeObjectURL(newSessionData.image_preview);
-    }
-    setNewSessionData((prev) => ({
-      ...prev,
-      image_file: null,
-      image_preview: null,
+      slots: svc ? String(svc.slots !== undefined && svc.slots !== null ? svc.slots : 1) : '',
+      service_price: svc ? String(svc.price !== undefined && svc.price !== null ? svc.price : '0') : '0',
     }));
   };
 
   // Load appointment details
   const fetchDetails = useCallback(async () => {
+    if (isStaff) return;
     setLoading(true);
     try {
       const res = await adminMasterAppointmentService.get(id);
@@ -208,10 +179,11 @@ export default function AdminMasterAppointmentDetailsPage() {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, isStaff]);
 
   // Load options for staff, products, and services tree
   useEffect(() => {
+    if (isStaff) return;
     adminMasterAppointmentService.getOptions()
       .then((res) => {
         if (res.success && res.data) {
@@ -226,7 +198,7 @@ export default function AdminMasterAppointmentDetailsPage() {
       .catch((err) => console.error(err));
 
     fetchDetails();
-  }, [fetchDetails]);
+  }, [fetchDetails, isStaff]);
 
   // Update session status
   const handleStatusChange = async (sessionId, newStatus) => {
@@ -257,7 +229,7 @@ export default function AdminMasterAppointmentDetailsPage() {
     }
   };
 
-  // Add new session submit
+  // Add extra service submit
   const handleAddSessionSubmit = async (e) => {
     e.preventDefault();
     if (!newSessionData.category_id) {
@@ -272,8 +244,13 @@ export default function AdminMasterAppointmentDetailsPage() {
       toast.error('Please select a Service.');
       return;
     }
-    if (!newSessionData.treatment_details?.trim()) {
-      toast.error('Please enter procedure / treatment details.');
+    if (
+      newSessionData.service_price === '' ||
+      newSessionData.service_price === null ||
+      Number.isNaN(Number(newSessionData.service_price)) ||
+      Number(newSessionData.service_price) < 0
+    ) {
+      toast.error('Please enter a valid Service Fee.');
       return;
     }
     if (!newSessionData.staff_id) {
@@ -283,59 +260,70 @@ export default function AdminMasterAppointmentDetailsPage() {
 
     setAddingSession(true);
     try {
-      const pIds = (newSessionData.inventory_product_ids || []).map((pId) => Number(pId));
+      let res;
+      if (!isCounselling && (appointment?.package_services?.length ?? 0) > 0) {
+        res = await adminMasterAppointmentService.addPackageService(id, {
+          service_id: Number(newSessionData.service_id),
+          slots: Math.max(1, Number(newSessionData.slots || 1)),
+          service_fee: Number(newSessionData.service_price || 0),
+          staff_id: Number(newSessionData.staff_id),
+          treatment_details: (newSessionData.treatment_details || '').trim(),
+        });
+      } else {
+        const pIds = (newSessionData.inventory_product_ids || []).map((pId) => Number(pId));
+        const formData = new FormData();
+        if (newSessionData.service_id) {
+          formData.append('service_id', String(Number(newSessionData.service_id)));
+        }
+        if (newSessionData.service_price !== undefined && newSessionData.service_price !== '') {
+          formData.append('consultation_fee', String(Number(newSessionData.service_price)));
+        }
+        const appointmentDateStr = appointment?.appointment_date
+          ? String(appointment.appointment_date).split('T')[0]
+          : todayStr;
+        const now = new Date();
+        const nowTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        formData.append('treatment_details', (newSessionData.treatment_details || '').trim());
+        formData.append('session_date', appointmentDateStr);
+        formData.append('session_time', nowTime);
+        formData.append('staff_id', String(Number(newSessionData.staff_id)));
+        formData.append('staff_commission', String(Number(newSessionData.staff_commission || 0)));
+        pIds.forEach((pId) => {
+          formData.append('inventory_product_ids[]', String(pId));
+        });
+        if (pIds.length > 0) {
+          formData.append('inventory_product_id', String(pIds[0]));
+        }
 
-      const formData = new FormData();
-      if (newSessionData.service_id) {
-        formData.append('service_id', String(Number(newSessionData.service_id)));
-      }
-      if (newSessionData.service_price !== undefined && newSessionData.service_price !== '') {
-        formData.append('consultation_fee', String(Number(newSessionData.service_price)));
-      }
-      const appointmentDateStr = appointment?.appointment_date
-        ? String(appointment.appointment_date).split('T')[0]
-        : todayStr;
-      formData.append('treatment_details', newSessionData.treatment_details.trim());
-      formData.append('session_date', appointmentDateStr);
-      formData.append('session_time', newSessionData.session_time);
-      formData.append('staff_id', String(Number(newSessionData.staff_id)));
-      formData.append('staff_commission', String(Number(newSessionData.staff_commission || 0)));
-      pIds.forEach((pId) => {
-        formData.append('inventory_product_ids[]', String(pId));
-      });
-      if (pIds.length > 0) {
-        formData.append('inventory_product_id', String(pIds[0]));
-      }
-      if (newSessionData.image_file) {
-        formData.append('image', newSessionData.image_file);
+        res = await adminMasterAppointmentService.addSession(id, formData);
       }
 
-      const res = await adminMasterAppointmentService.addSession(id, formData);
-      toast.success(res.message || 'New session attached successfully!');
+      toast.success(res.message || 'Extra service added successfully!');
       setShowAddSessionModal(false);
       setNewSessionData({
         category_id: '',
         sub_category_id: '',
         service_id: '',
+        slots: '',
         service_price: '0',
         treatment_details: '',
-        session_date: todayStr,
-        session_time: '10:00',
         staff_id: staffList[0]?.id ? String(staffList[0].id) : '',
         staff_commission: '0',
         inventory_product_id: '',
         inventory_product_ids: [],
-        image_file: null,
-        image_preview: null,
       });
       fetchDetails();
     } catch (err) {
       console.error(err);
-      toast.error(err.response?.data?.message || 'Failed to add new session.');
+      toast.error(err.response?.data?.message || 'Failed to add extra service.');
     } finally {
       setAddingSession(false);
     }
   };
+
+  if (isStaff) {
+    return <Navigate to="/admin/my-appointments" replace />;
+  }
 
   if (loading) {
     return (
@@ -369,7 +357,25 @@ export default function AdminMasterAppointmentDetailsPage() {
   }
 
   const sessions = appointment.sessions || [];
+  const packageServices = appointment.package_services || [];
+  const products = appointment.products || [];
   const primarySession = sessions[0] || null;
+
+  const totalPurchasedSlots = packageServices.reduce((acc, ps) => acc + Math.max(1, Number(ps.slots || 1)), 0);
+  const totalScheduledSlots = sessions.filter((s) => s.status !== 'cancelled').length;
+
+  const computedPackageFee = packageServices.length > 0
+    ? packageServices.reduce((acc, ps) => acc + Number(ps.service_fee ?? ps.service?.price ?? 0), 0) +
+      sessions
+        .filter((s) => !s.master_appointment_service_id)
+        .reduce((acc, s) => {
+          const p = s.consultation_fee !== null && s.consultation_fee !== undefined
+            ? Number(s.consultation_fee)
+            : (s.service?.price !== undefined ? Number(s.service.price) : Number(s.payment_amount || 0));
+          return acc + (isNaN(p) ? 0 : p);
+        }, 0) +
+      products.reduce((acc, p) => acc + Number(p.total_price || 0), 0)
+    : 0;
 
   const computedSessionsFee = sessions.reduce((acc, s) => {
     const p = s.consultation_fee !== null && s.consultation_fee !== undefined
@@ -378,9 +384,11 @@ export default function AdminMasterAppointmentDetailsPage() {
     return acc + (isNaN(p) ? 0 : p);
   }, 0);
 
-  const totalAppointmentFees = computedSessionsFee > 0
-    ? computedSessionsFee
-    : Number(appointment?.appointment_fees || 0);
+  const totalAppointmentFees = computedPackageFee > 0
+    ? computedPackageFee
+    : computedSessionsFee > 0
+      ? computedSessionsFee
+      : Number(appointment?.appointment_fees || 0);
 
   const totalPaid = Number(appointment.total_paid || 0);
   const totalDiscount = Number(appointment.total_discount || 0);
@@ -404,7 +412,7 @@ export default function AdminMasterAppointmentDetailsPage() {
           </button>
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-2xl font-bold text-slate-900">
-              {isCounselling ? 'Counselling' : 'Master Appointment'}: {appointment.appointment_number}
+              {isCounselling ? 'Counselling' : 'Package'}: {appointment.appointment_number}
             </h1>
             <span
               className={`px-3 py-1 text-xs font-bold rounded-full border ${isCounselling
@@ -414,7 +422,9 @@ export default function AdminMasterAppointmentDetailsPage() {
             >
               {isCounselling
                 ? 'Counselling'
-                : `${sessions.length} ${sessions.length === 1 ? 'Session' : 'Sessions'} Total`}
+                : packageServices.length > 0
+                  ? `${totalScheduledSlots} / ${totalPurchasedSlots} Slots Scheduled`
+                  : `${sessions.length} ${sessions.length === 1 ? 'Service' : 'Services'} Total`}
             </span>
             {appointment.clinic && (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-full bg-teal-50 text-teal-700 border border-teal-200">
@@ -469,11 +479,11 @@ export default function AdminMasterAppointmentDetailsPage() {
           ) : (
             <button
               type="button"
-              onClick={() => setShowAddSessionModal(true)}
-              className="flex-1 md:flex-initial inline-flex items-center justify-center space-x-2 px-4 py-2.5 text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition-all shadow-xs cursor-pointer whitespace-nowrap"
+              onClick={() => handleOpenNewAppointmentModal(null)}
+              className="flex-1 md:flex-initial inline-flex items-center justify-center space-x-2 px-4 py-2.5 text-sm font-bold text-white bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 rounded-xl transition-all shadow-md shadow-indigo-500/20 cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
-              <span>Add Extra Service</span>
+              <span>New Appointment</span>
             </button>
           )}
         </div>
@@ -632,6 +642,125 @@ export default function AdminMasterAppointmentDetailsPage() {
             <ImageIcon className="w-3.5 h-3.5" />
             <span>View Full Image &rarr;</span>
           </a>
+        </div>
+      )}
+
+      {/* PACKAGE SERVICES & SLOTS OVERVIEW CARD */}
+      {!isCounselling && packageServices.length > 0 && (
+        <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-100 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 bg-indigo-50 text-indigo-600 rounded-xl">
+                <Package className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-slate-900">Package Services &amp; Slots</h2>
+                <p className="text-xs text-slate-500">
+                  Purchased services inside this package. Schedule multiple appointments up to each service&apos;s slot quota.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-indigo-700 bg-indigo-50 px-3 py-1 rounded-full border border-indigo-200">
+                {totalScheduledSlots} / {totalPurchasedSlots} Slots Used
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowAddSessionModal(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Extra Service</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr className="bg-slate-50/80 border-y border-slate-200/70 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <th className="py-3 px-3.5 text-center w-12 whitespace-nowrap">S.NO.</th>
+                  <th className="py-3 px-4 min-w-[200px]">Service</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Slots</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Doctor / Staff</th>
+                  <th className="py-3 px-4 text-right whitespace-nowrap">Service Fee (₹)</th>
+                  <th className="py-3 px-4 text-center whitespace-nowrap">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {packageServices.map((ps, idx) => {
+                  const activeForSvc = sessions.filter(
+                    (s) => Number(s.master_appointment_service_id) === Number(ps.id) && s.status !== 'cancelled'
+                  );
+                  const totalSlots = Math.max(1, Number(ps.slots || 1));
+                  const usedSlots = activeForSvc.length;
+                  const remainingSlots = Math.max(0, totalSlots - usedSlots);
+                  const pct = Math.min(100, Math.round((usedSlots / totalSlots) * 100));
+
+                  return (
+                    <tr key={ps.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="py-3 px-3.5 text-center font-bold text-slate-600">
+                        {idx + 1}
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="font-bold text-slate-900">{ps.service?.name || 'Service'}</div>
+                        {(ps.service?.category?.parent?.name || ps.service?.category?.name) && (
+                          <div className="text-[11px] text-slate-500">
+                            {ps.service?.category?.parent?.name ? `${ps.service.category.parent.name} • ` : ''}
+                            {ps.service?.category?.name || ''}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-bold text-slate-800 text-xs">
+                            {usedSlots} / {totalSlots}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              remainingSlots > 0
+                                ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            }`}
+                          >
+                            {remainingSlots > 0 ? `${remainingSlots} Left` : 'All Scheduled'}
+                          </span>
+                        </div>
+                        <div className="w-28 h-1.5 bg-slate-200 rounded-full overflow-hidden mt-1">
+                          <div
+                            className={`h-full rounded-full transition-all ${remainingSlots === 0 ? 'bg-emerald-500' : 'bg-indigo-600'}`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 text-xs font-semibold text-slate-700 whitespace-nowrap">
+                        {ps.staff?.name || 'Unassigned'}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono font-bold text-emerald-800 whitespace-nowrap">
+                        ₹{Number(ps.service_fee ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </td>
+                      <td className="py-3 px-4 text-center whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenNewAppointmentModal(ps.id)}
+                          disabled={remainingSlots <= 0}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl border transition-all ${
+                            remainingSlots > 0
+                              ? 'text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border-indigo-200 cursor-pointer'
+                              : 'text-slate-400 bg-slate-100 border-slate-200 cursor-not-allowed opacity-70'
+                          }`}
+                        >
+                          <Calendar className="w-3.5 h-3.5" />
+                          <span>{remainingSlots > 0 ? 'Book Appointment' : 'Completed'}</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -880,7 +1009,8 @@ export default function AdminMasterAppointmentDetailsPage() {
         );
       })()}
 
-      {/* SESSIONS TABLE */}
+      {/* SESSIONS TABLE (Only shown when session/appointment data exists) */}
+      {sessions.length > 0 && (
       <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 space-y-4">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
           <div className="flex items-center space-x-2">
@@ -899,9 +1029,21 @@ export default function AdminMasterAppointmentDetailsPage() {
             </div>
           </div>
 
-          <span className="text-xs font-semibold text-slate-500">
-            {sessions.length} {sessions.length === 1 ? 'Session Registered' : 'Sessions Registered'}
-          </span>
+          <div className="flex items-center gap-2.5">
+            <span className="text-xs font-semibold text-slate-500">
+              {sessions.length} {sessions.length === 1 ? 'Appointment Registered' : 'Appointments Registered'}
+            </span>
+            {!isCounselling && packageServices.length === 0 && (
+              <button
+                type="button"
+                onClick={() => setShowAddSessionModal(true)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition-colors cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Extra Service</span>
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="overflow-x-auto">
@@ -955,6 +1097,14 @@ export default function AdminMasterAppointmentDetailsPage() {
                     {/* Treatment / Service */}
                     <td className="py-3 px-4 font-semibold text-slate-900 max-w-xs">
                       <div>{ses.treatment_details || (ses.service ? ses.service.name : 'Clinical Procedure')}</div>
+                      {ses.slot_number && (
+                        <div className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200/70 text-indigo-700 text-[10px] font-bold mt-1 mr-1.5">
+                          <span>
+                            Slot {ses.slot_number}
+                            {ses.package_service?.slots ? ` of ${ses.package_service.slots}` : ''}
+                          </span>
+                        </div>
+                      )}
                       {ses.service && (
                         <div className="inline-flex items-center space-x-1.5 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200/60 text-emerald-700 text-[11px] font-semibold mt-1">
                           <Sparkles className="w-3 h-3 text-emerald-600" />
@@ -1235,6 +1385,17 @@ export default function AdminMasterAppointmentDetailsPage() {
           </table>
         </div>
       </div>
+      )}
+
+      {/* Package Appointments Modal (Existing + Multiple New Appointments) */}
+      <PackageAppointmentsModal
+        isOpen={showNewAppointmentModal}
+        onClose={() => setShowNewAppointmentModal(false)}
+        appointment={appointment}
+        staffList={staffList}
+        initialPackageServiceId={selectedPackageServiceId}
+        onSuccess={() => fetchDetails()}
+      />
 
       {/* Add Extra Session Modal */}
       {showAddSessionModal && (
@@ -1249,7 +1410,7 @@ export default function AdminMasterAppointmentDetailsPage() {
                 <div>
                   <h3 className="font-bold text-base font-display leading-tight">Add Extra Service</h3>
                   <p className="text-[11px] text-blue-100 font-normal">
-                    Complete procedure, doctor, schedule & supplies details
+                    Select service, slots, service fee, doctor &amp; optional procedure notes
                   </p>
                 </div>
               </div>
@@ -1336,10 +1497,48 @@ export default function AdminMasterAppointmentDetailsPage() {
                         ?.children?.find((s) => String(s.id) === String(newSessionData.sub_category_id))
                         ?.services?.map((svc) => (
                           <option key={svc.id} value={svc.id}>
-                            {svc.name} {svc.price ? `(₹${svc.price})` : ''}
+                            {svc.name}
                           </option>
                         ))}
                     </select>
+                  </div>
+
+                  {/* Slots */}
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Slots
+                    </label>
+                    <input
+                      type="number"
+                      readOnly
+                      value={newSessionData.slots ?? ''}
+                      placeholder="0"
+                      className="w-full px-3 py-2 bg-slate-100/90 border border-slate-200 rounded-xl text-xs sm:text-sm font-bold text-slate-800 font-mono cursor-not-allowed select-none focus:outline-none"
+                    />
+                  </div>
+
+                  {/* Service Fee */}
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Service Fee (₹) <span className="text-rose-500">*</span>
+                    </label>
+                    <div className="relative">
+                      <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-500 font-bold text-xs sm:text-sm pointer-events-none select-none">
+                        ₹
+                      </span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        required
+                        value={newSessionData.service_price !== undefined ? newSessionData.service_price : ''}
+                        onChange={(e) =>
+                          setNewSessionData({ ...newSessionData, service_price: e.target.value })
+                        }
+                        placeholder="0.00"
+                        className="w-full pl-7 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm font-bold text-slate-900 font-mono focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
+                      />
+                    </div>
                   </div>
 
                   {/* Assign to Doctor / Staff */}
@@ -1366,56 +1565,23 @@ export default function AdminMasterAppointmentDetailsPage() {
                 </div>
               </div>
 
-              {/* SECTION: PROCEDURE & DOCTOR */}
+              {/* SECTION: PROCEDURE DETAILS (OPTIONAL) */}
               <div>
                 <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2">
-                  Doctor &amp; Procedure
+                  Procedure Details
                 </div>
                 <div className="space-y-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Date <span className="text-rose-500">*</span>
-                      </label>
-                      <input
-                        type="date"
-                        required
-                        value={newSessionData.session_date}
-                        onChange={(e) =>
-                          setNewSessionData({ ...newSessionData, session_date: e.target.value })
-                        }
-                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 font-mono focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all cursor-pointer"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Time <span className="text-rose-500">*</span>
-                      </label>
-                      <input
-                        type="time"
-                        required
-                        value={newSessionData.session_time}
-                        onChange={(e) =>
-                          setNewSessionData({ ...newSessionData, session_time: e.target.value })
-                        }
-                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 font-mono focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all cursor-pointer"
-                      />
-                    </div>
-                  </div>
-
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Procedure / Details <span className="text-rose-500">*</span>
+                      Procedure / Details <span className="text-slate-400 font-normal">(Optional)</span>
                     </label>
                     <input
                       type="text"
-                      required
                       value={newSessionData.treatment_details}
                       onChange={(e) =>
                         setNewSessionData({ ...newSessionData, treatment_details: e.target.value })
                       }
-                      placeholder="e.g. Physiotherapy Cervical Spine Traction..."
+                      placeholder="Optional procedure details or clinical remarks..."
                       className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all font-medium"
                     />
                   </div>
@@ -1474,81 +1640,6 @@ export default function AdminMasterAppointmentDetailsPage() {
                   </div>
                 </div>
               </div> */}
-
-              {/* SECTION: SERVICE IMAGE (OPTIONAL) */}
-              <div className="pt-2 border-t border-slate-100">
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Service Image (Optional)
-                </label>
-
-                <input
-                  type="file"
-                  id="new_session_image"
-                  accept="image/*"
-                  onChange={handleNewSessionImageChange}
-                  className="hidden"
-                />
-
-                {!newSessionData.image_preview ? (
-                  <label
-                    htmlFor="new_session_image"
-                    className="group flex items-center justify-between p-3 border border-dashed border-slate-300 hover:border-indigo-500 hover:bg-indigo-50/40 rounded-xl transition-all cursor-pointer bg-slate-50/60"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white flex items-center justify-center transition-all shrink-0">
-                        <Upload className="w-3.5 h-3.5" />
-                      </div>
-                      <div>
-                        <span className="text-xs font-semibold text-slate-700 group-hover:text-indigo-600 transition-colors">
-                          Click to upload service image (Optional)
-                        </span>
-                        <span className="text-[10px] text-slate-400 block">
-                          Supported: PNG, JPG, JPEG, WEBP (Max 10MB)
-                        </span>
-                      </div>
-                    </div>
-                    <span className="text-xs font-semibold text-indigo-600 group-hover:underline pr-2">
-                      Browse file &rarr;
-                    </span>
-                  </label>
-                ) : (
-                  <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-12 h-12 rounded-lg overflow-hidden border border-slate-200 bg-white shrink-0">
-                        <img
-                          src={newSessionData.image_preview}
-                          alt="Session preview"
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-100 text-emerald-800">
-                          <Check className="w-2.5 h-2.5" /> Service Image Attached
-                        </span>
-                        <p className="text-xs font-medium text-slate-800 truncate mt-0.5">
-                          {newSessionData.image_file?.name || 'Service Image'}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <label
-                        htmlFor="new_session_image"
-                        className="px-2.5 py-1 text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors cursor-pointer"
-                      >
-                        Change
-                      </label>
-                      <button
-                        type="button"
-                        onClick={handleRemoveNewSessionImage}
-                        className="p-1 text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                        title="Remove session image"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
 
               {/* Modal Footer */}
               <div className="pt-3 flex justify-end space-x-3 border-t border-slate-100 sticky bottom-0 bg-white">
