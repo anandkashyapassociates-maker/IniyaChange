@@ -867,6 +867,7 @@ export default function SuperAdminLayout() {
             {/* ======================================================== */}
             {/* PAYOUT MANAGEMENT ACCORDION SECTION                      */}
             {/* ======================================================== */}
+            {false && (
             <div className="pt-2">
               <button
                 type="button"
@@ -965,6 +966,7 @@ export default function SuperAdminLayout() {
                 </div>
               )}
             </div>
+            )}
           </div>
         </div>
 

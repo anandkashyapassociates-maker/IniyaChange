@@ -201,15 +201,14 @@ export default function AppRoutes() {
           <Route path="/superadmin/inventory/brands" element={<Navigate to="/superadmin/inventory/sub-categories" replace />} />
 
           {/* Super Admin Payouts Management Module */}
-          <Route path="/superadmin/payouts" element={<Navigate to="/superadmin/payouts/ledger" replace />} />
+          {/* <Route path="/superadmin/payouts" element={<Navigate to="/superadmin/payouts/ledger" replace />} />
           <Route path="/superadmin/payouts/staff" element={<StaffPayoutsPage />} />
           <Route path="/superadmin/payouts/staff/:staffId" element={<StaffPayoutsPage />} />
           <Route path="/superadmin/payouts/staff/create" element={<StaffPayoutCreatePage />} />
           <Route path="/superadmin/payouts/staff/edit/:id" element={<StaffPayoutCreatePage />} />
           <Route path="/superadmin/payouts/vendors" element={<VendorPayoutsPage />} />
           <Route path="/superadmin/payouts/vendors/:vendorId" element={<VendorPayoutsPage />} />
-          {/* <Route path="/superadmin/payouts/sales" element={<SalesPayoutsPage />} /> */}
-          <Route path="/superadmin/payouts/ledger" element={<PayoutsLedgerPage />} />
+          <Route path="/superadmin/payouts/ledger" element={<PayoutsLedgerPage />} /> */}
 
           <Route path="/superadmin/profile" element={<SuperAdminProfilePage />} />
           <Route path="/superadmin/services" element={<AdminServicesManagementPage />} />
