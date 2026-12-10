@@ -313,6 +313,8 @@ class ServiceManagementController extends Controller
             ],
             'name' => ['required', 'string', 'max:150'],
             'price' => ['required', 'numeric', 'min:0'],
+            'slots' => ['nullable', 'integer', 'min:1'],
+            'per_slot_price' => ['nullable', 'numeric', 'min:0'],
             'description' => ['nullable', 'string', 'max:2000'],
             'status' => ['required', Rule::in(['active', 'inactive'])],
         ]);
@@ -321,6 +323,8 @@ class ServiceManagementController extends Controller
             'service_category_id' => $validated['service_category_id'],
             'name' => $validated['name'],
             'price' => $validated['price'],
+            'slots' => $validated['slots'] ?? 1,
+            'per_slot_price' => $validated['per_slot_price'] ?? null,
             'description' => $validated['description'] ?? null,
             'status' => $validated['status'],
         ]);
@@ -348,6 +352,8 @@ class ServiceManagementController extends Controller
             ],
             'name' => ['required', 'string', 'max:150'],
             'price' => ['required', 'numeric', 'min:0'],
+            'slots' => ['nullable', 'integer', 'min:1'],
+            'per_slot_price' => ['nullable', 'numeric', 'min:0'],
             'description' => ['nullable', 'string', 'max:2000'],
             'status' => ['required', Rule::in(['active', 'inactive'])],
         ]);
@@ -356,6 +362,8 @@ class ServiceManagementController extends Controller
             'service_category_id' => $validated['service_category_id'],
             'name' => $validated['name'],
             'price' => $validated['price'],
+            'slots' => $validated['slots'] ?? 1,
+            'per_slot_price' => $validated['per_slot_price'] ?? null,
             'description' => $validated['description'] ?? null,
             'status' => $validated['status'],
         ]);
