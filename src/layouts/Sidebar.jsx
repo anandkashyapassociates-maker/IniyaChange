@@ -197,12 +197,12 @@ export default function Sidebar({
             icon: CalendarCheck,
             color: 'from-emerald-600 to-teal-600',
           },
-          {
-            to: '/admin/my-payments',
-            label: 'Payments Report',
-            icon: Wallet,
-            color: 'from-amber-500 to-orange-600',
-          },
+          // {
+          //   to: '/admin/my-payments',
+          //   label: 'Payments Report',
+          //   icon: Wallet,
+          //   color: 'from-amber-500 to-orange-600',
+          // },
         ]
       : []),
     // Patient Directory & Appointments Management: Visible ONLY to Admin (Staff ko show nahi honge)
@@ -632,7 +632,7 @@ export default function Sidebar({
                         <span className="truncate">Inventory Reports</span>
                       </NavLink>
 
-                      <NavLink
+                      {/* <NavLink
                         to="/admin/reports/payouts"
                         end
                         onClick={onClose}
@@ -646,7 +646,7 @@ export default function Sidebar({
                       >
                         <Wallet className="w-3.5 h-3.5 shrink-0" />
                         <span className="truncate">Payouts Reports</span>
-                      </NavLink>
+                      </NavLink> */}
                     </div>
                   )}
                 </div>

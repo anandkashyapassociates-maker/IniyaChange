@@ -127,7 +127,7 @@ export default function AdminAppointmentCollectionPage() {
 
   const serviceBalanceRemaining = useMemo(() => {
     if (sessions.length > 0) {
-      const completedSess = sessions.filter((s) => s.status === 'completed');
+      const completedSess = sessions.filter((s) => s.status !== 'cancelled');
       const compFees = completedSess.reduce(
         (acc, s) => acc + Number(s.consultation_fee ?? s.service?.price ?? s.payment_amount ?? 0),
         0
@@ -145,7 +145,7 @@ export default function AdminAppointmentCollectionPage() {
     const sess = Array.isArray(appt.sessions) ? appt.sessions : [];
     let serviceFee = Number(appt.appointment_fees || 0);
     if (sess.length > 0) {
-      const completedSess = sess.filter((s) => s.status === 'completed');
+      const completedSess = sess.filter((s) => s.status !== 'cancelled');
       serviceFee = completedSess.reduce(
         (acc, s) => acc + Number(s.consultation_fee ?? s.service?.price ?? s.payment_amount ?? 0),
         0
@@ -303,7 +303,7 @@ export default function AdminAppointmentCollectionPage() {
   const { liveServiceAllocation, liveServicePayment } = useMemo(() => {
     const svcTargetCumulative = serviceSettledSoFar + parsedServiceAmount + parsedServiceDiscount;
 
-    const completedSessions = sessions.filter((s) => s.status === 'completed');
+    const completedSessions = sessions.filter((s) => s.status !== 'cancelled');
     const serviceResult = completedSessions.reduce(
       (acc, s) => {
         const fee = Number(s.consultation_fee ?? s.service?.price ?? s.payment_amount ?? 0);
