@@ -1195,7 +1195,10 @@ class MasterAppointmentController extends Controller
                 $ap->saveQuietly();
             }
 
-            // Commissions apply to net cash received (excluding discounts)
+            // Commission distribution on payment collection disabled (Biz Volume is credited on slot completion)
+            $salesPartnerCommissions = [];
+
+            if (false) {
             $effectivePartners = ! empty($validated['sales_partners'])
                 ? $validated['sales_partners']
                 : ($masterAppointment->sales_partners ?? []);
@@ -1226,6 +1229,7 @@ class MasterAppointmentController extends Controller
                 })
                 ->values()
                 ->all();
+            }
 
             $receiptNumber = AppointmentPayment::generateReceiptNumber($paymentDate);
 

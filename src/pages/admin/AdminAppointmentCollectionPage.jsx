@@ -357,15 +357,15 @@ export default function AdminAppointmentCollectionPage() {
     }
 
     if (!isCounselling && liveServiceAllocation.length > 0) {
-      const missingComm = liveServiceAllocation.some((s) => {
-        if (s.prevPaid > 0) return false;
-        const hasStaff = salesPartnerRows.slice(0, -1).some((r) => Number(r.session_id) === Number(s.id));
-        return !hasStaff && sessionCommissionChoices[s.id] !== 'none';
-      });
-      if (missingComm) {
-        toast.error('Please click "Add Commission" and choose Give Staff\'s Commission or No Staff\'s Commission for all unpaid services.');
-        return;
-      }
+      // const missingComm = liveServiceAllocation.some((s) => {
+      //   if (s.prevPaid > 0) return false;
+      //   const hasStaff = salesPartnerRows.slice(0, -1).some((r) => Number(r.session_id) === Number(s.id));
+      //   return !hasStaff && sessionCommissionChoices[s.id] !== 'none';
+      // });
+      // if (missingComm) {
+      //   toast.error('Please click "Add Commission" and choose Give Staff\'s Commission or No Staff\'s Commission for all unpaid services.');
+      //   return;
+      // }
     }
 
     // Build sales_partners payload from filled rows (only when not in counselling mode)
@@ -1005,6 +1005,8 @@ export default function AdminAppointmentCollectionPage() {
       {/* ============================================================ */}
       </>
       )}
+      {false && (
+      <>
       <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-xs space-y-4 text-xs">
         <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
           <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-blue-600 text-white flex items-center justify-center shadow-sm">
@@ -1041,7 +1043,7 @@ export default function AdminAppointmentCollectionPage() {
                     )}
                     <th className="py-2.5 px-3 text-right">New Balance</th>
                     <th className="py-2.5 px-3 text-center">Status</th>
-                    <th className="py-2.5 px-3 text-center">Commission</th>
+                    {/* <th className="py-2.5 px-3 text-center">Commission</th> */}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
@@ -1130,7 +1132,7 @@ export default function AdminAppointmentCollectionPage() {
         </>
       )}
 
-      {!isCounselling &&
+      {/* {!isCounselling &&
         liveServiceAllocation.some((s) => {
           if (s.prevPaid > 0) return false;
           const hasStaff = salesPartnerRows.slice(0, -1).some((r) => Number(r.session_id) === Number(s.id));
@@ -1139,8 +1141,10 @@ export default function AdminAppointmentCollectionPage() {
           <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2 shadow-2xs">
             <span>Please click &ldquo;Add Commission&rdquo; for each service to select Give Staff&apos;s Commission or No Staff&apos;s Commission.</span>
           </div>
-        )}
+        )} */}
 
+      </>
+      )}
       {/* ============================================================ */}
       {/* CARD 4: NEW PAYMENT TRANSACTION                              */}
       {/* ============================================================ */}
@@ -1329,8 +1333,7 @@ export default function AdminAppointmentCollectionPage() {
                 disabled={
                   isSubmitting ||
                   !hasLiveSettlement ||
-                  exceedsServiceDue ||
-                  (!isCounselling && sessions.length > 0 && !sessions.some((s) => s.status === 'completed'))
+                  exceedsServiceDue
                 }
                 className="inline-flex items-center gap-2 px-6 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 rounded-xl transition-all shadow-sm hover:shadow disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
@@ -1941,9 +1944,9 @@ export default function AdminAppointmentCollectionPage() {
                     <th className="py-2.5 px-4">Service</th>
                     <th className="py-2.5 px-4">Staff Member</th>
                     <th className="py-2.5 px-4 text-center">Commission %</th>
-                    <th className="py-2.5 px-4 text-right">Total Commission (₹)</th>
-                    <th className="py-2.5 px-4 text-right">Paid (₹)</th>
-                    <th className="py-2.5 px-4 text-right">Balance (₹)</th>
+                    <th className="py-2.5 px-4 text-right">Biz Volume (₹)</th>
+                    {/* <th className="py-2.5 px-4 text-right">Paid (₹)</th>
+                    <th className="py-2.5 px-4 text-right">Balance (₹)</th> */}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -1959,12 +1962,12 @@ export default function AdminAppointmentCollectionPage() {
                         <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">
                           ₹{r.totalComm.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
-                        <td className="py-3 px-4 text-right font-mono font-bold text-emerald-600">
+                        {/* <td className="py-3 px-4 text-right font-mono font-bold text-emerald-600">
                           ₹{r.paidComm.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
                         <td className="py-3 px-4 text-right font-mono font-bold text-amber-600">
                           ₹{balanceComm.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                        </td>
+                        </td> */}
                       </tr>
                     );
                   })}
