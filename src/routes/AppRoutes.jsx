@@ -56,6 +56,7 @@ import AdminCustomerEditPage from '../pages/admin/AdminCustomerEditPage';
 import AdminProfilePage from '../pages/admin/AdminProfilePage';
 import AdminChangePasswordPage from '../pages/admin/AdminChangePasswordPage';
 import AdminMasterAppointmentsPage from '../pages/admin/AdminMasterAppointmentsPage';
+import AdminAppointmentDetailsListPage from '../pages/admin/AdminAppointmentDetailsListPage';
 import AdminMasterAppointmentCreatePage from '../pages/admin/AdminMasterAppointmentCreatePage';
 import AdminCounsellingCreatePage from '../pages/admin/AdminCounsellingCreatePage';
 import AdminMasterAppointmentEditPage from '../pages/admin/AdminMasterAppointmentEditPage';
@@ -255,6 +256,8 @@ export default function AppRoutes() {
 
             {/* Appointments / Packages Management */}
             <Route path="/admin/appointments" element={<AdminMasterAppointmentsPage />} />
+            <Route path="/admin/appointment-details" element={<AdminAppointmentDetailsListPage />} />
+            <Route path="/admin/appointment-details/:id" element={<StaffAppointmentDetailsPage hideTopStatusButton />} />
             <Route path="/admin/appointments/running" element={<Navigate to="/admin/appointments" replace />} />
             <Route path="/admin/running-packages" element={<Navigate to="/admin/appointments" replace />} />
             <Route path="/admin/appointments/create" element={<AdminMasterAppointmentCreatePage />} />

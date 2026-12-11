@@ -236,6 +236,12 @@ export default function Sidebar({
                 end: true,
               },
               {
+                to: '/admin/appointment-details',
+                label: 'Appointment Details',
+                icon: CalendarDays,
+                end: true,
+              },
+              {
                 to: '/admin/appointments/calendar',
                 label: 'Service Calendar',
                 icon: CalendarDays,
