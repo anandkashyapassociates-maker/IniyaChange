@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AppointmentPayment;
 use App\Models\AppointmentSession;
+use App\Models\Clinic;
 use App\Models\Payout;
 use App\Models\ProductSale;
 use App\Models\Staff;
@@ -338,6 +339,11 @@ class StaffBizCommissionController extends Controller
     {
         $user = $request->user();
         $clinicId = ! empty($user?->clinic_id) ? (int) $user->clinic_id : null;
+        if (! $clinicId && ($reqClinicId = $request->input('clinic_id'))) {
+            if ($reqClinicId !== '' && $reqClinicId !== 'all') {
+                $clinicId = (int) $reqClinicId;
+            }
+        }
         [$startDate, $endDate] = $this->resolveDateRange($request);
 
         $staffQuery = Staff::with('clinic:id,clinic_code,name,branch_name,location');
@@ -499,11 +505,198 @@ class StaffBizCommissionController extends Controller
         }
         $departments = $deptQuery->distinct()->orderBy('department', 'asc')->pluck('department');
 
+        $clinics = ! empty($user?->clinic_id)
+            ? []
+            : Clinic::orderBy('name', 'asc')->get(['id', 'clinic_code', 'name', 'branch_name']);
+
         return response()->json([
             'success' => true,
             'staff' => $paginated,
             'summary' => $summary,
             'departments' => $departments,
+            'clinics' => $clinics,
+        ]);
+    }
+
+    /**
+     * Personal Staff Biz Commission breakdown for the currently logged-in Staff practitioner.
+     */
+    public function myBizCommission(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (! ($user instanceof Staff)) {
+            return response()->json([
+                'message' => 'Access restricted to staff members only.',
+            ], 403);
+        }
+
+        $user->loadMissing('clinic:id,clinic_code,name,branch_name,location');
+        $clinicId = $user->clinic_id ? (int) $user->clinic_id : null;
+        [$startDate, $endDate] = $this->resolveDateRange($request);
+
+        $metricsMap = $this->computeStaffMetricsMap([(int) $user->id], $clinicId, $startDate, $endDate);
+        $metrics = $metricsMap[(int) $user->id] ?? [];
+
+        $records = collect();
+
+        // 1. Completed Service Slots for this staff member
+        $serviceQuery = AppointmentSession::with([
+            'masterAppointment.customer:id,name,mobile',
+            'service:id,name,price,slots,per_slot_price',
+            'packageService:id,slots,service_fee,per_slot_fee',
+        ])
+            ->forStaff((int) $user->id)
+            ->where('status', AppointmentSession::STATUS_COMPLETED)
+            ->orderByDesc('session_date')
+            ->orderByDesc('id');
+
+        if ($clinicId) {
+            $serviceQuery->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
+        }
+
+        foreach ($serviceQuery->get() as $ses) {
+            $effDate = $ses->session_date
+                ? Carbon::parse($ses->session_date)->toDateString()
+                : ($ses->updated_at ? $ses->updated_at->toDateString() : null);
+
+            if (! $this->isWithinDateRange($effDate, $startDate, $endDate)) {
+                continue;
+            }
+
+            $records->push([
+                'id' => "ses-{$ses->id}",
+                'record_type' => 'service',
+                'reference_number' => $ses->masterAppointment?->appointment_number ?: "APT-#{$ses->master_appointment_id}",
+                'title' => $ses->service?->name ?: ($ses->treatment_details ?: 'Clinical Service'),
+                'subtitle' => $ses->slot_number ? "Slot #{$ses->slot_number}" : "Session #{$ses->session_number}",
+                'patient_name' => $ses->masterAppointment?->customer?->name ?: 'Walk-in Patient',
+                'patient_mobile' => $ses->masterAppointment?->customer?->mobile,
+                'record_date' => $effDate,
+                'biz_volume' => $ses->resolveSlotBusinessVolume(),
+            ]);
+        }
+
+        // 2. Retail Product Sales attributed to this staff member
+        $saleQuery = ProductSale::with([
+            'customer:id,name,mobile',
+            'items:id,product_sale_id,product_name,quantity',
+        ])->whereNotNull('sales_partner_commissions');
+
+        if ($clinicId) {
+            $saleQuery->where('clinic_id', $clinicId);
+        }
+        if ($startDate) {
+            $saleQuery->whereDate('sale_date', '>=', $startDate);
+        }
+        if ($endDate) {
+            $saleQuery->whereDate('sale_date', '<=', $endDate);
+        }
+
+        foreach ($saleQuery->get() as $ps) {
+            if (! is_array($ps->sales_partner_commissions)) {
+                continue;
+            }
+            $isForMe = collect($ps->sales_partner_commissions)->contains(
+                fn ($sp) => ($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === (int) $user->id
+            );
+            $realized = (float) ($ps->paid_amount ?? 0);
+            if (! $isForMe || $realized <= 0) {
+                continue;
+            }
+
+            $itemNames = $ps->items->pluck('product_name')->filter()->take(2)->implode(', ');
+            $extraItems = $ps->items->count() > 2 ? ' +'.($ps->items->count() - 2).' more' : '';
+
+            $records->push([
+                'id' => "sale-{$ps->id}",
+                'record_type' => 'retail',
+                'reference_number' => $ps->receipt_number ?: $ps->sale_number,
+                'title' => $itemNames ? "{$itemNames}{$extraItems}" : 'Retail Product Sale',
+                'subtitle' => $ps->items->sum('quantity').' unit(s)',
+                'patient_name' => $ps->customer?->name ?: 'Walk-in Customer',
+                'patient_mobile' => $ps->customer?->mobile,
+                'record_date' => $ps->sale_date ? Carbon::parse($ps->sale_date)->toDateString() : null,
+                'biz_volume' => round($realized, 2),
+            ]);
+        }
+
+        // 3. Retail Product portion billed inside Appointments attributed to this staff member
+        $aptProdQuery = AppointmentPayment::with([
+            'masterAppointment.customer:id,name,mobile',
+        ])
+            ->whereNotNull('sales_partner_commissions')
+            ->whereNotNull('product_amount')
+            ->where('product_amount', '>', 0);
+
+        if ($clinicId) {
+            $aptProdQuery->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
+        }
+        if ($startDate) {
+            $aptProdQuery->whereDate('payment_date', '>=', $startDate);
+        }
+        if ($endDate) {
+            $aptProdQuery->whereDate('payment_date', '<=', $endDate);
+        }
+
+        foreach ($aptProdQuery->get() as $pmt) {
+            if (! is_array($pmt->sales_partner_commissions)) {
+                continue;
+            }
+            $matched = collect($pmt->sales_partner_commissions)->first(function ($sp) use ($user) {
+                if (($sp['partner_type'] ?? null) !== 'staff' || (int) ($sp['partner_id'] ?? 0) !== (int) $user->id) {
+                    return false;
+                }
+
+                return ((float) ($sp['product_percentage'] ?? 0) > 0) || ((float) ($sp['product_commission_amount'] ?? 0) > 0);
+            });
+            if (! $matched) {
+                continue;
+            }
+
+            $records->push([
+                'id' => "aptprod-{$pmt->id}",
+                'record_type' => 'retail',
+                'reference_number' => $pmt->receipt_number ?: ($pmt->masterAppointment?->appointment_number ?: "PMT-#{$pmt->id}"),
+                'title' => 'Appointment Retail Products',
+                'subtitle' => $pmt->masterAppointment?->appointment_number ?: 'Package Retail',
+                'patient_name' => $pmt->masterAppointment?->customer?->name ?: 'Walk-in Patient',
+                'patient_mobile' => $pmt->masterAppointment?->customer?->mobile,
+                'record_date' => $pmt->payment_date ? Carbon::parse($pmt->payment_date)->toDateString() : null,
+                'biz_volume' => round((float) $pmt->product_amount, 2),
+            ]);
+        }
+
+        // Apply optional type & search filters
+        $typeFilter = $request->input('type', 'all');
+        if (in_array($typeFilter, ['service', 'retail'], true)) {
+            $records = $records->where('record_type', $typeFilter)->values();
+        }
+
+        if ($search = strtolower(trim((string) $request->input('search', '')))) {
+            $records = $records->filter(function (array $row) use ($search) {
+                return str_contains(strtolower((string) ($row['reference_number'] ?? '')), $search)
+                    || str_contains(strtolower((string) ($row['title'] ?? '')), $search)
+                    || str_contains(strtolower((string) ($row['patient_name'] ?? '')), $search)
+                    || str_contains(strtolower((string) ($row['patient_mobile'] ?? '')), $search);
+            })->values();
+        }
+
+        $records = $records->sortByDesc('record_date')->values();
+
+        $perPage = max(1, min((int) $request->input('per_page', 15), 100));
+        $page = max(1, (int) $request->input('page', 1));
+        $paginated = new LengthAwarePaginator(
+            $records->forPage($page, $perPage)->values(),
+            $records->count(),
+            $perPage,
+            $page,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
+
+        return response()->json([
+            'success' => true,
+            'staff' => array_merge($user->toArray(), $metrics),
+            'records' => $paginated,
         ]);
     }
 
@@ -514,6 +707,11 @@ class StaffBizCommissionController extends Controller
     {
         $user = $request->user();
         $clinicId = ! empty($user?->clinic_id) ? (int) $user->clinic_id : null;
+        if (! $clinicId && ($reqClinicId = $request->input('clinic_id'))) {
+            if ($reqClinicId !== '' && $reqClinicId !== 'all') {
+                $clinicId = (int) $reqClinicId;
+            }
+        }
         [$startDate, $endDate] = $this->resolveDateRange($request);
 
         $staff = Staff::with('clinic:id,clinic_code,name,branch_name,location')->findOrFail($id);

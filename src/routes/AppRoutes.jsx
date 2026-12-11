@@ -15,6 +15,7 @@ import AdminEditPage from '../superadmin/admin-management/AdminEditPage';
 import StaffCreationPage from '../superadmin/staff-management/StaffCreationPage';
 import StaffDetailsPage from '../superadmin/staff-management/StaffDetailsPage';
 import StaffEditPage from '../superadmin/staff-management/StaffEditPage';
+import SuperAdminStaffBizCommissionPage from '../superadmin/pages/SuperAdminStaffBizCommissionPage';
 import VendorCreationPage from '../superadmin/vendor-management/VendorCreationPage';
 import VendorDetailsPage from '../superadmin/vendor-management/VendorDetailsPage';
 import SalesMemberCreationPage from '../superadmin/sales-management/SalesMemberCreationPage';
@@ -85,6 +86,7 @@ import RetailReportsPage from '../pages/admin/reports/RetailReportsPage';
 import StaffMyAppointmentsPage from '../pages/admin/staff/StaffMyAppointmentsPage';
 import StaffAppointmentDetailsPage from '../pages/admin/staff/StaffAppointmentDetailsPage';
 import StaffPaymentsReportPage from '../pages/admin/staff/StaffPaymentsReportPage';
+import StaffMyBizCommissionPage from '../pages/admin/staff/StaffMyBizCommissionPage';
 
 // Admin Clinic Management Module (Branch Scoped Staff & Sales Team)
 import AdminClinicStaffPage from '../pages/admin/clinic/AdminClinicStaffPage';
@@ -159,6 +161,7 @@ export default function AppRoutes() {
           {/* Phase 3: Staff Management Submodule Routes */}
           <Route path="/superadmin/staff-management/create" element={<StaffCreationPage />} />
           <Route path="/superadmin/staff-management/details" element={<StaffDetailsPage />} />
+          <Route path="/superadmin/staff-management/biz-commission" element={<SuperAdminStaffBizCommissionPage />} />
           <Route path="/superadmin/staff-management/:id/edit" element={<StaffEditPage />} />
 
           {/* Phase 4: Vendor Management Submodule Routes */}
@@ -245,6 +248,7 @@ export default function AppRoutes() {
           {/* Staff Personal Portal: Accessible only to Staff */}
           <Route path="/admin/my-appointments" element={<StaffMyAppointmentsPage />} />
           <Route path="/admin/my-appointments/:id" element={<StaffAppointmentDetailsPage />} />
+          <Route path="/admin/my-biz-commission" element={<StaffMyBizCommissionPage />} />
           {/* <Route path="/admin/my-payments" element={<StaffPaymentsReportPage />} />
           <Route path="/admin/staff/payments-report" element={<Navigate to="/admin/my-payments" replace />} />
           <Route path="/admin/payments-report" element={<Navigate to="/admin/my-payments" replace />} /> */}

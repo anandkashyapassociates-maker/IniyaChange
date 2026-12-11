@@ -36,11 +36,15 @@ const formatCurrency = (val) => {
   }).format(num);
 };
 
-export default function AdminStaffBizCommissionPage() {
-  const { user } = useAdminAuth();
+export function StaffBizCommissionView({
+  fetchBizCommission,
+  clinicInfo = null,
+  isSuperAdmin = false,
+}) {
   const toast = useToast();
 
   const [staffRows, setStaffRows] = useState([]);
+  const [clinics, setClinics] = useState([]);
   const [summary, setSummary] = useState({
     total_staff: 0,
     active_staff: 0,
@@ -61,30 +65,30 @@ export default function AdminStaffBizCommissionPage() {
 
   // Filters
   const [search, setSearch] = useState('');
+  const [clinicFilter, setClinicFilter] = useState('all');
   const [datePreset, setDatePreset] = useState('all_time');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [sortBy, setSortBy] = useState('total_biz_volume');
   const [page, setPage] = useState(1);
 
-  const clinicInfo = user?.clinic || null;
-
   const buildFilterParams = useCallback(
     () => ({
       search: search.trim() || undefined,
+      clinic_id: isSuperAdmin && clinicFilter !== 'all' ? clinicFilter : undefined,
       preset: datePreset,
       from_date: datePreset === 'custom' && fromDate ? fromDate : undefined,
       to_date: datePreset === 'custom' && toDate ? toDate : undefined,
       sort_by: sortBy,
       sort_direction: sortBy === 'name' ? 'asc' : 'desc',
     }),
-    [search, datePreset, fromDate, toDate, sortBy]
+    [search, isSuperAdmin, clinicFilter, datePreset, fromDate, toDate, sortBy]
   );
 
-  const fetchStaffBizCommission = useCallback(async () => {
+  const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await adminClinicManagementService.getStaffBizCommission({
+      const res = await fetchBizCommission({
         ...buildFilterParams(),
         page,
         per_page: 15,
@@ -101,20 +105,24 @@ export default function AdminStaffBizCommissionPage() {
       if (res?.summary) {
         setSummary(res.summary);
       }
+      if (Array.isArray(res?.clinics)) {
+        setClinics(res.clinics);
+      }
     } catch (err) {
       console.error('Failed to load staff biz commission:', err);
       toast.error('Failed to load Staff Biz Commission metrics. Please try again.');
     } finally {
       setIsLoading(false);
     }
-  }, [buildFilterParams, page, toast]);
+  }, [fetchBizCommission, buildFilterParams, page, toast]);
 
   useEffect(() => {
-    fetchStaffBizCommission();
-  }, [fetchStaffBizCommission]);
+    loadData();
+  }, [loadData]);
 
   const handleResetFilters = () => {
     setSearch('');
+    setClinicFilter('all');
     setDatePreset('all_time');
     setFromDate('');
     setToDate('');
@@ -142,9 +150,9 @@ export default function AdminStaffBizCommissionPage() {
             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
               <Building2 className="w-3.5 h-3.5 text-purple-600 shrink-0" />
               <span className="font-semibold text-slate-700">
-                {clinicInfo?.name || 'Assigned Clinic Branch'}
+                {isSuperAdmin ? 'All Clinic Branches' : clinicInfo?.name || 'Assigned Clinic Branch'}
               </span>
-              {clinicInfo?.clinic_code && (
+              {!isSuperAdmin && clinicInfo?.clinic_code && (
                 <span className="font-mono text-xs bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded-md">
                   {clinicInfo.clinic_code}
                 </span>
@@ -156,7 +164,7 @@ export default function AdminStaffBizCommissionPage() {
 
         <button
           type="button"
-          onClick={() => fetchStaffBizCommission()}
+          onClick={() => loadData()}
           disabled={isLoading}
           className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl shadow-xs transition-all cursor-pointer self-start sm:self-auto"
         >
@@ -170,7 +178,7 @@ export default function AdminStaffBizCommissionPage() {
         <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs min-w-0">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              Clinic Staff Roster
+              {isSuperAdmin ? 'Enterprise Staff Roster' : 'Clinic Staff Roster'}
             </span>
             <Users className="w-4 h-4 text-blue-600 shrink-0" />
           </div>
@@ -230,7 +238,25 @@ export default function AdminStaffBizCommissionPage() {
             />
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {isSuperAdmin && (
+              <select
+                value={clinicFilter}
+                onChange={(e) => {
+                  setClinicFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 font-medium"
+              >
+                <option value="all">All Clinics</option>
+                {clinics.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.clinic_code})
+                  </option>
+                ))}
+              </select>
+            )}
+
             <span className="text-[11px] font-semibold text-slate-500">Sort by:</span>
             <select
               value={sortBy}
@@ -363,6 +389,11 @@ export default function AdminStaffBizCommissionPage() {
                                   {row.staff_code}
                                 </span>
                               )}
+                              {isSuperAdmin && row.clinic && (
+                                <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-mono text-[10px] font-semibold">
+                                  {row.clinic.name} ({row.clinic.clinic_code})
+                                </span>
+                              )}
                               <span
                                 className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase ${
                                   isActive
@@ -438,5 +469,17 @@ export default function AdminStaffBizCommissionPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function AdminStaffBizCommissionPage() {
+  const { user } = useAdminAuth();
+
+  return (
+    <StaffBizCommissionView
+      fetchBizCommission={adminClinicManagementService.getStaffBizCommission}
+      clinicInfo={user?.clinic || null}
+      isSuperAdmin={false}
+    />
   );
 }

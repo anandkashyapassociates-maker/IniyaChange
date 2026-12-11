@@ -202,6 +202,12 @@ export default function Sidebar({
             icon: CalendarCheck,
             color: 'from-emerald-600 to-teal-600',
           },
+          {
+            to: '/admin/my-biz-commission',
+            label: 'Staff Biz Commission',
+            icon: Wallet,
+            color: 'from-purple-600 to-indigo-600',
+          },
           // {
           //   to: '/admin/my-payments',
           //   label: 'Payments Report',
@@ -668,58 +674,10 @@ export default function Sidebar({
           </div>
         </div>
 
-        {/* Bottom Section: User Info & Sign Out */}
-        <div className="p-4 border-t border-slate-800/80 bg-slate-950/40 space-y-3 shrink-0">
-          {/* Assigned Clinic Badge (Admin & Staff) */}
-          {user?.clinic && (
-            <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-700/70 text-slate-300 shadow-2xs">
-              <div className="flex items-center justify-between gap-1">
-                <div className="flex items-center gap-1.5 text-[11px] font-bold text-white min-w-0">
-                  <Building2 className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                  <span className="truncate">{user.clinic.name}</span>
-                </div>
-                <span className="inline-flex items-center gap-0.5 font-mono text-[9px] bg-blue-500/20 text-cyan-300 px-1.5 py-0.5 rounded border border-blue-400/30 shrink-0 font-bold">
-                  <Lock className="w-2 h-2" />
-                  {user.clinic.clinic_code}
-                </span>
-              </div>
-              {(user.clinic.branch_name || user.clinic.location) && (
-                <p className="text-[10px] text-slate-400 mt-0.5 truncate pl-5">
-                  {user.clinic.branch_name || user.clinic.location}
-                </p>
-              )}
-            </div>
-          )}
-
-          <div className="flex items-center gap-3 px-1 pt-1">
-            <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center text-xs font-bold shadow-xs shrink-0 font-display overflow-hidden">
-              {user?.image_url || user?.profile_photo || user?.image ? (
-                <img src={getImageUrl(user.image_url || user.profile_photo || user.image)} alt={user.name || 'User'} className="w-full h-full object-cover" />
-              ) : (
-                user?.name ? user.name.charAt(0).toUpperCase() : 'U'
-              )}
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-1.5">
-                <p className="text-xs font-semibold text-slate-200 truncate font-display tracking-tight">
-                  {user?.name || (isSuperAdmin ? 'Super Administrator' : 'Administrator')}
-                </p>
-                {isStaff && (
-                  <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-teal-500/20 text-teal-300 border border-teal-500/30 uppercase">
-                    Staff
-                  </span>
-                )}
-              </div>
-              <p className="text-[10px] text-slate-400 truncate font-mono">
-                {user?.email || (isSuperAdmin ? 'superadmin@example.com' : 'admin@example.com')}
-              </p>
-              {user?.department && (
-                <p className="text-[9px] text-slate-400 truncate font-sans">
-                  {user.department} {user.staff_code ? `(${user.staff_code})` : ''}
-                </p>
-              )}
-            </div>
-          </div>
+        {/* Bottom Section: Sign Out */}
+        <div className="p-4 border-t border-slate-800/80 bg-slate-950/40 shrink-0">
+          {/* Assigned Clinic Badge & User Card hidden per Admin/Staff UI requirement */}
+          {/* {user?.clinic && ( ... )} */}
 
           <button
             onClick={onLogout}
