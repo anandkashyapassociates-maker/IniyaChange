@@ -122,6 +122,7 @@ Route::prefix('superadmin')
         // Staff Management
         Route::get('/staff/preview-code', [StaffManagementController::class, 'previewCode']);
         Route::get('/staff/departments', [StaffManagementController::class, 'departments']);
+        Route::get('/staff/biz-commission', [StaffBizCommissionController::class, 'index']);
         Route::get('/staff', [StaffManagementController::class, 'index']);
         Route::post('/staff', [StaffManagementController::class, 'store']);
         Route::get('/staff/{id}', [StaffManagementController::class, 'show']);
@@ -293,6 +294,8 @@ Route::prefix('admin')
             Route::get('/products', [StaffPaymentController::class, 'productCommissions']);
             Route::get('/voucher/{id}', [StaffPaymentController::class, 'voucher']);
         });
+
+        Route::get('/my-biz-commission', [StaffBizCommissionController::class, 'myBizCommission']);
 
         // ========================================================
         // ADMIN-ONLY MANAGEMENT MODULES (Staff access blocked 403)

@@ -278,5 +278,40 @@ class StaffBizCommissionTest extends TestCase
 
         $this->getJson("/api/admin/clinic-management/staff-biz-commission/{$staffB->id}")
             ->assertStatus(403);
+
+        // Verify Staff personal endpoint returns logged-in staff's completed service + retail records and forbids Admin
+        $this->getJson('/api/admin/my-biz-commission')->assertStatus(403);
+
+        Sanctum::actingAs($staffA, ['role:staff']);
+        $myRes = $this->getJson('/api/admin/my-biz-commission');
+        $myRes->assertStatus(200)
+            ->assertJsonPath('staff.id', $staffA->id)
+            ->assertJsonPath('staff.total_biz_volume', 4000)
+            ->assertJsonPath('staff.today_biz_volume', 2000)
+            ->assertJsonPath('staff.completed_slots_count', 2)
+            ->assertJsonPath('staff.retail_product_volume', 3500)
+            ->assertJsonPath('staff.retail_sales_count', 1)
+            ->assertJsonCount(3, 'records.data');
+
+        // Verify SuperAdmin sees all clinics by default and can filter by clinic_id
+        $superAdmin = \App\Models\SuperAdmin::create([
+            'name' => 'Root SuperAdmin',
+            'email' => 'sa_bc_'.uniqid().'@example.com',
+            'password' => Hash::make('Password@2026!'),
+            'is_active' => true,
+        ]);
+
+        Sanctum::actingAs($superAdmin, ['*']);
+        $saAllRes = $this->getJson('/api/superadmin/staff/biz-commission');
+        $saAllRes->assertStatus(200)
+            ->assertJsonPath('summary.total_staff', 2)
+            ->assertJsonPath('summary.total_biz_volume', 4000)
+            ->assertJsonPath('summary.total_retail_volume', 3500)
+            ->assertJsonCount(2, 'clinics');
+
+        $saClinicBRes = $this->getJson("/api/superadmin/staff/biz-commission?clinic_id={$clinicB->id}");
+        $saClinicBRes->assertStatus(200)
+            ->assertJsonPath('summary.total_staff', 1)
+            ->assertJsonPath('staff.data.0.id', $staffB->id);
     }
 }

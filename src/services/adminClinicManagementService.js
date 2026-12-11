@@ -42,6 +42,14 @@ export const adminClinicManagementService = {
   },
 
   /**
+   * Fetch personal business volume & retail product volume for the currently logged-in staff user.
+   */
+  async getMyBizCommission(params = {}) {
+    const response = await adminApi.get('/admin/my-biz-commission', { params });
+    return response.data;
+  },
+
+  /**
    * Fetch paginated list of sales members for the admin's clinic.
    */
   async getSalesMembers(params = {}) {

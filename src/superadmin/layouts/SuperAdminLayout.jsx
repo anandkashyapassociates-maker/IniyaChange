@@ -485,6 +485,23 @@ export default function SuperAdminLayout() {
                     <ListFilter className="w-3.5 h-3.5 shrink-0" />
                     <span>Staff Details</span>
                   </NavLink>
+
+                  {/* 3. Staff Biz Commission */}
+                  <NavLink
+                    to="/superadmin/staff-management/biz-commission"
+                    end
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={({ isActive }) =>
+                      `flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
+                        isActive
+                          ? 'bg-purple-600/20 text-purple-300 font-medium border border-purple-500/30'
+                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/50'
+                      }`
+                    }
+                  >
+                    <Wallet className="w-3.5 h-3.5 shrink-0" />
+                    <span>Staff Biz Commission</span>
+                  </NavLink>
                 </div>
               )}
             </div>
