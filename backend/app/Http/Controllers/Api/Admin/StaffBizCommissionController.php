@@ -1,0 +1,596 @@
+<?php
+
+namespace App\Http\Controllers\Api\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\AppointmentPayment;
+use App\Models\AppointmentSession;
+use App\Models\Payout;
+use App\Models\ProductSale;
+use App\Models\Staff;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
+
+class StaffBizCommissionController extends Controller
+{
+    /**
+     * Resolve optional date window from request preset / from_date / to_date.
+     *
+     * @return array{0: string|null, 1: string|null}
+     */
+    private function resolveDateRange(Request $request): array
+    {
+        $today = Carbon::today();
+        $preset = $request->input('preset', 'all_time');
+
+        if ($preset === 'today') {
+            $todayStr = $today->toDateString();
+
+            return [$todayStr, $todayStr];
+        }
+
+        if ($preset === 'this_month') {
+            return [$today->copy()->startOfMonth()->toDateString(), $today->copy()->endOfMonth()->toDateString()];
+        }
+
+        if ($preset === 'last_30_days') {
+            return [$today->copy()->subDays(30)->toDateString(), $today->toDateString()];
+        }
+
+        $fromDate = $request->input('from_date') ?: null;
+        $toDate = $request->input('to_date') ?: null;
+        if ($preset === 'custom' || $fromDate || $toDate) {
+            return [$fromDate, $toDate];
+        }
+
+        return [null, null];
+    }
+
+    /**
+     * Determine whether an effective YYYY-MM-DD date falls inside an optional range.
+     */
+    private function isWithinDateRange(?string $dateStr, ?string $startDate, ?string $endDate): bool
+    {
+        if (! $startDate && ! $endDate) {
+            return true;
+        }
+        if (! $dateStr) {
+            return false;
+        }
+        if ($startDate && $dateStr < $startDate) {
+            return false;
+        }
+        if ($endDate && $dateStr > $endDate) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Aggregate completed business volume, commissions, and payouts per staff ID.
+     *
+     * @param  array<int, int>  $staffIds
+     * @return array<int, array<string, float|int>>
+     */
+    private function computeStaffMetricsMap(array $staffIds, ?int $clinicId, ?string $startDate, ?string $endDate): array
+    {
+        $metrics = [];
+        foreach ($staffIds as $sid) {
+            $metrics[$sid] = [
+                'completed_slots_count' => 0,
+                'today_completed_slots_count' => 0,
+                'pending_slots_count' => 0,
+                'total_biz_volume' => 0.0,
+                'today_biz_volume' => 0.0,
+                'retail_product_volume' => 0.0,
+                'retail_sales_count' => 0,
+                'session_commission' => 0.0,
+                'partner_commission' => 0.0,
+                'total_commission' => 0.0,
+                'paid_commission' => 0.0,
+                'due_commission' => 0.0,
+                'commission_percentage' => 0.0,
+            ];
+        }
+
+        if (empty($staffIds)) {
+            return $metrics;
+        }
+
+        $todayStr = Carbon::today()->toDateString();
+
+        // 1. Sessions assigned/executed by matching staff (strictly completed slots generate biz volume)
+        $sessionsQuery = AppointmentSession::with([
+            'packageService:id,slots,service_fee,per_slot_fee',
+            'service:id,price,slots,per_slot_price',
+        ])
+            ->where(function ($q) use ($staffIds) {
+                $q->whereIn('executed_by_staff_id', $staffIds)
+                    ->orWhere(function ($sq) use ($staffIds) {
+                        $sq->whereIn('staff_id', $staffIds)
+                            ->whereNull('executed_by_staff_id');
+                    });
+            });
+
+        if ($clinicId) {
+            $sessionsQuery->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
+        }
+
+        $sessions = $sessionsQuery->get([
+            'id',
+            'master_appointment_service_id',
+            'service_id',
+            'staff_id',
+            'executed_by_staff_id',
+            'consultation_fee',
+            'staff_commission',
+            'session_date',
+            'status',
+            'updated_at',
+        ]);
+
+        foreach ($sessions as $ses) {
+            $sid = (int) ($ses->executed_by_staff_id ?: $ses->staff_id);
+            if (! isset($metrics[$sid])) {
+                continue;
+            }
+
+            if ($ses->status === AppointmentSession::STATUS_COMPLETED) {
+                $effDate = $ses->session_date
+                    ? Carbon::parse($ses->session_date)->toDateString()
+                    : ($ses->updated_at ? $ses->updated_at->toDateString() : null);
+
+                if (! $this->isWithinDateRange($effDate, $startDate, $endDate)) {
+                    continue;
+                }
+
+                $slotVol = $ses->resolveSlotBusinessVolume();
+                $metrics[$sid]['completed_slots_count']++;
+                $metrics[$sid]['total_biz_volume'] += $slotVol;
+                $metrics[$sid]['session_commission'] += (float) ($ses->staff_commission ?? 0);
+
+                if ($effDate === $todayStr) {
+                    $metrics[$sid]['today_completed_slots_count']++;
+                    $metrics[$sid]['today_biz_volume'] += $slotVol;
+                }
+            } elseif (in_array($ses->status, [AppointmentSession::STATUS_PENDING, AppointmentSession::STATUS_IN_PROGRESS], true)) {
+                $metrics[$sid]['pending_slots_count']++;
+            }
+        }
+
+        // 2. Partner commissions from AppointmentPayments (strictly proportional / scoped to completed slots only)
+        $aptPayQuery = AppointmentPayment::with([
+            'masterAppointment.sessions.packageService:id,slots,service_fee,per_slot_fee',
+            'masterAppointment.sessions.service:id,price,slots,per_slot_price',
+            'masterAppointment.payments:id,master_appointment_id,service_amount,amount',
+        ])->whereNotNull('sales_partner_commissions');
+
+        if ($clinicId) {
+            $aptPayQuery->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
+        }
+
+        foreach ($aptPayQuery->get(['id', 'master_appointment_id', 'payment_date', 'service_amount', 'product_amount', 'amount', 'sales_partner_commissions']) as $pmt) {
+            if (! is_array($pmt->sales_partner_commissions)) {
+                continue;
+            }
+
+            $master = $pmt->masterAppointment;
+            $masterSessions = $master?->sessions ?? collect();
+            $sessionsById = $masterSessions->keyBy('id');
+
+            $masterCompletedValue = 0.0;
+            foreach ($masterSessions as $ms) {
+                if ($ms->status !== AppointmentSession::STATUS_COMPLETED) {
+                    continue;
+                }
+                $msEffDate = $ms->session_date
+                    ? Carbon::parse($ms->session_date)->toDateString()
+                    : ($ms->updated_at ? $ms->updated_at->toDateString() : null);
+                if (! $this->isWithinDateRange($msEffDate, $startDate, $endDate)) {
+                    continue;
+                }
+                $masterCompletedValue += $ms->resolveSlotBusinessVolume();
+            }
+
+            $masterPayments = $master?->payments ?? collect();
+            $masterServicePaid = (float) $masterPayments->sum(fn ($mp) => (float) ($mp->service_amount ?? $mp->amount ?? 0));
+            $pmtDateStr = $pmt->payment_date ? Carbon::parse($pmt->payment_date)->toDateString() : null;
+            $countedAptRetailStaff = [];
+
+            foreach ($pmt->sales_partner_commissions as $sp) {
+                if (($sp['partner_type'] ?? null) !== 'staff') {
+                    continue;
+                }
+                $sid = (int) ($sp['partner_id'] ?? 0);
+                if (! isset($metrics[$sid])) {
+                    continue;
+                }
+
+                // Track retail product volume attributed via appointment product billing
+                $prodAmt = (float) ($pmt->product_amount ?? 0);
+                $hasProdShare = ((float) ($sp['product_percentage'] ?? 0) > 0) || ((float) ($sp['product_commission_amount'] ?? 0) > 0);
+                if ($prodAmt > 0 && $hasProdShare && ! isset($countedAptRetailStaff[$sid]) && $this->isWithinDateRange($pmtDateStr, $startDate, $endDate)) {
+                    $metrics[$sid]['retail_product_volume'] += $prodAmt;
+                    $metrics[$sid]['retail_sales_count']++;
+                    $countedAptRetailStaff[$sid] = true;
+                }
+
+                $baseServiceComm = array_key_exists('service_commission_amount', $sp)
+                    ? (float) $sp['service_commission_amount']
+                    : (float) ($sp['commission_amount'] ?? 0);
+
+                if ($baseServiceComm <= 0) {
+                    continue;
+                }
+
+                if (! empty($sp['session_id'])) {
+                    $targetSes = $sessionsById->get((int) $sp['session_id']);
+                    if (! $targetSes || $targetSes->status !== AppointmentSession::STATUS_COMPLETED) {
+                        continue;
+                    }
+                    $sesEffDate = $targetSes->session_date
+                        ? Carbon::parse($targetSes->session_date)->toDateString()
+                        : ($targetSes->updated_at ? $targetSes->updated_at->toDateString() : null);
+                    if (! $this->isWithinDateRange($sesEffDate, $startDate, $endDate)) {
+                        continue;
+                    }
+                    $metrics[$sid]['partner_commission'] += $baseServiceComm;
+                } else {
+                    if ($masterCompletedValue <= 0) {
+                        continue;
+                    }
+                    $completedRatio = $masterServicePaid > 0
+                        ? min(1.0, $masterCompletedValue / $masterServicePaid)
+                        : 1.0;
+                    $metrics[$sid]['partner_commission'] += round($baseServiceComm * $completedRatio, 2);
+                }
+            }
+        }
+
+        // 2B. Retail Product Sales Volume per staff member from ProductSale bills
+        $saleQuery = ProductSale::whereNotNull('sales_partner_commissions');
+        if ($clinicId) {
+            $saleQuery->where('clinic_id', $clinicId);
+        }
+        if ($startDate) {
+            $saleQuery->whereDate('sale_date', '>=', $startDate);
+        }
+        if ($endDate) {
+            $saleQuery->whereDate('sale_date', '<=', $endDate);
+        }
+
+        foreach ($saleQuery->get(['id', 'total_amount', 'paid_amount', 'payment_status', 'sales_partner_commissions']) as $ps) {
+            if (! is_array($ps->sales_partner_commissions)) {
+                continue;
+            }
+            $realizedSaleVol = (float) ($ps->paid_amount ?? 0);
+            if ($realizedSaleVol <= 0) {
+                continue;
+            }
+            $countedStaff = [];
+            foreach ($ps->sales_partner_commissions as $sp) {
+                if (($sp['partner_type'] ?? null) !== 'staff') {
+                    continue;
+                }
+                $sid = (int) ($sp['partner_id'] ?? 0);
+                if (! isset($metrics[$sid]) || isset($countedStaff[$sid])) {
+                    continue;
+                }
+                $countedStaff[$sid] = true;
+                $metrics[$sid]['retail_product_volume'] += $realizedSaleVol;
+                $metrics[$sid]['retail_sales_count']++;
+            }
+        }
+
+        // 3. Paid staff payouts
+        $payoutQuery = Payout::where('payout_type', Payout::TYPE_STAFF)
+            ->whereIn('staff_id', $staffIds)
+            ->where(function ($q) {
+                $q->where('paid_amount', '>', 0)
+                    ->orWhere('status', Payout::STATUS_COMPLETED);
+            });
+        if ($startDate) {
+            $payoutQuery->whereDate('payout_date', '>=', $startDate);
+        }
+        if ($endDate) {
+            $payoutQuery->whereDate('payout_date', '<=', $endDate);
+        }
+
+        $paidMap = $payoutQuery
+            ->select(
+                'staff_id',
+                DB::raw('SUM(CASE WHEN paid_amount > 0 THEN paid_amount ELSE amount END) as total_paid')
+            )
+            ->groupBy('staff_id')
+            ->pluck('total_paid', 'staff_id');
+
+        foreach ($metrics as $sid => $row) {
+            $bizVol = round((float) $row['total_biz_volume'], 2);
+            $todayBiz = round((float) $row['today_biz_volume'], 2);
+            $sessComm = round((float) $row['session_commission'], 2);
+            $partComm = round((float) $row['partner_commission'], 2);
+            $totalComm = round($sessComm + $partComm, 2);
+            $paidComm = round((float) ($paidMap[$sid] ?? 0), 2);
+            $dueComm = max(0.0, round($totalComm - $paidComm, 2));
+
+            $metrics[$sid]['total_biz_volume'] = $bizVol;
+            $metrics[$sid]['today_biz_volume'] = $todayBiz;
+            $metrics[$sid]['retail_product_volume'] = round((float) $row['retail_product_volume'], 2);
+            $metrics[$sid]['session_commission'] = $sessComm;
+            $metrics[$sid]['partner_commission'] = $partComm;
+            $metrics[$sid]['total_commission'] = $totalComm;
+            $metrics[$sid]['paid_commission'] = $paidComm;
+            $metrics[$sid]['due_commission'] = $dueComm;
+            $metrics[$sid]['commission_percentage'] = $bizVol > 0 ? round(($totalComm / $bizVol) * 100, 2) : 0.0;
+        }
+
+        return $metrics;
+    }
+
+    /**
+     * List clinic staff with business volume, total commission, paid commission, and due commission.
+     */
+    public function index(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $clinicId = ! empty($user?->clinic_id) ? (int) $user->clinic_id : null;
+        [$startDate, $endDate] = $this->resolveDateRange($request);
+
+        $staffQuery = Staff::with('clinic:id,clinic_code,name,branch_name,location');
+        if ($clinicId) {
+            $staffQuery->where('clinic_id', $clinicId);
+        }
+
+        if ($search = trim((string) $request->input('search', ''))) {
+            $staffQuery->where(function ($q) use ($search) {
+                $q->where('staff_code', 'like', "%{$search}%")
+                    ->orWhere('name', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%")
+                    ->orWhere('mobile', 'like', "%{$search}%")
+                    ->orWhere('department', 'like', "%{$search}%");
+            });
+        }
+
+        if ($department = $request->input('department')) {
+            if ($department !== '' && $department !== 'all') {
+                $staffQuery->where('department', $department);
+            }
+        }
+
+        if ($status = $request->input('status')) {
+            if ($status !== '' && $status !== 'all') {
+                $staffQuery->where('status', $status);
+            }
+        }
+
+        $allMatchingStaff = $staffQuery->orderBy('name', 'asc')->get([
+            'id',
+            'clinic_id',
+            'staff_code',
+            'name',
+            'email',
+            'mobile',
+            'department',
+            'designation',
+            'employment_type',
+            'joining_date',
+            'profile_photo',
+            'status',
+            'is_active',
+        ]);
+
+        $staffIds = $allMatchingStaff->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $metricsMap = $this->computeStaffMetricsMap($staffIds, $clinicId, $startDate, $endDate);
+
+        $enriched = $allMatchingStaff->map(function (Staff $staff) use ($metricsMap) {
+            $m = $metricsMap[$staff->id] ?? [];
+
+            return array_merge($staff->toArray(), [
+                'completed_slots_count' => (int) ($m['completed_slots_count'] ?? 0),
+                'today_completed_slots_count' => (int) ($m['today_completed_slots_count'] ?? 0),
+                'pending_slots_count' => (int) ($m['pending_slots_count'] ?? 0),
+                'total_biz_volume' => (float) ($m['total_biz_volume'] ?? 0),
+                'today_biz_volume' => (float) ($m['today_biz_volume'] ?? 0),
+                'retail_product_volume' => (float) ($m['retail_product_volume'] ?? 0),
+                'retail_sales_count' => (int) ($m['retail_sales_count'] ?? 0),
+                'session_commission' => (float) ($m['session_commission'] ?? 0),
+                'partner_commission' => (float) ($m['partner_commission'] ?? 0),
+                'total_commission' => (float) ($m['total_commission'] ?? 0),
+                'paid_commission' => (float) ($m['paid_commission'] ?? 0),
+                'due_commission' => (float) ($m['due_commission'] ?? 0),
+                'commission_percentage' => (float) ($m['commission_percentage'] ?? 0),
+            ]);
+        });
+
+        // Sort cleanly (default highest biz volume first, then name)
+        $sortBy = $request->input('sort_by', 'total_biz_volume');
+        $sortDir = strtolower((string) $request->input('sort_direction', 'desc')) === 'asc' ? 'asc' : 'desc';
+        if (in_array($sortBy, ['total_biz_volume', 'retail_product_volume', 'today_biz_volume', 'total_commission', 'due_commission', 'completed_slots_count', 'name'], true)) {
+            $enriched = $sortDir === 'asc'
+                ? $enriched->sortBy($sortBy)->values()
+                : $enriched->sortByDesc($sortBy)->values();
+        }
+
+        // Clinic-wide Retail Product Volume Biz (ProductSale realized payments + AppointmentPayment retail products)
+        $clinicRetailQuery = ProductSale::query();
+        if ($clinicId) {
+            $clinicRetailQuery->where('clinic_id', $clinicId);
+        }
+        if ($startDate) {
+            $clinicRetailQuery->whereDate('sale_date', '>=', $startDate);
+        }
+        if ($endDate) {
+            $clinicRetailQuery->whereDate('sale_date', '<=', $endDate);
+        }
+        $clinicProductSales = $clinicRetailQuery->get(['id', 'sale_date', 'total_amount', 'paid_amount']);
+
+        $todayStr = Carbon::today()->toDateString();
+        $clinicRetailVolume = 0.0;
+        $todayClinicRetailVolume = 0.0;
+        $clinicRetailSalesCount = 0;
+
+        foreach ($clinicProductSales as $cps) {
+            $amt = (float) ($cps->paid_amount > 0 ? $cps->paid_amount : $cps->total_amount);
+            if ($amt <= 0) {
+                continue;
+            }
+            $clinicRetailVolume += $amt;
+            $clinicRetailSalesCount++;
+            $sDate = $cps->sale_date ? Carbon::parse($cps->sale_date)->toDateString() : null;
+            if ($sDate === $todayStr) {
+                $todayClinicRetailVolume += $amt;
+            }
+        }
+
+        $clinicAptProdQuery = AppointmentPayment::whereNotNull('product_amount')->where('product_amount', '>', 0);
+        if ($clinicId) {
+            $clinicAptProdQuery->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
+        }
+        if ($startDate) {
+            $clinicAptProdQuery->whereDate('payment_date', '>=', $startDate);
+        }
+        if ($endDate) {
+            $clinicAptProdQuery->whereDate('payment_date', '<=', $endDate);
+        }
+        foreach ($clinicAptProdQuery->get(['id', 'payment_date', 'product_amount']) as $cap) {
+            $pAmt = (float) ($cap->product_amount ?? 0);
+            if ($pAmt <= 0) {
+                continue;
+            }
+            $clinicRetailVolume += $pAmt;
+            $clinicRetailSalesCount++;
+            $pDate = $cap->payment_date ? Carbon::parse($cap->payment_date)->toDateString() : null;
+            if ($pDate === $todayStr) {
+                $todayClinicRetailVolume += $pAmt;
+            }
+        }
+
+        $summary = [
+            'total_staff' => $enriched->count(),
+            'active_staff' => $enriched->filter(fn ($r) => ($r['status'] ?? '') === Staff::STATUS_ACTIVE || ! empty($r['is_active']))->count(),
+            'total_completed_slots' => (int) $enriched->sum('completed_slots_count'),
+            'total_biz_volume' => round((float) $enriched->sum('total_biz_volume'), 2),
+            'today_biz_volume' => round((float) $enriched->sum('today_biz_volume'), 2),
+            'total_retail_volume' => round($clinicRetailVolume, 2),
+            'today_retail_volume' => round($todayClinicRetailVolume, 2),
+            'total_retail_sales' => $clinicRetailSalesCount,
+            'total_commission' => round((float) $enriched->sum('total_commission'), 2),
+            'paid_commission' => round((float) $enriched->sum('paid_commission'), 2),
+            'due_commission' => round((float) $enriched->sum('due_commission'), 2),
+        ];
+
+        $perPage = max(1, min((int) $request->input('per_page', 15), 100));
+        $page = max(1, (int) $request->input('page', 1));
+        $paginated = new LengthAwarePaginator(
+            $enriched->forPage($page, $perPage)->values(),
+            $enriched->count(),
+            $perPage,
+            $page,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
+
+        $deptQuery = Staff::whereNotNull('department')->where('department', '!=', '');
+        if ($clinicId) {
+            $deptQuery->where('clinic_id', $clinicId);
+        }
+        $departments = $deptQuery->distinct()->orderBy('department', 'asc')->pluck('department');
+
+        return response()->json([
+            'success' => true,
+            'staff' => $paginated,
+            'summary' => $summary,
+            'departments' => $departments,
+        ]);
+    }
+
+    /**
+     * Detailed business volume & commission breakdown for one clinic staff member.
+     */
+    public function show(Request $request, string|int $id): JsonResponse
+    {
+        $user = $request->user();
+        $clinicId = ! empty($user?->clinic_id) ? (int) $user->clinic_id : null;
+        [$startDate, $endDate] = $this->resolveDateRange($request);
+
+        $staff = Staff::with('clinic:id,clinic_code,name,branch_name,location')->findOrFail($id);
+        if ($clinicId && (int) $staff->clinic_id !== $clinicId) {
+            return response()->json([
+                'message' => 'Unauthorized: This staff member belongs to a different clinic branch.',
+            ], 403);
+        }
+
+        $metricsMap = $this->computeStaffMetricsMap([(int) $staff->id], $clinicId, $startDate, $endDate);
+        $metrics = $metricsMap[(int) $staff->id] ?? [];
+
+        $sessionsQuery = AppointmentSession::with([
+            'masterAppointment.customer:id,name,mobile',
+            'service:id,name,price,slots,per_slot_price',
+            'packageService:id,slots,service_fee,per_slot_fee',
+        ])
+            ->forStaff((int) $staff->id)
+            ->where('status', AppointmentSession::STATUS_COMPLETED)
+            ->orderByDesc('session_date')
+            ->orderByDesc('id');
+
+        if ($clinicId) {
+            $sessionsQuery->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
+        }
+
+        $completedSessions = $sessionsQuery->get()->filter(function (AppointmentSession $ses) use ($startDate, $endDate) {
+            $effDate = $ses->session_date
+                ? Carbon::parse($ses->session_date)->toDateString()
+                : ($ses->updated_at ? $ses->updated_at->toDateString() : null);
+
+            return $this->isWithinDateRange($effDate, $startDate, $endDate);
+        })->take(50)->values()->map(function (AppointmentSession $ses) {
+            return [
+                'id' => $ses->id,
+                'master_appointment_id' => $ses->master_appointment_id,
+                'appointment_number' => $ses->masterAppointment?->appointment_number,
+                'patient_name' => $ses->masterAppointment?->customer?->name ?? 'Walk-in Patient',
+                'patient_mobile' => $ses->masterAppointment?->customer?->mobile,
+                'service_name' => $ses->service?->name ?? $ses->treatment_details ?? 'Clinical Service',
+                'slot_number' => $ses->slot_number,
+                'session_date' => $ses->session_date?->format('Y-m-d') ?? $ses->session_date,
+                'session_time' => $ses->session_time,
+                'biz_volume' => $ses->resolveSlotBusinessVolume(),
+                'staff_commission' => round((float) ($ses->staff_commission ?? 0), 2),
+                'status' => $ses->status,
+            ];
+        });
+
+        $payoutQuery = Payout::where('payout_type', Payout::TYPE_STAFF)
+            ->where('staff_id', $staff->id)
+            ->orderByDesc('payout_date')
+            ->orderByDesc('id');
+        if ($startDate) {
+            $payoutQuery->whereDate('payout_date', '>=', $startDate);
+        }
+        if ($endDate) {
+            $payoutQuery->whereDate('payout_date', '<=', $endDate);
+        }
+        $payouts = $payoutQuery->take(20)->get([
+            'id',
+            'payout_number',
+            'total_amount',
+            'paid_amount',
+            'balance_amount',
+            'amount',
+            'payout_date',
+            'account_type',
+            'status',
+            'note',
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'staff' => array_merge($staff->toArray(), $metrics),
+            'completed_sessions' => $completedSessions,
+            'payouts' => $payouts,
+        ]);
+    }
+}

@@ -167,6 +167,9 @@ export default function AdminDashboardPage() {
   const totalStaffCommission = stats?.total_staff_commission ?? 0;
   const clearedStaffCommission = stats?.cleared_staff_commission ?? 0;
   const pendingStaffCommission = stats?.pending_staff_commission ?? 0;
+  const totalStaffBusinessVolume = stats?.total_staff_business_volume ?? 0;
+  const todayStaffBusinessVolume = stats?.today_staff_business_volume ?? 0;
+  const completedStaffSlotsCount = stats?.completed_staff_slots_count ?? 0;
 
   // Filtered live queue sessions (cap visible list to 8 while preserving tab-specific slices)
   const filteredSessions = Array.isArray(schedule_sessions)
@@ -636,26 +639,20 @@ export default function AdminDashboardPage() {
             />
           </div>
 
-          {/* ADMIN ROW 2 - CARD 5: Staff Commissions Earned */}
-          <div className="block">
+          {/* ADMIN ROW 2 - CARD 5: Staff Business Volume (Completed Slots Only) */}
+          <Link to="/admin/clinic-management/staff-biz-commission" className="block group">
             <StatCard
-              title="Staff Commissions"
-              value={totalStaffCommission > 0 ? `₹${totalStaffCommission.toLocaleString('en-IN')}` : '₹0'}
-              subtitle={`₹${todayStaffCommission.toLocaleString('en-IN')} earned today`}
+              title="Staff Business Volume"
+              value={totalStaffBusinessVolume > 0 ? `₹${totalStaffBusinessVolume.toLocaleString('en-IN')}` : '₹0'}
+              subtitle={`₹${todayStaffBusinessVolume.toLocaleString('en-IN')} generated today`}
               icon={Award}
               colorScheme="purple"
               animateCount={false}
-              trend={
-                clearedStaffCommission > 0
-                  ? `₹${clearedStaffCommission.toLocaleString('en-IN')} Paid`
-                  : totalStaffCommission > 0
-                    ? `₹${pendingStaffCommission.toLocaleString('en-IN')} Pending`
-                    : '₹0 Earned'
-              }
-              trendColor={clearedStaffCommission > 0 ? 'emerald' : totalStaffCommission > 0 ? 'amber' : 'slate'}
-              actionText="Payouts ↗"
+              trend={completedStaffSlotsCount > 0 ? `${completedStaffSlotsCount} Slots Completed` : '0 Completed'}
+              trendColor={totalStaffBusinessVolume > 0 ? 'emerald' : 'slate'}
+              actionText="Biz Commission ↗"
             />
-          </div>
+          </Link>
 
           {/* ADMIN ROW 2 - CARD 6: Completed Sessions Rate */}
           <Link to="/admin/appointments" className="block group">

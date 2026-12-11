@@ -179,6 +179,11 @@ export default function Sidebar({
                 label: 'Staff Details',
                 icon: UserCheck,
               },
+              {
+                to: '/admin/clinic-management/staff-biz-commission',
+                label: 'Staff Biz Commission',
+                icon: Wallet,
+              },
               // {
               //   to: '/admin/clinic-management/sales',
               //   label: 'Sales Team Details',

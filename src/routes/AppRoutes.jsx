@@ -35,11 +35,11 @@ import SuperAdminStockDetailsPage from '../superadmin/inventory/SuperAdminStockD
 import SuperAdminInventoryReportsPage from '../superadmin/inventory/SuperAdminInventoryReportsPage';
 
 // Super Admin Payouts Module
-import StaffPayoutsPage from '../superadmin/payouts/StaffPayoutsPage';
-import StaffPayoutCreatePage from '../superadmin/payouts/StaffPayoutCreatePage';
+// import StaffPayoutsPage from '../superadmin/payouts/StaffPayoutsPage';
+// import StaffPayoutCreatePage from '../superadmin/payouts/StaffPayoutCreatePage';
 import VendorPayoutsPage from '../superadmin/payouts/VendorPayoutsPage';
 import SalesPayoutsPage from '../superadmin/payouts/SalesPayoutsPage';
-import PayoutsLedgerPage from '../superadmin/payouts/PayoutsLedgerPage';
+// import PayoutsLedgerPage from '../superadmin/payouts/PayoutsLedgerPage';
 
 // Admin Module (Panel 2 - Separate Team Developer)
 import AdminLayout from '../layouts/AdminLayout';
@@ -88,6 +88,7 @@ import StaffPaymentsReportPage from '../pages/admin/staff/StaffPaymentsReportPag
 
 // Admin Clinic Management Module (Branch Scoped Staff & Sales Team)
 import AdminClinicStaffPage from '../pages/admin/clinic/AdminClinicStaffPage';
+import AdminStaffBizCommissionPage from '../pages/admin/clinic/AdminStaffBizCommissionPage';
 import AdminClinicSalesPage from '../pages/admin/clinic/AdminClinicSalesPage';
 
 // Admin Selling Product Module (Separate from Consumable Inventory)
@@ -202,14 +203,15 @@ export default function AppRoutes() {
           <Route path="/superadmin/inventory/brands" element={<Navigate to="/superadmin/inventory/sub-categories" replace />} />
 
           {/* Super Admin Payouts Management Module */}
-          {/* <Route path="/superadmin/payouts" element={<Navigate to="/superadmin/payouts/ledger" replace />} />
-          <Route path="/superadmin/payouts/staff" element={<StaffPayoutsPage />} />
+          <Route path="/superadmin/payouts" element={<Navigate to="/superadmin/payouts/vendors" replace />} />
+          {/* <Route path="/superadmin/payouts/staff" element={<StaffPayoutsPage />} />
           <Route path="/superadmin/payouts/staff/:staffId" element={<StaffPayoutsPage />} />
           <Route path="/superadmin/payouts/staff/create" element={<StaffPayoutCreatePage />} />
-          <Route path="/superadmin/payouts/staff/edit/:id" element={<StaffPayoutCreatePage />} />
+          <Route path="/superadmin/payouts/staff/edit/:id" element={<StaffPayoutCreatePage />} /> */}
           <Route path="/superadmin/payouts/vendors" element={<VendorPayoutsPage />} />
           <Route path="/superadmin/payouts/vendors/:vendorId" element={<VendorPayoutsPage />} />
-          <Route path="/superadmin/payouts/ledger" element={<PayoutsLedgerPage />} /> */}
+          {/* <Route path="/superadmin/payouts/sales" element={<SalesPayoutsPage />} /> */}
+          {/* <Route path="/superadmin/payouts/ledger" element={<PayoutsLedgerPage />} /> */}
 
           <Route path="/superadmin/profile" element={<SuperAdminProfilePage />} />
           <Route path="/superadmin/services" element={<AdminServicesManagementPage />} />
@@ -252,6 +254,7 @@ export default function AppRoutes() {
             {/* Clinic Management Module (Branch Scoped Staff & Sales Team) */}
             <Route path="/admin/clinic-management" element={<Navigate to="/admin/clinic-management/staff" replace />} />
             <Route path="/admin/clinic-management/staff" element={<AdminClinicStaffPage />} />
+            <Route path="/admin/clinic-management/staff-biz-commission" element={<AdminStaffBizCommissionPage />} />
             {/* <Route path="/admin/clinic-management/sales" element={<AdminClinicSalesPage />} /> */}
 
             {/* Appointments / Packages Management */}

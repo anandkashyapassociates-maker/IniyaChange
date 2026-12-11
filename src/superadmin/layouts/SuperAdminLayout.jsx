@@ -867,7 +867,6 @@ export default function SuperAdminLayout() {
             {/* ======================================================== */}
             {/* PAYOUT MANAGEMENT ACCORDION SECTION                      */}
             {/* ======================================================== */}
-            {false && (
             <div className="pt-2">
               <button
                 type="button"
@@ -897,7 +896,7 @@ export default function SuperAdminLayout() {
               {payoutMenuOpen && (
                 <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1">
                   {/* 1. Staff Payouts */}
-                  <NavLink
+                  {/* <NavLink
                     to="/superadmin/payouts/staff"
                     end
                     onClick={() => setMobileMenuOpen(false)}
@@ -911,7 +910,7 @@ export default function SuperAdminLayout() {
                   >
                     <UserCheck className="w-3.5 h-3.5 shrink-0" />
                     <span>Staff Payouts</span>
-                  </NavLink>
+                  </NavLink> */}
 
                   {/* 2. Vendor Payouts */}
                   <NavLink
@@ -948,7 +947,7 @@ export default function SuperAdminLayout() {
                   </NavLink> */}
 
                   {/* 4. Payouts Ledger */}
-                  <NavLink
+                  {/* <NavLink
                     to="/superadmin/payouts/ledger"
                     end
                     onClick={() => setMobileMenuOpen(false)}
@@ -962,11 +961,10 @@ export default function SuperAdminLayout() {
                   >
                     <Wallet className="w-3.5 h-3.5 shrink-0" />
                     <span>Payouts Ledger</span>
-                  </NavLink>
+                  </NavLink> */}
                 </div>
               )}
             </div>
-            )}
           </div>
         </div>
 

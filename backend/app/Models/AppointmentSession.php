@@ -273,4 +273,35 @@ class AppointmentSession extends Model
                 });
         });
     }
+
+    /**
+     * Resolve the single-slot revenue / business volume for this session.
+     */
+    public function resolveSlotBusinessVolume(): float
+    {
+        if ($this->consultation_fee !== null && (float) $this->consultation_fee > 0) {
+            return round((float) $this->consultation_fee, 2);
+        }
+
+        if ($this->packageService) {
+            $pkg = $this->packageService;
+            if ($pkg->per_slot_fee !== null && (float) $pkg->per_slot_fee > 0) {
+                return round((float) $pkg->per_slot_fee, 2);
+            }
+            if ((float) ($pkg->service_fee ?? 0) > 0) {
+                return round((float) $pkg->service_fee / max(1, (int) ($pkg->slots ?? 1)), 2);
+            }
+        }
+
+        if ($this->service) {
+            if ($this->service->per_slot_price !== null && (float) $this->service->per_slot_price > 0) {
+                return round((float) $this->service->per_slot_price, 2);
+            }
+            if ((float) ($this->service->price ?? 0) > 0) {
+                return round((float) $this->service->price / max(1, (int) ($this->service->slots ?? 1)), 2);
+            }
+        }
+
+        return 0.0;
+    }
 }

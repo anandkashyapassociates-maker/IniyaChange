@@ -144,6 +144,10 @@ export default function SuperAdminDashboardPage() {
     today_completed_sessions: 0,
     today_pending_sessions: 0,
     total_services: 0,
+    total_staff_business_volume: 0,
+    today_staff_business_volume: 0,
+    completed_staff_slots_count: 0,
+    today_completed_staff_slots_count: 0,
     total_payouts: 0,
     total_disbursed: 0,
     pending_payout_liabilities: 0,
@@ -923,7 +927,7 @@ export default function SuperAdminDashboardPage() {
               Clinical Revenue &amp; Financial Ledger
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Live consultation bookings, verified patient collections, and doctor payouts.
+              Live consultation bookings, verified patient collections, and completed staff business volume.
             </p>
           </div>
           <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-700 shadow-2xs font-mono">
@@ -1006,9 +1010,8 @@ export default function SuperAdminDashboardPage() {
             </div>
           </Link>
 
-          {/* CARD 3: Staff Commissions */}
-          <Link
-            to="/superadmin/payouts/staff"
+          {/* CARD 3: Staff Business Volume */}
+          <div
             className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-2xs hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 group flex flex-col justify-between relative overflow-hidden"
           >
             <div className="absolute -top-12 -right-12 w-32 h-32 bg-violet-500/5 rounded-full blur-2xl group-hover:bg-violet-500/10 transition-colors pointer-events-none" />
@@ -1016,7 +1019,7 @@ export default function SuperAdminDashboardPage() {
             <div className="relative z-10">
               <div className="flex items-center justify-between gap-3 mb-4">
                 <span className="text-xs font-bold text-slate-500 uppercase tracking-wider font-mono">
-                  Staff Commissions
+                  Staff Business Volume
                 </span>
                 <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-violet-600 via-purple-600 to-pink-500 text-white flex items-center justify-center icon-3d shadow-md shadow-violet-500/30 group-hover:scale-110 group-hover:rotate-3 transition-all duration-300 shrink-0">
                   <Award className="w-6 h-6 drop-shadow-sm" />
@@ -1024,24 +1027,23 @@ export default function SuperAdminDashboardPage() {
               </div>
 
               <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight tabular-numbers break-words leading-tight group-hover:text-purple-600 transition-colors">
-                {formatCurrency(summary.total_staff_commission ?? 0)}
+                {formatCurrency(summary.total_staff_business_volume ?? 0)}
               </div>
 
               <p className="text-xs text-slate-500 mt-2 font-medium leading-relaxed">
-                {formatCurrency(summary.today_staff_commission ?? 0)} cleared today
+                {formatCurrency(summary.today_staff_business_volume ?? 0)} generated today
               </p>
             </div>
 
             <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs relative z-10">
-              <span className={`px-2.5 py-1 rounded-full font-bold font-mono text-[11px] border ${(summary.total_staff_commission ?? 0) > 0 ? 'bg-purple-50 text-purple-700 border-purple-200/70' : 'bg-slate-50 text-slate-600 border-slate-200/70'}`}>
-                Payouts
+              <span className={`px-2.5 py-1 rounded-full font-bold font-mono text-[11px] border ${(summary.total_staff_business_volume ?? 0) > 0 ? 'bg-purple-50 text-purple-700 border-purple-200/70' : 'bg-slate-50 text-slate-600 border-slate-200/70'}`}>
+                Completed Only
               </span>
-              <span className="text-slate-400 group-hover:text-purple-600 font-bold inline-flex items-center gap-1 group-hover:translate-x-0.5 transition-all">
-                <span>Staff Payouts</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
+              <span className="text-slate-500 font-semibold font-mono">
+                {summary.completed_staff_slots_count ?? 0} Slots Done
               </span>
             </div>
-          </Link>
+          </div>
         </div>
       </div>
 
@@ -1529,21 +1531,21 @@ export default function SuperAdminDashboardPage() {
                 Payout Settlements &amp; Financial Ledger
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Staff payout disbursements, vendor supply invoices, and pending liability balance.
+                Staff completed business volume, vendor supply invoices, and pending liability balance.
               </p>
             </div>
           </div>
-          <Link
+          {/* <Link
             to="/superadmin/payouts/ledger"
             className="text-xs font-semibold text-purple-600 hover:text-purple-800 transition-colors inline-flex items-center gap-1 group/headerlink"
           >
             <span>Complete Ledger Passbook</span>
             <ArrowUpRight className="w-3.5 h-3.5 group-hover/headerlink:translate-x-0.5 group-hover/headerlink:-translate-y-0.5 transition-transform" />
-          </Link>
+          </Link> */}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {/* Card 1: Staff Payouts */}
+          {/* Card 1: Staff Business Volume (Completed Slots Only) */}
           <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-2xs hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 group flex flex-col justify-between relative overflow-hidden">
             <div className="absolute -top-12 -right-12 w-36 h-36 bg-purple-500/5 rounded-full blur-2xl group-hover:bg-purple-500/10 transition-colors pointer-events-none" />
 
@@ -1557,38 +1559,34 @@ export default function SuperAdminDashboardPage() {
 
               {/* Title & Subtitle */}
               <h3 className="text-base font-bold text-slate-900 group-hover:text-purple-600 transition-colors">
-                Staff Payouts
+                Staff Business Volume
               </h3>
               <p className="text-xs text-slate-500 mt-1">
-                staff compensation vouchers &amp; payroll
+                Completed service slots revenue generated (excludes pending)
               </p>
 
-              {/* Primary Metric: Total Disbursed */}
+              {/* Primary Metric: Total Business Volume */}
               <div className="mt-5">
                 <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">
-                  Total Disbursed
+                  Total Business Volume
                 </span>
                 <div className="text-2xl sm:text-3xl font-black text-slate-900 mt-1 tracking-tight tabular-numbers break-words leading-tight">
-                  {formatCurrency(modules.payouts?.staff_disbursed || 0)}
+                  {formatCurrency(summary.total_staff_business_volume ?? modules.clinical?.total_staff_business_volume ?? 0)}
                 </div>
               </div>
             </div>
 
-            {/* Bottom Actions: Pending on Left, Button on Right */}
-            <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs relative z-10">
+            {/* Bottom Row: Today Business Volume on Left, Completed Slots Count on Right */}
+            <div className="mt-6 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs relative z-10">
               <div className="flex items-center gap-1.5">
-                <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">Pending:</span>
-                <span className="text-sm font-bold text-amber-600 tabular-numbers">
-                  {formatCurrency(modules.payouts?.staff_pending || 0)}
+                <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">Today:</span>
+                <span className="text-sm font-bold text-emerald-600 tabular-numbers">
+                  {formatCurrency(summary.today_staff_business_volume ?? modules.clinical?.today_staff_business_volume ?? 0)}
                 </span>
               </div>
-              <Link
-                to="/superadmin/payouts/staff"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 font-bold text-xs transition-all hover:scale-105"
-              >
-                <span>Staff Payouts</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </Link>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-50 text-purple-700 font-bold text-xs font-mono">
+                {summary.completed_staff_slots_count ?? modules.clinical?.completed_staff_slots_count ?? 0} Completed Slots
+              </span>
             </div>
           </div>
 
