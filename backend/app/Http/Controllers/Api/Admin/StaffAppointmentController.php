@@ -151,16 +151,19 @@ class StaffAppointmentController extends Controller
     {
         $user = $request->user();
 
-        if (! ($user instanceof Staff)) {
+        $isAdmin = $user instanceof \App\Models\Admin;
+        if (! ($user instanceof Staff) && ! $isAdmin) {
             return response()->json([
-                'message' => 'Access restricted to staff members only.',
+                'message' => 'Access restricted to staff or admin members only.',
             ], 403);
         }
 
-        $staffId = $user->id;
+        // Find the session actively assigned to or executed by this staff member (or within admin's clinic)
+        $sessionQuery = $isAdmin
+            ? AppointmentSession::whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $user->clinic_id))
+            : AppointmentSession::forStaff($user->id);
 
-        // Find the session actively assigned to or executed by this staff member
-        $session = AppointmentSession::forStaff($staffId)
+        $session = $sessionQuery
             ->with([
                 'masterAppointment' => function ($q) {
                     $q->with([
@@ -247,13 +250,18 @@ class StaffAppointmentController extends Controller
     {
         $user = $request->user();
 
-        if (! ($user instanceof Staff)) {
+        $isAdmin = $user instanceof \App\Models\Admin;
+        if (! ($user instanceof Staff) && ! $isAdmin) {
             return response()->json([
-                'message' => 'Access restricted to staff members only.',
+                'message' => 'Access restricted to staff or admin members only.',
             ], 403);
         }
 
-        $session = AppointmentSession::forStaff($user->id)
+        $sessionQuery = $isAdmin
+            ? AppointmentSession::whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $user->clinic_id))
+            : AppointmentSession::forStaff($user->id);
+
+        $session = $sessionQuery
             ->where(function ($q) use ($id) {
                 $q->where('id', $id)
                     ->orWhere('master_appointment_id', $id);
@@ -313,7 +321,21 @@ class StaffAppointmentController extends Controller
             'payment_date' => ['nullable', 'date'],
             'payment_mode' => ['nullable', 'string', 'max:50'],
             'payment_notes' => ['nullable', 'string', 'max:1000'],
+            'no_commission' => ['nullable', 'boolean'],
         ]);
+
+        if ($isAdmin && $validated['status'] === AppointmentSession::STATUS_COMPLETED) {
+            $master = $session->masterAppointment;
+            if ($master && $master->booking_type !== 'counselling') {
+                $partners = is_array($master->sales_partners) ? $master->sales_partners : [];
+                $hasSessionPartner = collect($partners)->contains(fn ($sp) => (int) ($sp['session_id'] ?? 0) === (int) $session->id);
+                if (! $hasSessionPartner && ! $request->boolean('no_commission')) {
+                    return response()->json([
+                        'message' => 'Please click "Add Commission" for this service to select Give Staff\'s Commission or No Staff\'s Commission.',
+                    ], 422);
+                }
+            }
+        }
 
         $updateData = [
             'status' => $validated['status'],
@@ -323,7 +345,7 @@ class StaffAppointmentController extends Controller
             AppointmentSession::STATUS_IN_PROGRESS,
             AppointmentSession::STATUS_COMPLETED,
             AppointmentSession::STATUS_CANCELLED,
-        ], true)) {
+        ], true) && ! $isAdmin) {
             $updateData['executed_by_staff_id'] = $user->id;
         }
 
@@ -335,10 +357,36 @@ class StaffAppointmentController extends Controller
             $updateData['payment_amount'] = (float) $validated['payment_amount'];
             $updateData['payment_date'] = $validated['payment_date'] ?? Carbon::today()->toDateString();
             $updateData['payment_mode'] = $validated['payment_mode'] ?? 'cash';
-            $updateData['executed_by_staff_id'] = $user->id;
+            if (! $isAdmin) {
+                $updateData['executed_by_staff_id'] = $user->id;
+            }
         }
 
         $session->update($updateData);
+
+        // Credit Biz Volume to assigned staff when a slot is completed/closed
+        if ($validated['status'] === AppointmentSession::STATUS_COMPLETED && (float) ($session->biz_volume ?? 0) <= 0) {
+            $master = $session->masterAppointment;
+            $slotFee = (float) ($session->consultation_fee ?? $session->service?->price ?? 0);
+            $partners = is_array($master?->sales_partners) ? $master->sales_partners : [];
+            $totalSessionBiz = 0.0;
+
+            foreach ($partners as $sp) {
+                if ((int) ($sp['session_id'] ?? 0) !== (int) $session->id) {
+                    continue;
+                }
+                $pct = (float) ($sp['service_percentage'] ?? $sp['percentage'] ?? 0);
+                $bizAmt = round(($slotFee * $pct) / 100, 2);
+                if ($bizAmt > 0 && ! empty($sp['partner_id'])) {
+                    Staff::where('id', (int) $sp['partner_id'])->increment('biz_volume', $bizAmt);
+                    $totalSessionBiz += $bizAmt;
+                }
+            }
+
+            if ($totalSessionBiz > 0) {
+                $session->update(['biz_volume' => round($totalSessionBiz, 2)]);
+            }
+        }
 
         return response()->json([
             'success' => true,
@@ -360,13 +408,18 @@ class StaffAppointmentController extends Controller
     {
         $user = $request->user();
 
-        if (! ($user instanceof Staff)) {
+        $isAdmin = $user instanceof \App\Models\Admin;
+        if (! ($user instanceof Staff) && ! $isAdmin) {
             return response()->json([
-                'message' => 'Access restricted to staff members only.',
+                'message' => 'Access restricted to staff or admin members only.',
             ], 403);
         }
 
-        $session = AppointmentSession::forStaff($user->id)
+        $sessionQuery = $isAdmin
+            ? AppointmentSession::whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $user->clinic_id))
+            : AppointmentSession::forStaff($user->id);
+
+        $session = $sessionQuery
             ->where(function ($q) use ($id) {
                 $q->where('id', $id)
                     ->orWhere('master_appointment_id', $id);
@@ -471,17 +524,18 @@ class StaffAppointmentController extends Controller
     public function consumableProducts(Request $request): JsonResponse
     {
         $user = $request->user();
-        $staff = $user instanceof \App\Models\Staff ? $user : null;
-        if (! $staff) {
-            return response()->json(['message' => 'Access restricted to staff members only.'], 403);
+        $isStaff = $user instanceof \App\Models\Staff;
+        $isAdmin = $user instanceof \App\Models\Admin;
+        if (! $isStaff && ! $isAdmin) {
+            return response()->json(['message' => 'Access restricted to staff or admin members only.'], 403);
         }
 
         $query = \App\Models\InventoryProduct::whereHas('category', function ($q) {
             $q->where('product_type', 'Consumables Fillers');
         })->where('status', 'active')->where('quantity', '>', 0);
 
-        if ($staff->clinic_id) {
-            $query->where('clinic_id', $staff->clinic_id);
+        if ($user->clinic_id) {
+            $query->where('clinic_id', $user->clinic_id);
         }
 
         $products = $query->orderBy('product_name', 'asc')
@@ -499,9 +553,10 @@ class StaffAppointmentController extends Controller
     public function addUsedProduct(Request $request, string|int $id): JsonResponse
     {
         $user = $request->user();
-        $staff = $user instanceof \App\Models\Staff ? $user : null;
-        if (! $staff) {
-            return response()->json(['message' => 'Access restricted to staff members only.'], 403);
+        $isStaff = $user instanceof \App\Models\Staff;
+        $isAdmin = $user instanceof \App\Models\Admin;
+        if (! $isStaff && ! $isAdmin) {
+            return response()->json(['message' => 'Access restricted to staff or admin members only.'], 403);
         }
 
         $validated = $request->validate([
@@ -509,7 +564,11 @@ class StaffAppointmentController extends Controller
             'quantity' => ['required', 'integer', 'min:1'],
         ]);
 
-        $session = AppointmentSession::forStaff($staff->id)
+        $sessionQuery = $isAdmin
+            ? AppointmentSession::whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $user->clinic_id))
+            : AppointmentSession::forStaff($user->id);
+
+        $session = $sessionQuery
             ->where(function ($q) use ($id) {
                 $q->where('id', $id)->orWhere('master_appointment_id', $id);
             })
@@ -543,13 +602,13 @@ class StaffAppointmentController extends Controller
 
         \App\Models\InventoryStockLog::create([
             'product_id' => $product->id,
-            'admin_id' => $product->created_by_admin_id ?? $staff->admin_id ?? 1,
+            'admin_id' => $product->created_by_admin_id ?? ($isAdmin ? $user->id : ($user->admin_id ?? 1)),
             'clinic_id' => $product->clinic_id,
             'type' => 'out',
             'quantity' => $qty,
             'previous_quantity' => $beforeQty,
             'new_quantity' => $product->quantity,
-            'notes' => "Used in Session #{$session->session_number} by {$staff->name}",
+            'notes' => "Used in Session #{$session->session_number} by {$user->name}",
         ]);
 
         $used = is_array($session->used_products) ? $session->used_products : [];
@@ -558,8 +617,8 @@ class StaffAppointmentController extends Controller
             'product_name' => $product->product_name,
             'unit' => $product->business_unit ?? 'Unit',
             'quantity' => $qty,
-            'used_by_staff_id' => $staff->id,
-            'used_by_name' => $staff->name,
+            'used_by_staff_id' => $isAdmin ? null : $user->id,
+            'used_by_name' => $user->name,
             'used_at' => now()->toDateTimeString(),
         ];
         $session->used_products = $used;
@@ -617,7 +676,7 @@ class StaffAppointmentController extends Controller
 
                 \App\Models\InventoryStockLog::create([
                     'product_id' => $product->id,
-                    'admin_id' => $product->created_by_admin_id ?? $staff->admin_id ?? 1,
+                    'admin_id' => $product->created_by_admin_id ?? ($isAdmin ? $user->id : ($user->admin_id ?? 1)),
                     'clinic_id' => $product->clinic_id,
                     'type' => 'in',
                     'quantity' => $restoreQty,

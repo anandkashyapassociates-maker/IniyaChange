@@ -902,9 +902,9 @@ export default function AdminMasterAppointmentDetailsPage() {
                     <th className="py-2.5 px-4">Service</th>
                     <th className="py-2.5 px-4">Staff Member</th>
                     <th className="py-2.5 px-4 text-center">Commission %</th>
-                    <th className="py-2.5 px-4 text-right">Total Commission (₹)</th>
-                    <th className="py-2.5 px-4 text-right">Paid (₹)</th>
-                    <th className="py-2.5 px-4 text-right">Balance (₹)</th>
+                    <th className="py-2.5 px-4 text-right">Biz Volume (₹)</th>
+                    {/* <th className="py-2.5 px-4 text-right">Paid (₹)</th>
+                    <th className="py-2.5 px-4 text-right">Balance (₹)</th> */}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -924,12 +924,12 @@ export default function AdminMasterAppointmentDetailsPage() {
                         <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">
                           ₹{r.totalComm.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
-                        <td className="py-3 px-4 text-right font-mono font-bold text-emerald-600">
+                        {/* <td className="py-3 px-4 text-right font-mono font-bold text-emerald-600">
                           ₹{r.paidComm.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
                         <td className="py-3 px-4 text-right font-mono font-bold text-amber-600">
                           ₹{balanceComm.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                        </td>
+                        </td> */}
                       </tr>
                     );
                   })}

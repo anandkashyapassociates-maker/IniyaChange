@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 import staffAppointmentService from '../../../services/staffAppointmentService';
+import adminMasterAppointmentService from '../../../services/adminMasterAppointmentService';
 import { useToast } from '../../../context/ToastContext';
 import { getImageUrl } from '../../../utils/imageUrl';
 
@@ -47,7 +48,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
     Boolean(user?.staff_code);
 
   // If logged-in user is not staff, redirect to admin appointments
-  if (user && !isStaff) {
+  if (user && !isStaff && !hideTopStatusButton) {
     return <Navigate to="/admin/appointments" replace />;
   }
 
@@ -63,6 +64,31 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
   const [selectedProductId, setSelectedProductId] = useState('');
   const [usedQty, setUsedQty] = useState('1');
   const [isAddingProduct, setIsAddingProduct] = useState(false);
+
+  // Staff Commission Modal states (Admin View)
+  const [commissionModalSession, setCommissionModalSession] = useState(null);
+  const [staffOptions, setStaffOptions] = useState([]);
+  const [commissionMode, setCommissionMode] = useState('give'); // 'give' | 'none'
+  const [selectedCommStaffId, setSelectedCommStaffId] = useState('');
+  const [commissionPct, setCommissionPct] = useState('');
+  const [isSavingCommission, setIsSavingCommission] = useState(false);
+  const [commissionError, setCommissionError] = useState('');
+  const [noCommissionSessions, setNoCommissionSessions] = useState({});
+
+  useEffect(() => {
+    if (!hideTopStatusButton) return;
+    adminMasterAppointmentService
+      .getOptions()
+      .then((res) => {
+        const list = Array.isArray(res?.data?.staff)
+          ? res.data.staff
+          : Array.isArray(res?.staff)
+            ? res.staff
+            : [];
+        setStaffOptions(list);
+      })
+      .catch(() => { });
+  }, [hideTopStatusButton]);
 
   // Status & Payment Modal state
   const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
@@ -102,6 +128,15 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
 
   // Open the Status Popup Modal (Only allowed for pending or in_progress sessions)
   const handleOpenStatusModal = () => {
+    if (hideTopStatusButton && !isCounselling && session?.id) {
+      const hasPartners = (Array.isArray(appointmentData?.sales_partners) ? appointmentData.sales_partners : []).some(
+        (sp) => Number(sp.session_id) === Number(session.id)
+      );
+      if (!hasPartners && !noCommissionSessions[session.id]) {
+        toast.error('Please click "Add Commission" for this service to select Give Staff\'s Commission or No Staff\'s Commission.');
+        return;
+      }
+    }
     const current = sessionData?.status || 'pending';
     if (current === 'completed' || current === 'cancelled') {
       toast.warning(`Session status is already ${current === 'completed' ? 'Completed' : 'Cancelled'} and cannot be modified.`);
@@ -143,13 +178,17 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
           modalStatus === 'completed'
             ? 'Completed (Session Closed)'
             : modalStatus === 'in_progress'
-            ? 'In Progress'
-            : modalStatus === 'cancelled'
-            ? 'Cancelled'
-            : 'Pending';
+              ? 'In Progress'
+              : modalStatus === 'cancelled'
+                ? 'Cancelled'
+                : 'Pending';
 
         toast.success(`Session status successfully updated to ${statusLabel}!`);
         setIsStatusModalOpen(false);
+        if (hideTopStatusButton) {
+          navigate('/admin/appointment-details');
+          return;
+        }
         await fetchDetails();
       }
     } catch (err) {
@@ -200,7 +239,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
       <div className="max-w-4xl mx-auto py-12 px-4 text-center">
         <div className="bg-white rounded-3xl p-8 border border-slate-200/80 shadow-xs">
           <Stethoscope className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-          <h2 className="text-base font-bold text-slate-900">Appointment Session Not Found</h2>
+          <h2 className="text-base font-bold text-slate-900">Appointment Slot Not Found</h2>
           <p className="text-xs text-slate-500 mt-1 mb-6">
             The requested session does not exist or you are not authorized to view it.
           </p>
@@ -234,11 +273,12 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
       <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="flex items-center gap-3">
           <button
-            onClick={() => navigate('/admin/my-appointments')}
-            className="p-2.5 rounded-xl text-slate-600 bg-slate-50 hover:bg-slate-100 border border-slate-200 transition-colors cursor-pointer"
-            title="Back to My Appointments"
+            onClick={() => navigate(hideTopStatusButton ? '/admin/appointment-details' : '/admin/my-appointments')}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-50 hover:bg-slate-100 border border-slate-200 transition-colors cursor-pointer"
+            title={hideTopStatusButton ? 'Back to Appointment Details' : 'Back to My Appointments'}
           >
-            <ArrowLeft className="w-5 h-5" />
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back</span>
           </button>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
@@ -246,24 +286,23 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                 Service #{session.session_number}
               </span>
               <h1 className="text-base sm:text-lg font-bold text-slate-900">
-                {session.service?.name || session.treatment_details || 'Clinical Session Details'}
+                {session.service?.name || session.treatment_details || 'Clinical Slot Details'}
               </h1>
               <span
-                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                  session.status === 'completed'
-                    ? 'bg-teal-50 text-teal-700 border border-teal-200'
-                    : session.status === 'in_progress'
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${session.status === 'completed'
+                  ? 'bg-teal-50 text-teal-700 border border-teal-200'
+                  : session.status === 'in_progress'
                     ? 'bg-blue-50 text-blue-700 border border-blue-200'
                     : session.status === 'cancelled'
-                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                    : 'bg-amber-50 text-amber-700 border border-amber-200'
-                }`}
+                      ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                      : 'bg-amber-50 text-amber-700 border border-amber-200'
+                  }`}
               >
                 {session.status === 'completed' ? 'Closed / Completed' : session.status}
               </span>
             </div>
             <p className="text-xs text-slate-500 font-mono mt-1">
-              Master Appointment: <strong>{master.appointment_number}</strong>
+              Package: <strong>{master.appointment_number}</strong>
             </p>
           </div>
         </div>
@@ -272,11 +311,10 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
           {/* Action Button: Opens Status & Payment Popup or shows Finalized Locked Badge */}
           {isStatusLocked ? (
             <div
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl border shadow-xs ${
-                session.status === 'completed'
-                  ? 'bg-teal-50 text-teal-800 border-teal-200'
-                  : 'bg-rose-50 text-rose-800 border-rose-200'
-              }`}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl border shadow-xs ${session.status === 'completed'
+                ? 'bg-teal-50 text-teal-800 border-teal-200'
+                : 'bg-rose-50 text-rose-800 border-rose-200'
+                }`}
               title="This session has been finalized and cannot be modified."
             >
               <Lock className="w-3.5 h-3.5" />
@@ -303,7 +341,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
         </div>
       </div>
 
-      {/* Grid: Patient Details + Session Schedule + Master Appointment */}
+      {/* Grid: Patient Details + Session Schedule + Package */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
         {/* Card 1: Patient Information */}
         <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-3">
@@ -397,7 +435,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                 <Activity className="w-3.5 h-3.5 text-slate-400" /> Service:
               </span>
               <strong className="text-slate-900 truncate max-w-[140px] text-right">
-                {session.service?.name || session.treatment_details || 'Clinical Session'}
+                {session.service?.name || session.treatment_details || 'Clinical Slot'}
               </strong>
             </p>
 
@@ -442,12 +480,12 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
           </div>
         </div>
 
-        {/* Card 3: Master Appointment Overview */}
+        {/* Card 3: Package Overview */}
         <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-3">
           <div className="flex items-center justify-between pb-2 border-b border-slate-100">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
               <FileText className="w-3.5 h-3.5 text-purple-600" />
-              Master Appointment
+              Package
             </span>
             <span className="font-mono font-bold text-xs text-slate-900 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
               {master.appointment_number}
@@ -471,6 +509,21 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
             <p className="flex items-center justify-between">
               <span className="text-slate-500">Total Consultation Fees:</span>
               <strong className="text-slate-900 font-mono">{formatCurrency(master.appointment_fees)}</strong>
+            </p>
+            <p className="flex items-center justify-between">
+              <span className="text-slate-500">Consultation Image:</span>
+              {masterImage ? (
+                <button
+                  type="button"
+                  onClick={() => setLightboxImage(masterImage)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition-colors cursor-pointer"
+                >
+                  <ZoomIn className="w-3 h-3" />
+                  <span>View</span>
+                </button>
+              ) : (
+                <span className="text-[11px] text-slate-400">Not Attached</span>
+              )}
             </p>
             {master.sales_team && (
               <p className="flex items-center justify-between">
@@ -496,179 +549,179 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
 
       {/* Consumables Fillers Product Usage (Searchable - hidden for Counselling Consultation) */}
       {!isCounselling && (
-      <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-4">
-        <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-          <div className="flex items-center gap-2">
-            <Package className="w-4 h-4 text-indigo-600" />
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-              Use Consumables Fillers Product
-            </h3>
-          </div>
-          <span className="text-[11px] text-slate-400">
-            Auto-deducts from clinic inventory
-          </span>
-        </div>
-
-        {session.status !== 'completed' && session.status !== 'cancelled' && (
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-          <div className="md:col-span-7 relative">
-            <label className="text-[11px] font-semibold text-slate-600 block mb-1">
-              Select Product (Consumables Fillers)
-            </label>
-            <button
-              type="button"
-              onClick={() => {
-                setIsProductDropdownOpen((prev) => !prev);
-                if (consumableProducts.length === 0) {
-                  staffAppointmentService.getConsumableProducts().then((res) => {
-                    if (res?.success && Array.isArray(res.data)) {
-                      setConsumableProducts(res.data);
-                    }
-                  }).catch(() => {});
-                }
-              }}
-              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between text-left hover:border-indigo-400 cursor-pointer"
-            >
-              <span className="truncate font-medium text-slate-800">
-                {(() => {
-                  const sel = consumableProducts.find((p) => String(p.id) === String(selectedProductId));
-                  return sel ? `${sel.product_name} (Stock: ${sel.quantity} ${sel.business_unit || ''})` : 'Search & select product...';
-                })()}
-              </span>
-              <span className="text-[10px] text-slate-400">▼</span>
-            </button>
-
-            {isProductDropdownOpen && (
-              <div className="absolute left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl z-30 overflow-hidden">
-                <div className="p-2 border-b border-slate-100 bg-slate-50">
-                  <input
-                    type="text"
-                    value={productSearch}
-                    onChange={(e) => setProductSearch(e.target.value)}
-                    placeholder="Search product name..."
-                    autoFocus
-                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20"
-                  />
-                </div>
-                <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
-                  {consumableProducts
-                    .filter((p) => !productSearch.trim() || p.product_name.toLowerCase().includes(productSearch.toLowerCase()))
-                    .map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedProductId(String(p.id));
-                          setIsProductDropdownOpen(false);
-                          setProductSearch('');
-                        }}
-                        className="w-full px-3 py-2 text-left text-xs hover:bg-indigo-50 flex items-center justify-between gap-2 cursor-pointer"
-                      >
-                        <span className="font-medium text-slate-800 truncate">{p.product_name}</span>
-                        <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded shrink-0">
-                          Stock: {p.quantity} {p.business_unit || ''}
-                        </span>
-                      </button>
-                    ))}
-                  {consumableProducts.filter((p) => !productSearch.trim() || p.product_name.toLowerCase().includes(productSearch.toLowerCase())).length === 0 && (
-                    <div className="p-3 text-center text-[11px] text-slate-400">No Consumables Fillers products found.</div>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="md:col-span-2">
-            <label className="text-[11px] font-semibold text-slate-600 block mb-1">Qty</label>
-            <input
-              type="number"
-              min="1"
-              value={usedQty}
-              onChange={(e) => setUsedQty(e.target.value)}
-              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20"
-            />
-          </div>
-
-          <div className="md:col-span-3">
-            <button
-              type="button"
-              disabled={!selectedProductId || isAddingProduct}
-              onClick={async () => {
-                if (!selectedProductId) return;
-                setIsAddingProduct(true);
-                try {
-                  const res = await staffAppointmentService.addUsedProduct(id, {
-                    product_id: Number(selectedProductId),
-                    quantity: Math.max(1, parseInt(usedQty, 10) || 1),
-                  });
-                  if (res?.success) {
-                    toast.success(res.message || 'Product deducted & recorded.');
-                    setSessionData((prev) => (prev ? { ...prev, used_products: res.used_products } : prev));
-                    setSelectedProductId('');
-                    setUsedQty('1');
-                    const prodRes = await staffAppointmentService.getConsumableProducts();
-                    if (prodRes?.success && Array.isArray(prodRes.data)) {
-                      setConsumableProducts(prodRes.data);
-                    }
-                  }
-                } catch (err) {
-                  toast.error(err.response?.data?.message || 'Failed to add product.');
-                } finally {
-                  setIsAddingProduct(false);
-                }
-              }}
-              className="w-full px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {isAddingProduct ? 'Saving...' : '+ Add Product'}
-            </button>
-          </div>
-        </div>
-        )}
-
-        {Array.isArray(session.used_products) && session.used_products.length > 0 && (
-          <div className="pt-2 border-t border-slate-100 space-y-1.5">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              Used Products ({session.used_products.length})
+        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-4">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+            <div className="flex items-center gap-2">
+              <Package className="w-4 h-4 text-indigo-600" />
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                Use Consumables Fillers Product
+              </h3>
             </div>
-            <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-slate-50/50 overflow-hidden">
-              {session.used_products.map((up, idx) => (
-                <div key={idx} className="px-3 py-2 flex items-center justify-between text-xs">
-                  <span className="font-semibold text-slate-800">{up.product_name}</span>
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-[11px] font-bold text-indigo-700">
-                      {up.quantity} {up.unit || 'Unit'}
-                    </span>
-                    {session.status !== 'completed' && session.status !== 'cancelled' && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          const res = await staffAppointmentService.removeUsedProduct(id, idx);
-                          if (res?.success) {
-                            toast.success(res.message || 'Product removed & stock restored.');
-                            setSessionData((prev) => (prev ? { ...prev, used_products: res.used_products } : prev));
-                            const prodRes = await staffAppointmentService.getConsumableProducts();
-                            if (prodRes?.success && Array.isArray(prodRes.data)) {
-                              setConsumableProducts(prodRes.data);
-                            }
-                          }
-                        } catch (err) {
-                          toast.error(err.response?.data?.message || 'Failed to remove product.');
+            <span className="text-[11px] text-slate-400">
+              Auto-deducts from clinic inventory
+            </span>
+          </div>
+
+          {session.status !== 'completed' && session.status !== 'cancelled' && (
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+              <div className="md:col-span-7 relative">
+                <label className="text-[11px] font-semibold text-slate-600 block mb-1">
+                  Select Product (Consumables Fillers)
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsProductDropdownOpen((prev) => !prev);
+                    if (consumableProducts.length === 0) {
+                      staffAppointmentService.getConsumableProducts().then((res) => {
+                        if (res?.success && Array.isArray(res.data)) {
+                          setConsumableProducts(res.data);
                         }
-                      }}
-                      title="Remove & Restore Stock"
-                      className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                    )}
+                      }).catch(() => { });
+                    }
+                  }}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between text-left hover:border-indigo-400 cursor-pointer"
+                >
+                  <span className="truncate font-medium text-slate-800">
+                    {(() => {
+                      const sel = consumableProducts.find((p) => String(p.id) === String(selectedProductId));
+                      return sel ? `${sel.product_name} (Stock: ${sel.quantity} ${sel.business_unit || ''})` : 'Search & select product...';
+                    })()}
+                  </span>
+                  <span className="text-[10px] text-slate-400">▼</span>
+                </button>
+
+                {isProductDropdownOpen && (
+                  <div className="absolute left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl z-30 overflow-hidden">
+                    <div className="p-2 border-b border-slate-100 bg-slate-50">
+                      <input
+                        type="text"
+                        value={productSearch}
+                        onChange={(e) => setProductSearch(e.target.value)}
+                        placeholder="Search product name..."
+                        autoFocus
+                        className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20"
+                      />
+                    </div>
+                    <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
+                      {consumableProducts
+                        .filter((p) => !productSearch.trim() || p.product_name.toLowerCase().includes(productSearch.toLowerCase()))
+                        .map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedProductId(String(p.id));
+                              setIsProductDropdownOpen(false);
+                              setProductSearch('');
+                            }}
+                            className="w-full px-3 py-2 text-left text-xs hover:bg-indigo-50 flex items-center justify-between gap-2 cursor-pointer"
+                          >
+                            <span className="font-medium text-slate-800 truncate">{p.product_name}</span>
+                            <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded shrink-0">
+                              Stock: {p.quantity} {p.business_unit || ''}
+                            </span>
+                          </button>
+                        ))}
+                      {consumableProducts.filter((p) => !productSearch.trim() || p.product_name.toLowerCase().includes(productSearch.toLowerCase())).length === 0 && (
+                        <div className="p-3 text-center text-[11px] text-slate-400">No Consumables Fillers products found.</div>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                )}
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="text-[11px] font-semibold text-slate-600 block mb-1">Qty</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={usedQty}
+                  onChange={(e) => setUsedQty(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20"
+                />
+              </div>
+
+              <div className="md:col-span-3">
+                <button
+                  type="button"
+                  disabled={!selectedProductId || isAddingProduct}
+                  onClick={async () => {
+                    if (!selectedProductId) return;
+                    setIsAddingProduct(true);
+                    try {
+                      const res = await staffAppointmentService.addUsedProduct(id, {
+                        product_id: Number(selectedProductId),
+                        quantity: Math.max(1, parseInt(usedQty, 10) || 1),
+                      });
+                      if (res?.success) {
+                        toast.success(res.message || 'Product deducted & recorded.');
+                        setSessionData((prev) => (prev ? { ...prev, used_products: res.used_products } : prev));
+                        setSelectedProductId('');
+                        setUsedQty('1');
+                        const prodRes = await staffAppointmentService.getConsumableProducts();
+                        if (prodRes?.success && Array.isArray(prodRes.data)) {
+                          setConsumableProducts(prodRes.data);
+                        }
+                      }
+                    } catch (err) {
+                      toast.error(err.response?.data?.message || 'Failed to add product.');
+                    } finally {
+                      setIsAddingProduct(false);
+                    }
+                  }}
+                  className="w-full px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {isAddingProduct ? 'Saving...' : '+ Add Product'}
+                </button>
+              </div>
             </div>
-          </div>
-        )}
-      </div>
+          )}
+
+          {Array.isArray(session.used_products) && session.used_products.length > 0 && (
+            <div className="pt-2 border-t border-slate-100 space-y-1.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Used Products ({session.used_products.length})
+              </div>
+              <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-slate-50/50 overflow-hidden">
+                {session.used_products.map((up, idx) => (
+                  <div key={idx} className="px-3 py-2 flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-800">{up.product_name}</span>
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-[11px] font-bold text-indigo-700">
+                        {up.quantity} {up.unit || 'Unit'}
+                      </span>
+                      {session.status !== 'completed' && session.status !== 'cancelled' && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              const res = await staffAppointmentService.removeUsedProduct(id, idx);
+                              if (res?.success) {
+                                toast.success(res.message || 'Product removed & stock restored.');
+                                setSessionData((prev) => (prev ? { ...prev, used_products: res.used_products } : prev));
+                                const prodRes = await staffAppointmentService.getConsumableProducts();
+                                if (prodRes?.success && Array.isArray(prodRes.data)) {
+                                  setConsumableProducts(prodRes.data);
+                                }
+                              }
+                            } catch (err) {
+                              toast.error(err.response?.data?.message || 'Failed to remove product.');
+                            }
+                          }}
+                          title="Remove & Restore Stock"
+                          className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       {/* Clinical Treatment & Consumables Allocated */}
@@ -681,15 +734,14 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
             </h3>
           </div>
           <span
-            className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-              session.status === 'completed'
-                ? 'bg-teal-50 text-teal-700 border border-teal-200'
-                : session.status === 'in_progress'
+            className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${session.status === 'completed'
+              ? 'bg-teal-50 text-teal-700 border border-teal-200'
+              : session.status === 'in_progress'
                 ? 'bg-blue-50 text-blue-700 border border-blue-200'
                 : session.status === 'cancelled'
-                ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                : 'bg-amber-50 text-amber-700 border border-amber-200'
-            }`}
+                  ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                  : 'bg-amber-50 text-amber-700 border border-amber-200'
+              }`}
           >
             Execution Status: {session.status === 'completed' ? 'Closed' : session.status}
           </span>
@@ -701,6 +753,38 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
             {session.treatment_details}
           </div>
         )}
+
+        {(() => {
+          const bookedSlot = Number(session.slot_number || 1);
+          const totalSlots = Number(session.package_service?.slots || session.service?.slots || bookedSlot);
+          return (
+            <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">Service Slot</span>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Booked: <strong className="text-slate-800">{bookedSlot}</strong> &bull; Total Available: <strong className="text-slate-800">{totalSlots}</strong> (Min {bookedSlot}, Max {totalSlots})
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="text-xs font-semibold text-slate-600">Slot No.</label>
+                <input
+                  type="number"
+                  min={bookedSlot}
+                  max={totalSlots}
+                  defaultValue={bookedSlot}
+                  onChange={(e) => {
+                    const val = parseInt(e.target.value, 10);
+                    if (!isNaN(val)) {
+                      if (val < bookedSlot) e.target.value = String(bookedSlot);
+                      if (val > totalSlots) e.target.value = String(totalSlots);
+                    }
+                  }}
+                  className="w-20 px-2.5 py-1.5 text-center text-xs font-bold font-mono bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20"
+                />
+              </div>
+            </div>
+          );
+        })()}
 
         {session.selected_products && session.selected_products.length > 0 && (
           <div className="space-y-2">
@@ -729,13 +813,132 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
         )}
       </div>
 
+      {/* Services & Session Fee Allocation (Admin View) */}
+      {hideTopStatusButton && appointmentData && Array.isArray(appointmentData.sessions) && appointmentData.sessions.length > 0 && (
+        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                <Wallet className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                  Service Fee Allocation
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Slot-wise service fee breakdown and payment status.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-50/80 text-slate-500 border-b border-slate-200/80 uppercase font-semibold text-[10px] tracking-wider">
+                  <th className="py-2.5 px-3">Slot #</th>
+                  <th className="py-2.5 px-3">Treatment / Procedure</th>
+                  <th className="py-2.5 px-3 text-right">Fee (₹)</th>
+                  {/* <th className="py-2.5 px-3 text-right">Already Paid</th>
+                  <th className="py-2.5 px-3 text-right">Balance</th>
+                  <th className="py-2.5 px-3 text-center">Status</th> */}
+                  <th className="py-2.5 px-3 text-center">Commission</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {appointmentData.sessions
+                  .filter((s) => Number(s.id) === Number(session.id))
+                  .map((s) => {
+                    const fee = Number(s.consultation_fee ?? s.service?.price ?? 0);
+                    const paid = Number(s.payment_amount ?? 0);
+                    const bal = Math.max(0, fee - paid);
+                    const payStatus = bal <= 0 && fee > 0 ? 'PAID' : paid > 0 ? 'PARTIAL' : 'UNPAID';
+                    const rowPartners = (Array.isArray(appointmentData?.sales_partners) ? appointmentData.sales_partners : []).filter(
+                      (sp) => Number(sp.session_id) === Number(s.id)
+                    );
+                    const isNoComm = rowPartners.length === 0 && Boolean(noCommissionSessions[s.id]);
+                    return (
+                      <tr key={s.id} className="hover:bg-slate-50/60">
+                        <td className="py-2.5 px-3 font-mono font-bold text-slate-700">Slot {s.slot_number || s.session_number}</td>
+                        <td className="py-2.5 px-3 font-semibold text-slate-900">
+                          {s.treatment_details || s.service?.name || 'Clinical Procedure'}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900">
+                          ₹{fee.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </td>
+                        {/* <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-600">
+                        ₹{paid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-rose-600">
+                        ₹{bal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </td>
+                      <td className="py-2.5 px-3 text-center">
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            payStatus === 'PAID'
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : payStatus === 'PARTIAL'
+                                ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                : 'bg-slate-100 text-slate-600 border border-slate-200'
+                          }`}
+                        >
+                          {payStatus}
+                        </span>
+                      </td> */}
+                        <td className="py-2.5 px-3 text-center">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCommissionModalSession(s);
+                              setCommissionMode(isNoComm ? 'none' : 'give');
+                              setSelectedCommStaffId('');
+                              setCommissionPct('');
+                              setCommissionError('');
+                            }}
+                            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${rowPartners.length > 0
+                              ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                              : isNoComm
+                                ? 'bg-slate-900 text-white hover:bg-slate-800'
+                                : 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200'
+                              }`}
+                          >
+                            <span>
+                              {rowPartners.length > 0
+                                ? `Commission (${rowPartners.length})`
+                                : isNoComm
+                                  ? 'No Commission'
+                                  : 'Add Commission'}
+                            </span>
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+          </div>
+          {!appointmentData.sessions
+            .filter((s) => Number(s.id) === Number(session.id))
+            .every((s) => {
+              const rp = (Array.isArray(appointmentData?.sales_partners) ? appointmentData.sales_partners : []).filter(
+                (sp) => Number(sp.session_id) === Number(s.id)
+              );
+              return rp.length > 0 || Boolean(noCommissionSessions[s.id]);
+            }) && (
+            <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-200/80 text-rose-700 text-xs font-medium">
+              Please click &ldquo;Add Commission&rdquo; for this service to select Give Staff&apos;s Commission or No Staff&apos;s Commission.
+            </div>
+          )}
+        </div>
+      )}
+
       {/* ======================================================== */}
       {/* IMAGES SECTION: VIEW & ZOOM ONLY (VIEW-ONLY FOR STAFF)   */}
       {/* ======================================================== */}
-      {!isCounselling && (
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        {/* Session Clinical Image (appointment_sessions.image) */}
-        {/* Service Clinical Photo Card (Hidden)
+      {false && !isCounselling && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          {/* Session Clinical Image (appointment_sessions.image) */}
+          {/* Service Clinical Photo Card (Hidden)
         <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-3 flex flex-col justify-between">
           <div className="space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
@@ -799,69 +1002,69 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
         </div>
         */}
 
-        {/* Master Appointment Image (master_appointments.image) */}
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-3 flex flex-col justify-between">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <ImageIcon className="w-4 h-4 text-purple-600" />
-                <div>
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                    Master Appointment Photo / Prescription
-                  </h4>
+          {/* Package Image (master_appointments.image) */}
+          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-3 flex flex-col justify-between">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                <div className="flex items-center gap-2">
+                  <ImageIcon className="w-4 h-4 text-purple-600" />
+                  <div>
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                      Package Photo / Prescription
+                    </h4>
+                  </div>
                 </div>
+                {masterImage ? (
+                  <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
+                    Attached
+                  </span>
+                ) : (
+                  <span className="text-[10px] font-semibold text-slate-400 italic">
+                  </span>
+                )}
               </div>
+
               {masterImage ? (
-                <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
-                  Attached
-                </span>
+                <div className="space-y-3">
+                  <div className="relative group rounded-2xl overflow-hidden border border-slate-200 bg-slate-900 shadow-xs flex items-center justify-center">
+                    <img
+                      src={masterImage}
+                      alt="Package Photo"
+                      className="w-full h-64 object-contain group-hover:scale-105 transition-transform duration-300"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setLightboxImage(masterImage)}
+                      className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white gap-2 font-semibold text-xs cursor-pointer"
+                    >
+                      <ZoomIn className="w-5 h-5" />
+                      <span>Click to View Full Size</span>
+                    </button>
+                  </div>
+
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setLightboxImage(masterImage)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-xl transition-colors cursor-pointer"
+                    >
+                      <ZoomIn className="w-4 h-4" />
+                      <span>View / Zoom Master Prescription</span>
+                    </button>
+                  </div>
+                </div>
               ) : (
-                <span className="text-[10px] font-semibold text-slate-400 italic">
-                </span>
+                <div className="py-12 px-4 bg-slate-50 rounded-2xl border border-dashed border-slate-300 text-center text-slate-400 space-y-1.5">
+                  <ImageIcon className="w-8 h-8 mx-auto text-slate-300" />
+                  <p className="text-xs font-semibold text-slate-700">No master photo or prescription attached</p>
+                  <p className="text-[11px] text-slate-400 max-w-xs mx-auto">
+                    Initial consultation prescription or clinical referral scan from the master appointment record.
+                  </p>
+                </div>
               )}
             </div>
-
-            {masterImage ? (
-              <div className="space-y-3">
-                <div className="relative group rounded-2xl overflow-hidden border border-slate-200 bg-slate-900 shadow-xs flex items-center justify-center">
-                  <img
-                    src={masterImage}
-                    alt="Master Appointment Photo"
-                    className="w-full h-64 object-contain group-hover:scale-105 transition-transform duration-300"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setLightboxImage(masterImage)}
-                    className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white gap-2 font-semibold text-xs cursor-pointer"
-                  >
-                    <ZoomIn className="w-5 h-5" />
-                    <span>Click to View Full Size</span>
-                  </button>
-                </div>
-
-                <div className="pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setLightboxImage(masterImage)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-xl transition-colors cursor-pointer"
-                  >
-                    <ZoomIn className="w-4 h-4" />
-                    <span>View / Zoom Master Prescription</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="py-12 px-4 bg-slate-50 rounded-2xl border border-dashed border-slate-300 text-center text-slate-400 space-y-1.5">
-                <ImageIcon className="w-8 h-8 mx-auto text-slate-300" />
-                <p className="text-xs font-semibold text-slate-700">No master photo or prescription attached</p>
-                <p className="text-[11px] text-slate-400 max-w-xs mx-auto">
-                  Initial consultation prescription or clinical referral scan from the master appointment record.
-                </p>
-              </div>
-            )}
           </div>
         </div>
-      </div>
       )}
 
       {/* ======================================================== */}
@@ -949,11 +1152,10 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                   <button
                     type="button"
                     onClick={() => setModalStatus('pending')}
-                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
-                      modalStatus === 'pending'
-                        ? 'bg-amber-50 border-amber-300 ring-2 ring-amber-500/20 font-bold text-amber-900'
-                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                    }`}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${modalStatus === 'pending'
+                      ? 'bg-amber-50 border-amber-300 ring-2 ring-amber-500/20 font-bold text-amber-900'
+                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                      }`}
                   >
                     <AlertCircle className={`w-4 h-4 ${modalStatus === 'pending' ? 'text-amber-600' : 'text-slate-400'}`} />
                     <span>Pending</span>
@@ -963,11 +1165,10 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                   <button
                     type="button"
                     onClick={() => setModalStatus('in_progress')}
-                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
-                      modalStatus === 'in_progress'
-                        ? 'bg-blue-50 border-blue-300 ring-2 ring-blue-500/20 font-bold text-blue-900'
-                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                    }`}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${modalStatus === 'in_progress'
+                      ? 'bg-blue-50 border-blue-300 ring-2 ring-blue-500/20 font-bold text-blue-900'
+                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                      }`}
                   >
                     <PlayCircle className={`w-4 h-4 ${modalStatus === 'in_progress' ? 'text-blue-600' : 'text-slate-400'}`} />
                     <span>In Progress</span>
@@ -977,11 +1178,10 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                   <button
                     type="button"
                     onClick={() => setModalStatus('completed')}
-                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
-                      modalStatus === 'completed'
-                        ? 'bg-teal-50 border-teal-300 ring-2 ring-teal-500/20 font-bold text-teal-900'
-                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                    }`}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${modalStatus === 'completed'
+                      ? 'bg-teal-50 border-teal-300 ring-2 ring-teal-500/20 font-bold text-teal-900'
+                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                      }`}
                   >
                     <CheckCircle className={`w-4 h-4 ${modalStatus === 'completed' ? 'text-teal-600' : 'text-slate-400'}`} />
                     <span>Close (Completed)</span>
@@ -991,11 +1191,10 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                   <button
                     type="button"
                     onClick={() => setModalStatus('cancelled')}
-                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
-                      modalStatus === 'cancelled'
-                        ? 'bg-rose-50 border-rose-300 ring-2 ring-rose-500/20 font-bold text-rose-900'
-                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                    }`}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${modalStatus === 'cancelled'
+                      ? 'bg-rose-50 border-rose-300 ring-2 ring-rose-500/20 font-bold text-rose-900'
+                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                      }`}
                   >
                     <XCircle className={`w-4 h-4 ${modalStatus === 'cancelled' ? 'text-rose-600' : 'text-slate-400'}`} />
                     <span>Cancelled</span>
@@ -1076,6 +1275,203 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
           </div>
         </div>
       )}
+
+      {/* Staff Commission Modal (Admin View) */}
+      {commissionModalSession && (() => {
+        const sessId = commissionModalSession.id;
+        const sessFee = Number(commissionModalSession.consultation_fee ?? commissionModalSession.service?.price ?? 0);
+        const allPartners = Array.isArray(appointmentData?.sales_partners) ? appointmentData.sales_partners : [];
+        const sessPartners = allPartners
+          .map((sp, idx) => ({ ...sp, _idx: idx }))
+          .filter((sp) => Number(sp.session_id) === Number(sessId));
+        const commRupees = (sessFee * (parseFloat(commissionPct) || 0)) / 100;
+
+        return (
+          <div className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-200">
+              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wide">
+                    Staff&apos;s Commission &mdash; Slot #{commissionModalSession.slot_number || commissionModalSession.session_number}
+                  </h3>
+                  {/* <p className="text-xs text-slate-500 mt-0.5">
+                    {commissionModalSession.treatment_details || commissionModalSession.service?.name} (₹{sessFee.toLocaleString('en-IN', { minimumFractionDigits: 2 })})
+                  </p> */}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCommissionModalSession(null)}
+                  className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4">
+                {commissionError && (
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                    {commissionError}
+                  </div>
+                )}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCommissionMode('give')}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${commissionMode === 'give'
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                  >
+                    Give Staff&apos;s Commission
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCommissionMode('none');
+                      setNoCommissionSessions((prev) => ({ ...prev, [sessId]: true }));
+                    }}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${commissionMode === 'none'
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                  >
+                    No Staff&apos;s Commission
+                  </button>
+                </div>
+
+                {commissionMode === 'give' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end p-3.5 bg-slate-50 rounded-xl border border-slate-200">
+                    <div className="sm:col-span-6">
+                      <label className="text-[10px] font-semibold text-slate-600 block mb-1">Select Staff</label>
+                      <select
+                        value={selectedCommStaffId}
+                        onChange={(e) => setSelectedCommStaffId(e.target.value)}
+                        className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl text-slate-800"
+                      >
+                        <option value="">Select Staff...</option>
+                        {staffOptions
+                          .filter(
+                            (st) =>
+                              !sessPartners.some(
+                                (sp) =>
+                                  Number(sp.partner_id || sp.staff_id || 0) === Number(st.id) ||
+                                  (sp.name && st.name && sp.name.trim().toLowerCase() === st.name.trim().toLowerCase())
+                              )
+                          )
+                          .map((st) => (
+                          <option key={st.id} value={st.id}>
+                            {st.name} {st.staff_code ? `(${st.staff_code})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="sm:col-span-4">
+                      <label className="text-[10px] font-semibold text-slate-600 block mb-1">Service Commission (%)</label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="100"
+                        value={commissionPct}
+                        onChange={(e) => setCommissionPct(e.target.value)}
+                        placeholder="0"
+                        className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl font-mono font-bold"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <button
+                        type="button"
+                        disabled={isSavingCommission || !selectedCommStaffId}
+                        onClick={async () => {
+                          const pct = parseFloat(commissionPct) || 0;
+                          if (pct < 1) {
+                            setCommissionError('Please enter at least 1% commission.');
+                            return;
+                          }
+                          if (pct > 100) {
+                            setCommissionError('Commission percentage cannot exceed 100%.');
+                            return;
+                          }
+                          setCommissionError('');
+                          const st = staffOptions.find((x) => String(x.id) === String(selectedCommStaffId));
+                          if (!st) return;
+                          setIsSavingCommission(true);
+                          try {
+                            await adminMasterAppointmentService.addSalesPartner(appointmentData.id, {
+                              session_id: sessId,
+                              partner_type: 'staff',
+                              partner_id: st.id,
+                              name: st.name,
+                              code: st.staff_code || null,
+                              service_percentage: pct,
+                              product_percentage: 0,
+                            });
+                            toast.success('Staff commission added.');
+                            setSelectedCommStaffId('');
+                            setCommissionPct('');
+                            await fetchDetails();
+                          } catch (err) {
+                            const msg = err.response?.data?.message || 'Failed to add commission.';
+                            setCommissionError(msg);
+                            toast.error(msg);
+                          } finally {
+                            setIsSavingCommission(false);
+                          }
+                        }}
+                        className="w-full px-3 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl disabled:opacity-50 cursor-pointer"
+                      >
+                        + Add
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {sessPartners.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-bold text-slate-600">
+                      Added Staff ({sessPartners.length})
+                    </div>
+                    {sessPartners.map((sp) => (
+                      <div
+                        key={sp._idx}
+                        className="flex items-center justify-between px-3 py-2 bg-slate-50 rounded-xl border border-slate-200 text-xs"
+                      >
+                        <span className="font-semibold text-slate-800">
+                          {sp.name} ({sp.service_percentage}%)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await adminMasterAppointmentService.removeSalesPartner(appointmentData.id, sp._idx);
+                              toast.success('Removed.');
+                              await fetchDetails();
+                            } catch (err) {
+                              toast.error(err.response?.data?.message || 'Failed to remove.');
+                            }
+                          }}
+                          className="text-rose-600 hover:text-rose-700 font-bold text-[11px] cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="px-5 py-3 border-t border-slate-100 flex justify-end bg-slate-50">
+                <button
+                  type="button"
+                  onClick={() => setCommissionModalSession(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer"
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
