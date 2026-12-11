@@ -440,7 +440,7 @@ export default function AdminDashboardPage() {
       {isStaff ? (
         <div className="space-y-4 sm:space-y-5">
           {/* STAFF ROW 1: Clinical Consultations (3 Cards, col-4 / 3-col Grid with Mobile Responsive) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-4 sm:gap-5">
             {/* STAFF CARD 1: My Total Consultations */}
             <Link to="/admin/my-appointments" className="block group">
               <StatCard
@@ -491,7 +491,7 @@ export default function AdminDashboardPage() {
           </div>
 
           {/* STAFF ROW 2: Queue, Supplies & Completed (3 Cards, col-4 / 3-col Grid with Mobile Responsive) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-4 sm:gap-5">
 
             {/* STAFF CARD 6: Completed Consultations */}
             <Link to="/admin/my-appointments" className="block group">
@@ -571,7 +571,7 @@ export default function AdminDashboardPage() {
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
           {/* ADMIN ROW 1 - CARD 1: Total Registered Patients */}
           <Link to="/admin/customers" className="block group">
             <StatCard
@@ -767,7 +767,7 @@ export default function AdminDashboardPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mt-4 relative z-10">
               {/* Tile 1: Cash */}
               <div className="p-3.5 rounded-2xl bg-slate-50/70 hover:bg-white border border-slate-200/70 hover:border-emerald-200 hover:shadow-md hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group/tile">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-600 text-white flex items-center justify-center icon-3d shadow-sm shadow-emerald-500/20 group-hover/tile:scale-110 group-hover/tile:rotate-6 transition-all duration-300 shrink-0">
                       <Wallet className="w-4 h-4 drop-shadow-xs" />
@@ -779,7 +779,7 @@ export default function AdminDashboardPage() {
                       <span className="text-[10px] text-slate-400 block font-medium">Counter Desk</span>
                     </div>
                   </div>
-                  <span className="font-mono font-black text-slate-900 text-sm tabular-numbers shrink-0 ml-2 text-right">
+                  <span className="font-mono font-black text-slate-900 text-sm tabular-numbers break-all text-right">
                     ₹{(payment_modes.cash || 0).toLocaleString('en-IN')}
                   </span>
                 </div>
@@ -801,7 +801,7 @@ export default function AdminDashboardPage() {
 
               {/* Tile 2: UPI / QR */}
               <div className="p-3.5 rounded-2xl bg-slate-50/70 hover:bg-white border border-slate-200/70 hover:border-blue-200 hover:shadow-md hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group/tile">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-500 via-indigo-600 to-cyan-500 text-white flex items-center justify-center icon-3d shadow-sm shadow-blue-500/20 group-hover/tile:scale-110 group-hover/tile:-rotate-6 transition-all duration-300 shrink-0">
                       <Smartphone className="w-4 h-4 drop-shadow-xs" />
@@ -813,7 +813,7 @@ export default function AdminDashboardPage() {
                       <span className="text-[10px] text-slate-400 block font-medium">Instant Pay</span>
                     </div>
                   </div>
-                  <span className="font-mono font-black text-slate-900 text-sm tabular-numbers shrink-0 ml-2 text-right">
+                  <span className="font-mono font-black text-slate-900 text-sm tabular-numbers break-all text-right">
                     ₹{(payment_modes.upi || 0).toLocaleString('en-IN')}
                   </span>
                 </div>
@@ -835,7 +835,7 @@ export default function AdminDashboardPage() {
 
               {/* Tile 3: Card POS */}
               <div className="p-3.5 rounded-2xl bg-slate-50/70 hover:bg-white border border-slate-200/70 hover:border-indigo-200 hover:shadow-md hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group/tile">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-500 via-purple-600 to-violet-600 text-white flex items-center justify-center icon-3d shadow-sm shadow-indigo-500/20 group-hover/tile:scale-110 group-hover/tile:rotate-6 transition-all duration-300 shrink-0">
                       <CreditCard className="w-4 h-4 drop-shadow-xs" />
@@ -847,7 +847,7 @@ export default function AdminDashboardPage() {
                       <span className="text-[10px] text-slate-400 block font-medium">Terminal Swipe</span>
                     </div>
                   </div>
-                  <span className="font-mono font-black text-slate-900 text-sm tabular-numbers shrink-0 ml-2 text-right">
+                  <span className="font-mono font-black text-slate-900 text-sm tabular-numbers break-all text-right">
                     ₹{(payment_modes.card || 0).toLocaleString('en-IN')}
                   </span>
                 </div>
@@ -869,7 +869,7 @@ export default function AdminDashboardPage() {
 
               {/* Tile 4: Bank Transfer */}
               <div className="p-3.5 rounded-2xl bg-slate-50/70 hover:bg-white border border-slate-200/70 hover:border-purple-200 hover:shadow-md hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group/tile">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-purple-500 via-violet-600 to-pink-500 text-white flex items-center justify-center icon-3d shadow-sm shadow-purple-500/20 group-hover/tile:scale-110 group-hover/tile:-rotate-6 transition-all duration-300 shrink-0">
                       <Landmark className="w-4 h-4 drop-shadow-xs" />
@@ -881,7 +881,7 @@ export default function AdminDashboardPage() {
                       <span className="text-[10px] text-slate-400 block font-medium">NEFT / RTGS</span>
                     </div>
                   </div>
-                  <span className="font-mono font-black text-slate-900 text-sm tabular-numbers shrink-0 ml-2 text-right">
+                  <span className="font-mono font-black text-slate-900 text-sm tabular-numbers break-all text-right">
                     ₹{(payment_modes.bank || 0).toLocaleString('en-IN')}
                   </span>
                 </div>
