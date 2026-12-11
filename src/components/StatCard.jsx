@@ -74,6 +74,14 @@ export default function StatCard({
 
   const badgeClass = trendColor ? (trendColorClasses[trendColor] || trendColorClasses.slate) : current.badge;
 
+  const valueLength = String(displayValue ?? '').length;
+  const valueSizeClass =
+    valueLength >= 15
+      ? 'text-lg sm:text-xl xl:text-[22px]'
+      : valueLength >= 12
+        ? 'text-xl sm:text-2xl xl:text-[26px]'
+        : 'text-2xl sm:text-[26px] xl:text-3xl';
+
   return (
     <div
       className={`bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/90 shadow-2xs hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between relative overflow-hidden group min-h-[160px] ${current.border} ${className}`}
@@ -82,17 +90,20 @@ export default function StatCard({
       <div className="flex items-start justify-between gap-2.5">
         <div className="min-w-0 flex-1">
           <span
-            className="text-[11px] sm:text-xs font-bold text-slate-500 block truncate font-display leading-tight tracking-normal group-hover:text-slate-800 transition-colors"
+            className="text-[11px] sm:text-xs font-bold text-slate-500 block leading-tight tracking-normal font-display group-hover:text-slate-800 transition-colors break-words"
             title={title}
           >
             {title}
           </span>
-          <div className="text-2xl sm:text-[26px] xl:text-3xl font-black font-display text-slate-900 tracking-tight mt-1.5 tabular-numbers leading-tight group-hover:text-blue-600 transition-colors truncate">
+          <div
+            className={`${valueSizeClass} font-black font-display text-slate-900 tracking-tight mt-1.5 tabular-numbers leading-tight group-hover:text-blue-600 transition-colors break-words`}
+            title={typeof displayValue === 'string' || typeof displayValue === 'number' ? String(displayValue) : undefined}
+          >
             {displayValue}
           </div>
           {subtitle && (
             <p
-              className="text-[11px] text-slate-400 mt-1 font-medium leading-relaxed truncate"
+              className="text-[11px] text-slate-400 mt-1 font-medium leading-relaxed break-words"
               title={subtitle}
             >
               {subtitle}
@@ -110,14 +121,14 @@ export default function StatCard({
       </div>
 
       {/* Bottom Section: Real Status Pill on Left, Action Link on Right */}
-      <div className="mt-3.5 pt-3 border-t border-slate-100 flex items-center justify-between gap-1.5 min-w-0">
+      <div className="mt-3.5 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5 min-w-0">
         {trend ? (
           <span
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold border shadow-2xs font-mono shrink min-w-0 ${badgeClass}`}
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold border shadow-2xs font-mono max-w-full min-w-0 ${badgeClass}`}
             title={trend}
           >
             <span className="w-1.5 h-1.5 rounded-full bg-current opacity-80 shrink-0" />
-            <span className="truncate">{trend}</span>
+            <span className="break-words">{trend}</span>
           </span>
         ) : (
           <span className="text-[10px] sm:text-[11px] text-slate-400 font-semibold font-mono shrink-0">100% Real DB</span>

@@ -817,7 +817,7 @@ export default function SuperAdminDashboardPage() {
                 </div>
               </div>
 
-              <div className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight tabular-numbers whitespace-nowrap">
+              <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight tabular-numbers break-words leading-tight">
                 <AnimatedCounter value={summary.total_master_appointments} />
               </div>
 
@@ -854,7 +854,7 @@ export default function SuperAdminDashboardPage() {
                 </div>
               </div>
 
-              <div className="text-2xl sm:text-[28px] lg:text-3xl font-black text-slate-900 tracking-tight tabular-numbers whitespace-nowrap">
+              <div className="text-xl sm:text-2xl lg:text-[28px] font-black text-slate-900 tracking-tight tabular-numbers break-words leading-tight">
                 {formatCurrency(summary.total_inventory_valuation)}
               </div>
 
@@ -891,7 +891,7 @@ export default function SuperAdminDashboardPage() {
                 </div>
               </div>
 
-              <div className="text-2xl sm:text-[28px] lg:text-3xl font-black text-slate-900 tracking-tight tabular-numbers whitespace-nowrap">
+              <div className="text-xl sm:text-2xl lg:text-[28px] font-black text-slate-900 tracking-tight tabular-numbers break-words leading-tight">
                 {formatCurrency(summary.total_disbursed)}
               </div>
 
@@ -931,7 +931,7 @@ export default function SuperAdminDashboardPage() {
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
           {/* CARD 1: Total Booked Value */}
           <Link
             to="/superadmin/reports/appointments"
@@ -949,7 +949,7 @@ export default function SuperAdminDashboardPage() {
                 </div>
               </div>
 
-              <div className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight tabular-numbers whitespace-nowrap group-hover:text-purple-600 transition-colors">
+              <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight tabular-numbers break-words leading-tight group-hover:text-purple-600 transition-colors">
                 {formatCurrency(summary.total_booked_value ?? 0)}
               </div>
 
@@ -986,7 +986,7 @@ export default function SuperAdminDashboardPage() {
                 </div>
               </div>
 
-              <div className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight tabular-numbers whitespace-nowrap group-hover:text-emerald-600 transition-colors">
+              <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight tabular-numbers break-words leading-tight group-hover:text-emerald-600 transition-colors">
                 {formatCurrency(summary.total_collections_received ?? 0)}
               </div>
 
@@ -1023,7 +1023,7 @@ export default function SuperAdminDashboardPage() {
                 </div>
               </div>
 
-              <div className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight tabular-numbers whitespace-nowrap group-hover:text-purple-600 transition-colors">
+              <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight tabular-numbers break-words leading-tight group-hover:text-purple-600 transition-colors">
                 {formatCurrency(summary.total_staff_commission ?? 0)}
               </div>
 
@@ -1067,7 +1067,7 @@ export default function SuperAdminDashboardPage() {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
           {/* CARD 1: Today's Appointments Spotlight (3D & Animated) */}
           <div className="bg-gradient-to-br from-emerald-500 via-teal-600 to-teal-700 text-white rounded-3xl p-6 sm:p-7 shadow-lg shadow-emerald-600/25 flex flex-col justify-between relative overflow-hidden group hover:-translate-y-1.5 hover:shadow-xl hover:shadow-emerald-600/35 transition-all duration-300">
             {/* Ambient Background Glowing Orb & Animated Heartbeat */}
@@ -1361,7 +1361,7 @@ export default function SuperAdminDashboardPage() {
                     Total Valuation
                   </span>
                 </div>
-                <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight tabular-numbers whitespace-nowrap">
+                <div className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight tabular-numbers break-words leading-tight">
                   {formatCurrency(summary.total_inventory_valuation)}
                 </div>
               </div>
@@ -1568,7 +1568,7 @@ export default function SuperAdminDashboardPage() {
                 <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">
                   Total Disbursed
                 </span>
-                <div className="text-3xl sm:text-4xl font-black text-slate-900 mt-1 tracking-tight tabular-numbers whitespace-nowrap">
+                <div className="text-2xl sm:text-3xl font-black text-slate-900 mt-1 tracking-tight tabular-numbers break-words leading-tight">
                   {formatCurrency(modules.payouts?.staff_disbursed || 0)}
                 </div>
               </div>
@@ -1617,7 +1617,7 @@ export default function SuperAdminDashboardPage() {
                 <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">
                   Total Disbursed
                 </span>
-                <div className="text-3xl sm:text-4xl font-black text-slate-900 mt-1 tracking-tight tabular-numbers whitespace-nowrap">
+                <div className="text-2xl sm:text-3xl font-black text-slate-900 mt-1 tracking-tight tabular-numbers break-words leading-tight">
                   {formatCurrency(modules.payouts?.vendor_disbursed || 0)}
                 </div>
               </div>
@@ -1667,7 +1667,7 @@ export default function SuperAdminDashboardPage() {
                   <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">
                     Total Disbursed
                   </span>
-                  <div className="text-3xl sm:text-4xl font-black text-slate-900 mt-1 tracking-tight tabular-numbers whitespace-nowrap">
+                  <div className="text-2xl sm:text-3xl font-black text-slate-900 mt-1 tracking-tight tabular-numbers break-words leading-tight">
                     {formatCurrency(modules.payouts?.sales_disbursed || 0)}
                   </div>
                 </div>
