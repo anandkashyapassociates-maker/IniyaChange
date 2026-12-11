@@ -1019,12 +1019,12 @@ export default function AdminMasterAppointmentDetailsPage() {
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                {isCounselling ? 'Counselling Session Schedule' : 'Associated Clinical Sessions'}
+                {isCounselling ? 'Counselling Session Schedule' : 'Appointments'}
               </h2>
               <p className="text-xs text-slate-500">
                 {isCounselling
                   ? 'Counselling slot, assigned doctor, status, staff reassignment & reschedule controls.'
-                  : 'Each session operates independently. Reschedule is only permitted when status is Pending.'}
+                  : 'Each appointment operates independently. Reschedule is only permitted when status is Pending.'}
               </p>
             </div>
           </div>
@@ -1058,10 +1058,10 @@ export default function AdminMasterAppointmentDetailsPage() {
                 <th className="py-3 px-4 min-w-[140px]">
                   {isCounselling ? 'Counsellor / Doctor' : 'Assigned Staff'}
                 </th>
-                {!isCounselling && <th className="py-3 px-4 min-w-[140px]">Reassign Staff</th>}
-                <th className="py-3 px-4 min-w-[140px]">Executed By</th>
+                {/* {!isCounselling && <th className="py-3 px-4 min-w-[140px]">Reassign Staff</th>} */}
+                {/* <th className="py-3 px-4 min-w-[140px]">Executed By</th> */}
                 {/* {!isCounselling && <th className="py-3 px-4 min-w-[150px] text-center">Used Products</th>} */}
-                <th className="py-3 px-4 min-w-[150px]">Clinic Branch</th>
+                {/* <th className="py-3 px-4 min-w-[150px]">Clinic Branch</th> */}
                 {/* {!isCounselling && <th className="py-3 px-4 whitespace-nowrap">Commission</th>} */}
                 <th className="py-3 px-4 whitespace-nowrap">Status</th>
                 <th className="py-3 px-4 text-center whitespace-nowrap">Reassign Staff</th>
@@ -1090,7 +1090,18 @@ export default function AdminMasterAppointmentDetailsPage() {
                       </div>
                       <div className="text-slate-500 flex items-center space-x-1 mt-0.5">
                         <Clock className="w-3 h-3 text-slate-400" />
-                        <span>{ses.session_time}</span>
+                        <span>
+                          {(() => {
+                            const t = String(ses.session_time || '').trim();
+                            const m = t.match(/^(\d{1,2}):(\d{2})/);
+                            if (!m) return t;
+                            let h = parseInt(m[1], 10);
+                            const min = m[2];
+                            const ampm = h >= 12 ? 'PM' : 'AM';
+                            h = h % 12 || 12;
+                            return `${String(h).padStart(2, '0')}:${min} ${ampm}`;
+                          })()}
+                        </span>
                       </div>
                     </td>
 
@@ -1132,8 +1143,8 @@ export default function AdminMasterAppointmentDetailsPage() {
                       </div>
                     </td>
 
-                    {/* Reassign Staff */}
-                    {!isCounselling && (
+                    {/* Reassign Staff & Executed By (Hidden) */}
+                    {false && !isCounselling && (
                       <td className="py-3 px-4 text-xs whitespace-nowrap">
                         {(() => {
                           const latestReschedule = ses.reschedule_histories?.[0];
@@ -1159,7 +1170,8 @@ export default function AdminMasterAppointmentDetailsPage() {
                       </td>
                     )}
 
-                    {/* Executive By */}
+                    {/* Executive By (Hidden) */}
+                    {false && (
                     <td className="py-3 px-4 text-xs whitespace-nowrap">
                       {(() => {
                         const isHandled = ['completed', 'in_progress', 'cancelled'].includes(ses.status);
@@ -1193,6 +1205,7 @@ export default function AdminMasterAppointmentDetailsPage() {
                         );
                       })()}
                     </td>
+                    )}
 
                     {/* Used Products (Moved to separate card)
                     {!isCounselling && (
@@ -1215,7 +1228,8 @@ export default function AdminMasterAppointmentDetailsPage() {
                     )}
                     */}
 
-                    {/* Clinic Branch */}
+                    {/* Clinic Branch (Hidden) */}
+                    {false && (
                     <td className="py-3 px-4 text-xs">
                       {(() => {
                         const clinic = appointment?.clinic || ses.staff?.clinic;
@@ -1243,6 +1257,7 @@ export default function AdminMasterAppointmentDetailsPage() {
                         );
                       })()}
                     </td>
+                    )}
 
                     {/* Commission (Hidden)
                     {!isCounselling && (

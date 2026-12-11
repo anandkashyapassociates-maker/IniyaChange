@@ -33,7 +33,7 @@ import staffAppointmentService from '../../../services/staffAppointmentService';
 import { useToast } from '../../../context/ToastContext';
 import { getImageUrl } from '../../../utils/imageUrl';
 
-export default function StaffAppointmentDetailsPage() {
+export default function StaffAppointmentDetailsPage({ hideTopStatusButton = false }) {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useAdminAuth();
@@ -282,7 +282,7 @@ export default function StaffAppointmentDetailsPage() {
               <Lock className="w-3.5 h-3.5" />
               <span>Status Finalized ({session.status === 'completed' ? 'Completed' : 'Cancelled'})</span>
             </div>
-          ) : (
+          ) : !hideTopStatusButton ? (
             <button
               type="button"
               onClick={handleOpenStatusModal}
@@ -291,7 +291,7 @@ export default function StaffAppointmentDetailsPage() {
               <CheckCircle2 className="w-4 h-4" />
               <span>Update Status / Close Service</span>
             </button>
-          )}
+          ) : null}
 
           <button
             onClick={fetchDetails}
