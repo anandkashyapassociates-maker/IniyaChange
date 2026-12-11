@@ -26,6 +26,22 @@ export const adminClinicManagementService = {
   },
 
   /**
+   * Fetch staff business volume, commission, paid, and due commission metrics for the admin's clinic.
+   */
+  async getStaffBizCommission(params = {}) {
+    const response = await adminApi.get('/admin/clinic-management/staff-biz-commission', { params });
+    return response.data;
+  },
+
+  /**
+   * Fetch detailed completed-slot business volume and commission breakdown for one clinic staff member.
+   */
+  async getStaffBizCommissionDetails(id, params = {}) {
+    const response = await adminApi.get(`/admin/clinic-management/staff-biz-commission/${id}`, { params });
+    return response.data;
+  },
+
+  /**
    * Fetch paginated list of sales members for the admin's clinic.
    */
   async getSalesMembers(params = {}) {

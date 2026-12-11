@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\Admin\SellingProductController;
 use App\Http\Controllers\Api\Admin\ServiceManagementController;
 use App\Http\Controllers\Api\Admin\SessionRescheduleController;
 use App\Http\Controllers\Api\Admin\StaffAppointmentController;
+use App\Http\Controllers\Api\Admin\StaffBizCommissionController;
 use App\Http\Controllers\Api\Admin\StaffPaymentController;
 use App\Http\Controllers\Api\SuperAdmin\AdminManagementController;
 use App\Http\Controllers\Api\SuperAdmin\ClinicManagementController;
@@ -181,22 +182,22 @@ Route::prefix('superadmin')
             Route::get('/admin-report', [SuperAdminInventoryController::class, 'adminReport']);
         });
 
-        // Payout Management (Staff Payouts, Vendor Payouts, Sales Payouts, Payouts Ledger)
+        // Payout Management (Vendor Payouts active; Staff Payouts & Payouts Ledger commented out)
         Route::prefix('payouts')->group(function () {
             Route::get('/stats', [PayoutController::class, 'stats']);
-            Route::get('/staff-options', [PayoutController::class, 'staffOptions']);
+            // Route::get('/staff-options', [PayoutController::class, 'staffOptions']);
             Route::get('/vendor-options', [PayoutController::class, 'vendorOptions']);
             Route::get('/sales-options', [PayoutController::class, 'salesOptions']);
-            Route::get('/staff', [PayoutController::class, 'staffPayouts']);
-            Route::post('/staff', [PayoutController::class, 'storeStaffPayout']);
-            Route::put('/staff/{id}', [PayoutController::class, 'updateStaffPayout']);
+            // Route::get('/staff', [PayoutController::class, 'staffPayouts']);
+            // Route::post('/staff', [PayoutController::class, 'storeStaffPayout']);
+            // Route::put('/staff/{id}', [PayoutController::class, 'updateStaffPayout']);
             Route::get('/vendors', [PayoutController::class, 'vendorPayouts']);
             Route::post('/vendors', [PayoutController::class, 'storeVendorPayout']);
             Route::put('/vendors/{id}', [PayoutController::class, 'updateVendorPayout']);
             Route::get('/sales', [PayoutController::class, 'salesPayouts']);
             Route::post('/sales', [PayoutController::class, 'storeSalesPayout']);
             Route::put('/sales/{id}', [PayoutController::class, 'updateSalesPayout']);
-            Route::get('/ledger', [PayoutController::class, 'ledger']);
+            // Route::get('/ledger', [PayoutController::class, 'ledger']);
             Route::get('/{id}', [PayoutController::class, 'show']);
             Route::delete('/{id}', [PayoutController::class, 'destroy']);
         });
@@ -307,6 +308,8 @@ Route::prefix('admin')
             Route::prefix('clinic-management')->group(function () {
                 Route::get('/staff', [StaffManagementController::class, 'index']);
                 Route::get('/staff/departments', [StaffManagementController::class, 'departments']);
+                Route::get('/staff-biz-commission', [StaffBizCommissionController::class, 'index']);
+                Route::get('/staff-biz-commission/{id}', [StaffBizCommissionController::class, 'show']);
                 Route::get('/staff/{id}', [StaffManagementController::class, 'show']);
                 Route::get('/sales-members', [SalesMemberManagementController::class, 'index']);
                 Route::get('/sales-members/departments', [SalesMemberManagementController::class, 'departments']);
@@ -508,6 +511,6 @@ Route::prefix('admin')
                 Route::get('/sales-options', [PayoutController::class, 'salesOptions']);
                 Route::get('/{id}', [PayoutController::class, 'show']);
             });
-            Route::get('/payouts/ledger', [PayoutController::class, 'ledger']);
+            // Route::get('/payouts/ledger', [PayoutController::class, 'ledger']);
         });
     });

@@ -144,6 +144,50 @@ class SuperAdminDashboardController extends Controller
         $totalStaffCommission = (float) (Payout::where('payout_type', Payout::TYPE_STAFF)->sum('total_amount') ?? 0);
         $todayStaffCommission = (float) (Payout::where('payout_type', Payout::TYPE_STAFF)->whereDate('payout_date', $today)->whereIn('status', [Payout::STATUS_COMPLETED, Payout::STATUS_PARTIAL])->sum('paid_amount') ?? 0);
 
+        // Staff Business Volume (strictly completed clinical service slots only; pending slots excluded)
+        $todayStr = $today->toDateString();
+        $completedStaffSessions = AppointmentSession::with([
+            'packageService:id,slots,service_fee,per_slot_fee',
+            'service:id,price,slots,per_slot_price',
+        ])
+            ->where('status', AppointmentSession::STATUS_COMPLETED)
+            ->where(function ($q) {
+                $q->whereNotNull('executed_by_staff_id')
+                    ->orWhereNotNull('staff_id');
+            })
+            ->get([
+                'id',
+                'master_appointment_service_id',
+                'service_id',
+                'staff_id',
+                'executed_by_staff_id',
+                'consultation_fee',
+                'session_date',
+                'updated_at',
+            ]);
+
+        $totalStaffBusinessVolume = 0.0;
+        $todayStaffBusinessVolume = 0.0;
+        $completedStaffSlotsCount = 0;
+        $todayCompletedStaffSlotsCount = 0;
+
+        foreach ($completedStaffSessions as $cs) {
+            $slotVolume = $this->resolveSessionBusinessVolume($cs);
+            $totalStaffBusinessVolume += $slotVolume;
+            $completedStaffSlotsCount++;
+
+            $effDate = $cs->session_date
+                ? Carbon::parse($cs->session_date)->toDateString()
+                : ($cs->updated_at ? $cs->updated_at->toDateString() : null);
+            if ($effDate === $todayStr) {
+                $todayStaffBusinessVolume += $slotVolume;
+                $todayCompletedStaffSlotsCount++;
+            }
+        }
+
+        $totalStaffBusinessVolume = round($totalStaffBusinessVolume, 2);
+        $todayStaffBusinessVolume = round($todayStaffBusinessVolume, 2);
+
         // 8. Payout Management Metrics
         $totalPayouts = Payout::count();
         $staffPayoutsCount = Payout::where('payout_type', Payout::TYPE_STAFF)->count();
@@ -268,6 +312,10 @@ class SuperAdminDashboardController extends Controller
                 'today_collections_received' => $todayCollectionsReceived,
                 'total_staff_commission' => $totalStaffCommission,
                 'today_staff_commission' => $todayStaffCommission,
+                'total_staff_business_volume' => $totalStaffBusinessVolume,
+                'today_staff_business_volume' => $todayStaffBusinessVolume,
+                'completed_staff_slots_count' => $completedStaffSlotsCount,
+                'today_completed_staff_slots_count' => $todayCompletedStaffSlotsCount,
                 'total_payouts' => $totalPayouts,
                 'total_disbursed' => $totalDisbursed,
                 'pending_payout_liabilities' => $pendingPayoutLiabilities,
@@ -360,6 +408,10 @@ class SuperAdminDashboardController extends Controller
                     'today_collections_received' => $todayCollectionsReceived,
                     'total_staff_commission' => $totalStaffCommission,
                     'today_staff_commission' => $todayStaffCommission,
+                    'total_staff_business_volume' => $totalStaffBusinessVolume,
+                    'today_staff_business_volume' => $todayStaffBusinessVolume,
+                    'completed_staff_slots_count' => $completedStaffSlotsCount,
+                    'today_completed_staff_slots_count' => $todayCompletedStaffSlotsCount,
                     'sessions_pending' => $sessionsPending,
                     'sessions_in_progress' => $sessionsInProgress,
                     'sessions_completed' => $sessionsCompleted,
@@ -382,10 +434,10 @@ class SuperAdminDashboardController extends Controller
                     'sales_count' => $salesPayoutsCount,
                     'total_disbursed' => $totalDisbursed,
                     'pending_liabilities' => $pendingPayoutLiabilities,
-                    'staff_payouts_url' => '/superadmin/payouts/staff',
+                    // 'staff_payouts_url' => '/superadmin/payouts/staff',
                     'vendor_payouts_url' => '/superadmin/payouts/vendors',
                     'sales_payouts_url' => '/superadmin/payouts/sales',
-                    'ledger_url' => '/superadmin/payouts/ledger',
+                    // 'ledger_url' => '/superadmin/payouts/ledger',
                     'recent_payouts' => $recentPayouts,
                 ],
             ],
@@ -412,5 +464,36 @@ class SuperAdminDashboardController extends Controller
             'recent_admins' => $recentAdmins,
             'recent_activity' => $recentActivity,
         ]);
+    }
+
+    /**
+     * Resolve exact per-slot business volume for a single completed session.
+     */
+    private function resolveSessionBusinessVolume(AppointmentSession $session): float
+    {
+        if ($session->consultation_fee !== null && (float) $session->consultation_fee > 0) {
+            return round((float) $session->consultation_fee, 2);
+        }
+
+        if ($session->packageService) {
+            $pkg = $session->packageService;
+            if ($pkg->per_slot_fee !== null && (float) $pkg->per_slot_fee > 0) {
+                return round((float) $pkg->per_slot_fee, 2);
+            }
+            if ((float) ($pkg->service_fee ?? 0) > 0) {
+                return round((float) $pkg->service_fee / max(1, (int) ($pkg->slots ?? 1)), 2);
+            }
+        }
+
+        if ($session->service) {
+            if ($session->service->per_slot_price !== null && (float) $session->service->per_slot_price > 0) {
+                return round((float) $session->service->per_slot_price, 2);
+            }
+            if ((float) ($session->service->price ?? 0) > 0) {
+                return round((float) $session->service->price / max(1, (int) ($session->service->slots ?? 1)), 2);
+            }
+        }
+
+        return 0.0;
     }
 }
