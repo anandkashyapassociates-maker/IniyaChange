@@ -309,11 +309,19 @@ class AdminDashboardController extends Controller
             }
             $effectiveCommission = round((float) ($s->staff_commission ?? 0) + $partnerComm, 2);
 
+            $master = $s->masterAppointment;
+            $isCounselling = $master?->booking_type === 'counselling'
+                || str_starts_with((string) ($master?->appointment_number ?? ''), 'CNS-');
+
             return [
                 'id' => $s->id,
                 'master_appointment_id' => $s->master_appointment_id,
-                'appointment_number' => $s->masterAppointment?->appointment_number ?? '',
+                'appointment_number' => $master?->appointment_number ?? '',
+                'booking_type' => $isCounselling ? 'counselling' : 'appointment',
                 'session_number' => $s->session_number,
+                'slot_number' => $s->slot_number,
+                'package_slots' => $s->packageService?->slots ?? $s->service?->slots,
+                'slots_consumed' => $s->resolveSlotsConsumed(),
                 'time' => $formattedTime,
                 'date' => $formattedDate,
                 'is_today' => $isToday,
@@ -328,6 +336,9 @@ class AdminDashboardController extends Controller
                 'fee' => (float) ($s->consultation_fee ?? $s->service?->price ?? $s->payment_amount ?? 0),
                 'payment_amount' => (float) ($s->payment_amount ?? 0),
                 'payment_mode' => $s->payment_mode ?? '',
+                'master_payment_status' => $master?->payment_status ?? 'unpaid',
+                'master_total_paid' => (float) ($master?->total_paid ?? 0),
+                'master_balance' => (float) ($master?->balance_remaining ?? 0),
                 'staff_commission' => $effectiveCommission,
             ];
         });
@@ -437,9 +448,12 @@ class AdminDashboardController extends Controller
         $completedSessions = (clone $sessionsQuery)->where('status', AppointmentSession::STATUS_COMPLETED)->count();
         $cancelledSessions = (clone $sessionsQuery)->where('status', AppointmentSession::STATUS_CANCELLED)->count();
 
-        // Upcoming active consultations
+        // Upcoming active consultations (including today) & strictly future scheduled appointments
         $upcomingSessionsCount = (clone $sessionsQuery)->where('session_date', '>=', $todayStr)
             ->whereIn('status', [AppointmentSession::STATUS_PENDING, AppointmentSession::STATUS_IN_PROGRESS])
+            ->count();
+        $futureUpcomingSessionsCount = (clone $sessionsQuery)->whereDate('session_date', '>', $todayStr)
+            ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
             ->count();
 
         $nonCancelledSessions = $completedSessions + $pendingSessions + $inProgressSessions;
@@ -874,10 +888,13 @@ class AdminDashboardController extends Controller
 
         // 8. Live OPD Schedule Feed (Fetch top entries across each tab so Active/Pending/Closed tabs never show false empty)
         $baseScheduleQuery = AppointmentSession::with([
+            'masterAppointment:id,appointment_number,booking_type,customer_id,appointment_fees',
             'masterAppointment.customer:id,name,mobile,email,gender,age',
-            'masterAppointment.payments:id,master_appointment_id,sales_partner_commissions',
+            'masterAppointment.payments:id,master_appointment_id,amount,service_discount,product_discount,payment_mode,sales_partner_commissions',
+            'masterAppointment.sessions:id,master_appointment_id,payment_amount',
             'staff:id,staff_code,name,department',
-            'service:id,name,price',
+            'service:id,name,price,slots,per_slot_price',
+            'packageService:id,slots,service_fee,per_slot_fee',
         ])
             ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
             ->whereHas('masterAppointment', function ($mq) use ($clinicId) {
@@ -928,6 +945,7 @@ class AdminDashboardController extends Controller
                 'today_active_sessions' => $todayActiveSessionsCount,
                 'today_completed_sessions' => $todayCompletedSessionsCount,
                 'upcoming_appointments' => $upcomingSessionsCount,
+                'future_upcoming_sessions' => $futureUpcomingSessionsCount,
                 'pending_sessions' => $pendingSessions,
                 'in_progress_sessions' => $inProgressSessions,
                 'completed_sessions' => $completedSessions,
