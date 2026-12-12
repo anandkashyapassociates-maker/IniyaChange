@@ -170,16 +170,38 @@ class MasterAppointmentController extends Controller
             $appt->total_sessions_count = $sessions->count();
             $appt->pending_sessions_count = $sessions->where('status', AppointmentSession::STATUS_PENDING)->count();
             $appt->in_progress_sessions_count = $sessions->where('status', AppointmentSession::STATUS_IN_PROGRESS)->count();
-            $appt->completed_sessions_count = $sessions->where('status', AppointmentSession::STATUS_COMPLETED)->count();
+            $appt->completed_sessions_count = $sessions
+                ->where('status', AppointmentSession::STATUS_COMPLETED)
+                ->sum(function ($ses) use ($packageServices) {
+                    $pkgSvc = $ses->master_appointment_service_id
+                        ? $packageServices->firstWhere('id', $ses->master_appointment_service_id)
+                        : null;
+                    $perSlot = $pkgSvc?->per_slot_fee !== null
+                        ? (float) $pkgSvc->per_slot_fee
+                        : ($ses->service?->per_slot_price !== null
+                            ? (float) $ses->service->per_slot_price
+                            : 0.0);
+                    if ($perSlot > 0 && (float) ($ses->consultation_fee ?? 0) > $perSlot) {
+                        return max(1, (int) round((float) $ses->consultation_fee / $perSlot));
+                    }
+                    return 1;
+                });
             $appt->cancelled_sessions_count = $sessions->where('status', AppointmentSession::STATUS_CANCELLED)->count();
 
             $activeSessionsCount = $sessions->where('status', '!=', AppointmentSession::STATUS_CANCELLED)->count();
             if ($packageServices->isNotEmpty()) {
                 $totalPurchasedSlots = (int) $packageServices->sum(fn ($ps) => max(1, (int) ($ps->slots ?? 1)));
+                $scheduledPackageSlots = (int) $packageServices->sum(function ($ps) use ($sessions) {
+                    $psTotal = max(1, (int) ($ps->slots ?? 1));
+                    $activeForPs = $sessions
+                        ->where('master_appointment_service_id', $ps->id)
+                        ->where('status', '!=', AppointmentSession::STATUS_CANCELLED);
+                    return min($psTotal, max($activeForPs->count(), (int) ($activeForPs->max('slot_number') ?? 0)));
+                });
                 $closedSessionsCount = $appt->completed_sessions_count + $appt->cancelled_sessions_count;
                 $appt->total_purchased_slots = $totalPurchasedSlots;
-                $appt->scheduled_slots_count = $activeSessionsCount;
-                $appt->remaining_slots_count = max(0, $totalPurchasedSlots - $activeSessionsCount);
+                $appt->scheduled_slots_count = $scheduledPackageSlots;
+                $appt->remaining_slots_count = max(0, $totalPurchasedSlots - $scheduledPackageSlots);
                 $appt->is_running_package = $sessions->isEmpty()
                     || $appt->pending_sessions_count > 0
                     || $appt->in_progress_sessions_count > 0
@@ -1037,28 +1059,30 @@ class MasterAppointmentController extends Controller
         //     ], 422);
         // }
 
-        if ($master->booking_type !== 'counselling' && $sessions->count() > 0) {
-            $completedServiceFees = (float) $sessions->where('status', '!=', 'cancelled')->sum(
-                fn ($s) => (float) ($s->consultation_fee ?? $s->service?->price ?? 0.0)
-            );
-            $completedServicePaid = (float) $sessions->where('status', '!=', 'cancelled')->sum(
-                fn ($s) => (float) ($s->payment_amount ?? 0.0)
-            );
-            $completedServiceRemaining = max(0.0, round($completedServiceFees - $completedServicePaid, 2));
-            $reqServiceSettled = (float) ($validated['service_amount'] ?? $validated['amount'] ?? 0) + (float) ($validated['service_discount'] ?? 0);
-            if ($reqServiceSettled > $completedServiceRemaining + 0.009) {
-                return response()->json([
-                    'success' => false,
-                    'message' => "Payment cannot exceed the remaining balance of completed services (₹{$completedServiceRemaining}).",
-                ], 422);
-            }
-        }
+        // if ($master->booking_type !== 'counselling' && $sessions->count() > 0) {
+        //     $completedServiceFees = (float) $sessions->where('status', '!=', 'cancelled')->sum(
+        //         fn ($s) => (float) ($s->consultation_fee ?? $s->service?->price ?? 0.0)
+        //     );
+        //     $completedServicePaid = (float) $sessions->where('status', '!=', 'cancelled')->sum(
+        //         fn ($s) => (float) ($s->payment_amount ?? 0.0)
+        //     );
+        //     $completedServiceRemaining = max(0.0, round($completedServiceFees - $completedServicePaid, 2));
+        //     $reqServiceSettled = (float) ($validated['service_amount'] ?? $validated['amount'] ?? 0) + (float) ($validated['service_discount'] ?? 0);
+        //     if ($reqServiceSettled > $completedServiceRemaining + 0.009) {
+        //         return response()->json([
+        //             'success' => false,
+        //             'message' => "Payment cannot exceed the remaining balance of completed services (₹{$completedServiceRemaining}).",
+        //         ], 422);
+        //     }
+        // }
         $products = $master->products()->orderBy('id')->get();
 
-        $totalServiceFees = (float) $sessions->sum(fn ($s) => (float) ($s->consultation_fee ?? $s->service?->price ?? 0.0));
         $totalProductFees = (float) $products->sum(fn ($ap) => (float) ($ap->total_price ?? 0.0));
+        $totalServiceFees = max(0.0, round($totalFees - $totalProductFees, 2));
 
-        $previousServiceSettled = (float) $sessions->sum(fn ($s) => (float) ($s->payment_amount ?? 0.0));
+        $previousSessionSettled = (float) $sessions->sum(fn ($s) => (float) ($s->payment_amount ?? 0.0));
+        $previousPaymentServiceSettled = (float) $master->payments()->sum(DB::raw('COALESCE(service_amount, amount, 0) + COALESCE(service_discount, 0)'));
+        $previousServiceSettled = max($previousSessionSettled, $previousPaymentServiceSettled);
         $previousProductSettled = (float) $products->sum(fn ($ap) => (float) ($ap->paid_amount ?? 0.0));
 
         $serviceBalanceBefore = max(0.0, round($totalServiceFees - $previousServiceSettled, 2));

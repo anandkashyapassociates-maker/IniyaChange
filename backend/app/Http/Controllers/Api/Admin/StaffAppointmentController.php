@@ -160,7 +160,7 @@ class StaffAppointmentController extends Controller
 
         // Find the session actively assigned to or executed by this staff member (or within admin's clinic)
         $sessionQuery = $isAdmin
-            ? AppointmentSession::whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $user->clinic_id))
+            ? AppointmentSession::whereHas('masterAppointment', fn($mq) => $mq->where('clinic_id', $user->clinic_id))
             : AppointmentSession::forStaff($user->id);
 
         $session = $sessionQuery
@@ -175,7 +175,7 @@ class StaffAppointmentController extends Controller
                             $sq->with([
                                 'staff:id,staff_code,name,department,designation,mobile',
                                 'executedBy:id,staff_code,name,department,designation,mobile',
-                                'service:id,service_category_id,name,price',
+                                'service:id,service_category_id,name,price,slots,per_slot_price',
                                 'service.category:id,name',
                                 'inventoryProduct:id,product_name,business_unit',
                             ])->orderBy('session_number');
@@ -184,7 +184,7 @@ class StaffAppointmentController extends Controller
                 },
                 'staff:id,staff_code,name,department,designation,mobile',
                 'executedBy:id,staff_code,name,department,designation,mobile',
-                'service:id,service_category_id,name,price',
+                'service:id,service_category_id,name,price,slots,per_slot_price',
                 'service.category:id,name',
                 'inventoryProduct:id,product_name,business_unit',
                 'rescheduleHistories',
@@ -258,7 +258,7 @@ class StaffAppointmentController extends Controller
         }
 
         $sessionQuery = $isAdmin
-            ? AppointmentSession::whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $user->clinic_id))
+            ? AppointmentSession::whereHas('masterAppointment', fn($mq) => $mq->where('clinic_id', $user->clinic_id))
             : AppointmentSession::forStaff($user->id);
 
         $session = $sessionQuery
@@ -317,6 +317,7 @@ class StaffAppointmentController extends Controller
 
         $validated = $request->validate([
             'status' => ['required', Rule::in(AppointmentSession::ALL_STATUSES)],
+            'slot_number' => ['nullable', 'integer', 'min:1'],
             'payment_amount' => ['nullable', 'numeric', 'min:0'],
             'payment_date' => ['nullable', 'date'],
             'payment_mode' => ['nullable', 'string', 'max:50'],
@@ -328,7 +329,7 @@ class StaffAppointmentController extends Controller
             $master = $session->masterAppointment;
             if ($master && $master->booking_type !== 'counselling') {
                 $partners = is_array($master->sales_partners) ? $master->sales_partners : [];
-                $hasSessionPartner = collect($partners)->contains(fn ($sp) => (int) ($sp['session_id'] ?? 0) === (int) $session->id);
+                $hasSessionPartner = collect($partners)->contains(fn($sp) => (int) ($sp['session_id'] ?? 0) === (int) $session->id);
                 if (! $hasSessionPartner && ! $request->boolean('no_commission')) {
                     return response()->json([
                         'message' => 'Please click "Add Commission" for this service to select Give Staff\'s Commission or No Staff\'s Commission.',
@@ -337,9 +338,27 @@ class StaffAppointmentController extends Controller
             }
         }
 
+        $bookedSlot = max(1, (int) ($session->slot_number ?? 1));
+        $svcTotalSlots = (int) ($session->service?->slots ?? 1);
+        $svcMaxSlots = max($bookedSlot, $svcTotalSlots);
+        $targetSlot = isset($validated['slot_number'])
+            ? max($bookedSlot, min($svcMaxSlots, (int) $validated['slot_number']))
+            : $bookedSlot;
+        $slotsCompleted = max(1, $targetSlot - $bookedSlot + 1);
+        $perSlotFee = $session->service?->per_slot_price !== null
+            ? (float) $session->service->per_slot_price
+            : ($svcTotalSlots > 1 && $session->service?->price
+                ? ((float) $session->service->price / $svcTotalSlots)
+                : (float) ($session->consultation_fee ?? $session->service?->price ?? 0));
+        $slotFee = round($perSlotFee * $slotsCompleted, 2);
+
         $updateData = [
             'status' => $validated['status'],
+            'slot_number' => $targetSlot,
         ];
+        if ($slotsCompleted > 1) {
+            $updateData['consultation_fee'] = $slotFee;
+        }
 
         if (in_array($validated['status'], [
             AppointmentSession::STATUS_IN_PROGRESS,
@@ -364,10 +383,10 @@ class StaffAppointmentController extends Controller
 
         $session->update($updateData);
 
-        // Credit Biz Volume to assigned staff when a slot is completed/closed
+        // Credit Biz Volume to assigned staff when a slot is completed/closed (scaled by slots completed)
         if ($validated['status'] === AppointmentSession::STATUS_COMPLETED && (float) ($session->biz_volume ?? 0) <= 0) {
             $master = $session->masterAppointment;
-            $slotFee = (float) ($session->consultation_fee ?? $session->service?->price ?? 0);
+
             $partners = is_array($master?->sales_partners) ? $master->sales_partners : [];
             $totalSessionBiz = 0.0;
 
@@ -392,7 +411,7 @@ class StaffAppointmentController extends Controller
             'success' => true,
             'message' => "Session status updated to '{$validated['status']}' successfully.",
             'session' => $session->fresh([
-                'service:id,service_category_id,name,price',
+                'service:id,service_category_id,name,price,slots,per_slot_price',
                 'service.category:id,name',
                 'executedBy:id,name,staff_code,department',
                 'inventoryProduct:id,product_name,business_unit',
@@ -416,7 +435,7 @@ class StaffAppointmentController extends Controller
         }
 
         $sessionQuery = $isAdmin
-            ? AppointmentSession::whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $user->clinic_id))
+            ? AppointmentSession::whereHas('masterAppointment', fn($mq) => $mq->where('clinic_id', $user->clinic_id))
             : AppointmentSession::forStaff($user->id);
 
         $session = $sessionQuery
@@ -509,7 +528,7 @@ class StaffAppointmentController extends Controller
             'image' => $session->image,
             'image_url' => $session->image_url,
             'session' => $session->fresh([
-                'service:id,service_category_id,name,price',
+                'service:id,service_category_id,name,price,slots,per_slot_price',
                 'service.category:id,name',
                 'executedBy:id,name,staff_code,department',
                 'inventoryProduct:id,product_name,business_unit',
@@ -565,7 +584,7 @@ class StaffAppointmentController extends Controller
         ]);
 
         $sessionQuery = $isAdmin
-            ? AppointmentSession::whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $user->clinic_id))
+            ? AppointmentSession::whereHas('masterAppointment', fn($mq) => $mq->where('clinic_id', $user->clinic_id))
             : AppointmentSession::forStaff($user->id);
 
         $session = $sessionQuery
@@ -587,6 +606,13 @@ class StaffAppointmentController extends Controller
         $catName = $product->category?->name ?? '';
         if (! in_array($catType, ['Consumables Fillers', 'Consumable'], true) && $catName !== 'Consumables Fillers') {
             return response()->json(['message' => 'Only Consumables Fillers products can be used here.'], 422);
+        }
+
+        $used = is_array($session->used_products) ? $session->used_products : [];
+        if (collect($used)->contains(fn ($item) => (int) ($item['product_id'] ?? 0) === (int) $product->id)) {
+            return response()->json([
+                'message' => "{$product->product_name} is already added to this appointment.",
+            ], 422);
         }
 
         $qty = (int) $validated['quantity'];
@@ -637,12 +663,17 @@ class StaffAppointmentController extends Controller
     public function removeUsedProduct(Request $request, string|int $id, int $index): JsonResponse
     {
         $user = $request->user();
-        $staff = $user instanceof \App\Models\Staff ? $user : null;
-        if (! $staff) {
-            return response()->json(['message' => 'Access restricted to staff members only.'], 403);
+        $isStaff = $user instanceof \App\Models\Staff;
+        $isAdmin = $user instanceof \App\Models\Admin;
+        if (! $isStaff && ! $isAdmin) {
+            return response()->json(['message' => 'Access restricted to staff or admin members only.'], 403);
         }
 
-        $session = AppointmentSession::forStaff($staff->id)
+        $sessionQuery = $isAdmin
+            ? AppointmentSession::whereHas('masterAppointment', fn($mq) => $mq->where('clinic_id', $user->clinic_id))
+            : AppointmentSession::forStaff($user->id);
+
+        $session = $sessionQuery
             ->where(function ($q) use ($id) {
                 $q->where('id', $id)->orWhere('master_appointment_id', $id);
             })
@@ -682,7 +713,7 @@ class StaffAppointmentController extends Controller
                     'quantity' => $restoreQty,
                     'previous_quantity' => $beforeQty,
                     'new_quantity' => $product->quantity,
-                    'notes' => "Restored from Session #{$session->session_number} by {$staff->name}",
+                    'notes' => "Restored from Session #{$session->session_number} by {$user->name}",
                 ]);
             }
         }

@@ -82,6 +82,9 @@ export default function AdminAppointmentCollectionPage() {
   const totalServiceFees = useMemo(() => {
     if (!appointment) return 0;
     if (sessions.length > 0) {
+      if (Number(appointment.appointment_fees || 0) > 0) {
+        return Number(appointment.appointment_fees);
+      }
       return sessions.reduce((acc, s) => {
         const p = s.consultation_fee ?? s.service?.price ?? s.payment_amount ?? 0;
         return acc + Number(p || 0);
@@ -119,40 +122,24 @@ export default function AdminAppointmentCollectionPage() {
   }, [appointment]);
 
   const serviceSettledSoFar = useMemo(() => {
+    if (totalPaid + totalDiscount > 0) {
+      return totalPaid + totalDiscount;
+    }
     if (sessions.length > 0) {
       return sessions.reduce((acc, s) => acc + Number(s.payment_amount || 0), 0);
     }
-    return totalPaid + totalDiscount;
+    return 0;
   }, [sessions, totalPaid, totalDiscount]);
 
   const serviceBalanceRemaining = useMemo(() => {
-    if (sessions.length > 0) {
-      const completedSess = sessions.filter((s) => s.status !== 'cancelled');
-      const compFees = completedSess.reduce(
-        (acc, s) => acc + Number(s.consultation_fee ?? s.service?.price ?? s.payment_amount ?? 0),
-        0
-      );
-      const compPaid = completedSess.reduce((acc, s) => acc + Number(s.payment_amount || 0), 0);
-      return Math.max(0, Number((compFees - compPaid).toFixed(2)));
-    }
     return Math.max(0, Number((totalServiceFees - serviceSettledSoFar).toFixed(2)));
-  }, [sessions, totalServiceFees, serviceSettledSoFar]);
+  }, [totalServiceFees, serviceSettledSoFar]);
 
   const balanceRemaining = serviceBalanceRemaining;
 
   const computeServiceBalance = (appt) => {
     if (!appt) return 0;
-    const sess = Array.isArray(appt.sessions) ? appt.sessions : [];
-    let serviceFee = Number(appt.appointment_fees || 0);
-    if (sess.length > 0) {
-      const completedSess = sess.filter((s) => s.status !== 'cancelled');
-      serviceFee = completedSess.reduce(
-        (acc, s) => acc + Number(s.consultation_fee ?? s.service?.price ?? s.payment_amount ?? 0),
-        0
-      );
-      const servicePaid = completedSess.reduce((acc, s) => acc + Number(s.payment_amount || 0), 0);
-      return Math.max(0, Number((serviceFee - servicePaid).toFixed(2)));
-    }
+    const serviceFee = Number(appt.appointment_fees || 0);
     const paid = Number(appt.total_paid || 0) + Number(appt.total_discount || 0);
     return Math.max(0, Number((serviceFee - paid).toFixed(2)));
   };
@@ -1814,7 +1801,26 @@ export default function AdminAppointmentCollectionPage() {
         const getSessionFeeById = (sid) => {
           if (!sid) return apptFees;
           const sess = sessions.find((s) => Number(s.id) === Number(sid));
-          return sess ? Number(sess.consultation_fee ?? sess.service?.price ?? 0) : apptFees;
+          if (!sess) return apptFees;
+          const sameSvcSessions = sessions.filter((s) => {
+            if (sess.master_appointment_service_id && s.master_appointment_service_id) {
+              return Number(s.master_appointment_service_id) === Number(sess.master_appointment_service_id);
+            }
+            if (sess.service_id && s.service_id) {
+              return Number(s.service_id) === Number(sess.service_id);
+            }
+            return Number(s.id) === Number(sid);
+          });
+          const completedForSvc = sameSvcSessions.filter(
+            (s) => String(s.status || '').toLowerCase() === 'completed'
+          );
+          if (completedForSvc.length > 0) {
+            return completedForSvc.reduce(
+              (sum, s) => sum + Number(s.consultation_fee ?? s.service?.price ?? 0),
+              0
+            );
+          }
+          return Number(sess.consultation_fee ?? sess.service?.price ?? 0);
         };
 
         const getSessionLabelById = (sid) => {
@@ -1889,9 +1895,18 @@ export default function AdminAppointmentCollectionPage() {
 
         sessions.forEach((s) => {
           if (s.status !== 'completed') return;
-          const hasEntry = Array.from(partnerMap.values()).some(
-            (r) => Number(r.sessionId) === Number(s.id)
-          );
+          const hasEntry = Array.from(partnerMap.values()).some((r) => {
+            if (Number(r.sessionId) === Number(s.id)) return true;
+            const rSess = sessions.find((xs) => Number(xs.id) === Number(r.sessionId));
+            if (!rSess) return false;
+            if (s.master_appointment_service_id && rSess.master_appointment_service_id) {
+              return Number(s.master_appointment_service_id) === Number(rSess.master_appointment_service_id);
+            }
+            if (s.service_id && rSess.service_id) {
+              return Number(s.service_id) === Number(rSess.service_id);
+            }
+            return false;
+          });
           if (!hasEntry) {
             const sName = s.service?.name || s.treatment_details || `Session #${s.session_number}`;
             partnerMap.set(`none:${s.id}`, {

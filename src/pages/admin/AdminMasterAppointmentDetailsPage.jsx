@@ -362,7 +362,19 @@ export default function AdminMasterAppointmentDetailsPage() {
   const primarySession = sessions[0] || null;
 
   const totalPurchasedSlots = packageServices.reduce((acc, ps) => acc + Math.max(1, Number(ps.slots || 1)), 0);
-  const totalScheduledSlots = sessions.filter((s) => s.status !== 'cancelled').length;
+  const totalScheduledSlots = packageServices.length > 0
+    ? packageServices.reduce((acc, ps) => {
+        const psTotal = Math.max(1, Number(ps.slots || 1));
+        const activeForPs = sessions.filter(
+          (s) => Number(s.master_appointment_service_id) === Number(ps.id) && s.status !== 'cancelled'
+        );
+        const usedForPs = Math.min(
+          psTotal,
+          Math.max(activeForPs.length, ...activeForPs.map((s) => Number(s.slot_number || 0)))
+        );
+        return acc + usedForPs;
+      }, 0)
+    : sessions.filter((s) => s.status !== 'cancelled').length;
 
   const computedPackageFee = packageServices.length > 0
     ? packageServices.reduce((acc, ps) => acc + Number(ps.service_fee ?? ps.service?.price ?? 0), 0) +
@@ -694,7 +706,10 @@ export default function AdminMasterAppointmentDetailsPage() {
                     (s) => Number(s.master_appointment_service_id) === Number(ps.id) && s.status !== 'cancelled'
                   );
                   const totalSlots = Math.max(1, Number(ps.slots || 1));
-                  const usedSlots = activeForSvc.length;
+                  const usedSlots = Math.min(
+                    totalSlots,
+                    Math.max(activeForSvc.length, ...activeForSvc.map((s) => Number(s.slot_number || 0)))
+                  );
                   const remainingSlots = Math.max(0, totalSlots - usedSlots);
                   const pct = Math.min(100, Math.round((usedSlots / totalSlots) * 100));
 
@@ -773,7 +788,26 @@ export default function AdminMasterAppointmentDetailsPage() {
         const getSessionFeeById = (sid) => {
           if (!sid) return apptFees;
           const sess = sessions.find((s) => Number(s.id) === Number(sid));
-          return sess ? Number(sess.consultation_fee ?? sess.service?.price ?? 0) : apptFees;
+          if (!sess) return apptFees;
+          const sameSvcSessions = sessions.filter((s) => {
+            if (sess.master_appointment_service_id && s.master_appointment_service_id) {
+              return Number(s.master_appointment_service_id) === Number(sess.master_appointment_service_id);
+            }
+            if (sess.service_id && s.service_id) {
+              return Number(s.service_id) === Number(sess.service_id);
+            }
+            return Number(s.id) === Number(sid);
+          });
+          const completedForSvc = sameSvcSessions.filter(
+            (s) => String(s.status || '').toLowerCase() === 'completed'
+          );
+          if (completedForSvc.length > 0) {
+            return completedForSvc.reduce(
+              (sum, s) => sum + Number(s.consultation_fee ?? s.service?.price ?? 0),
+              0
+            );
+          }
+          return Number(sess.consultation_fee ?? sess.service?.price ?? 0);
         };
 
         const getSessionLabelById = (sid) => {
@@ -846,12 +880,21 @@ export default function AdminMasterAppointmentDetailsPage() {
           });
         });
 
-        // Add "No Staff Commission" row only for completed sessions that have no commission entries
+        // Add "No Staff Commission" row only for completed services that have no commission entries
         sessions.forEach((s) => {
           if (s.status !== 'completed') return;
-          const hasEntry = Array.from(partnerMap.values()).some(
-            (r) => Number(r.sessionId) === Number(s.id)
-          );
+          const hasEntry = Array.from(partnerMap.values()).some((r) => {
+            if (Number(r.sessionId) === Number(s.id)) return true;
+            const rSess = sessions.find((xs) => Number(xs.id) === Number(r.sessionId));
+            if (!rSess) return false;
+            if (s.master_appointment_service_id && rSess.master_appointment_service_id) {
+              return Number(s.master_appointment_service_id) === Number(rSess.master_appointment_service_id);
+            }
+            if (s.service_id && rSess.service_id) {
+              return Number(s.service_id) === Number(rSess.service_id);
+            }
+            return false;
+          });
           if (!hasEntry) {
             const sName = s.service?.name || s.treatment_details || `Session #${s.session_number}`;
             partnerMap.set(`none:${s.id}`, {
@@ -1371,8 +1414,16 @@ export default function AdminMasterAppointmentDetailsPage() {
                         <button
                           type="button"
                           onClick={() => setHistorySession(ses)}
-                          title="View Session Reschedule & Reassign History"
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-600 bg-slate-50 hover:bg-slate-100 hover:text-slate-900 border border-slate-200 rounded-xl transition-all cursor-pointer whitespace-nowrap shadow-xs"
+                          disabled={!isPending}
+                          title={
+                            isPending
+                              ? 'View Session Reschedule & Reassign History'
+                              : `History locked: Status is ${ses.status}`
+                          }
+                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-xl border transition-all whitespace-nowrap shadow-xs ${isPending
+                            ? 'text-slate-600 bg-slate-50 hover:bg-slate-100 hover:text-slate-900 border-slate-200 cursor-pointer'
+                            : 'text-slate-400 bg-slate-100 border-slate-200 cursor-not-allowed opacity-60'
+                            }`}
                         >
                           <History className="w-3.5 h-3.5 text-slate-400" />
                           <span>History</span>

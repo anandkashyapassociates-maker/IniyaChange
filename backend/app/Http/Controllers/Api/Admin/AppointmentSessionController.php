@@ -61,10 +61,11 @@ class AppointmentSessionController extends Controller
                 ->where('master_appointment_id', $master->id)
                 ->firstOrFail();
 
-            $activeCount = $master->sessions()
+            $existingActive = $master->sessions()
                 ->where('master_appointment_service_id', $pkgService->id)
                 ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
-                ->count();
+                ->get(['id', 'slot_number']);
+            $activeCount = max($existingActive->count(), (int) ($existingActive->max('slot_number') ?? 0));
             if ($activeCount >= $pkgService->slots) {
                 throw ValidationException::withMessages([
                     'master_appointment_service_id' => ['All '.$pkgService->slots.' slot(s) for this package service are already scheduled.'],
@@ -511,7 +512,7 @@ class AppointmentSessionController extends Controller
                     ->where('master_appointment_service_id', $psId)
                     ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
                     ->get();
-                $activeCount = $existingActive->count();
+                $activeCount = max($existingActive->count(), (int) ($existingActive->max('slot_number') ?? 0));
                 $remaining = max(0, (int) $pkgSvc->slots - $activeCount);
 
                 if ($incomingCount > $remaining) {

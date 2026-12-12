@@ -74,6 +74,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
   const [isSavingCommission, setIsSavingCommission] = useState(false);
   const [commissionError, setCommissionError] = useState('');
   const [noCommissionSessions, setNoCommissionSessions] = useState({});
+  const [slotNumber, setSlotNumber] = useState('');
 
   useEffect(() => {
     if (!hideTopStatusButton) return;
@@ -167,6 +168,11 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
       const payload = {
         status: modalStatus,
       };
+
+      const activeSlotVal = Number(slotNumber || sessionData?.slot_number || 1);
+      if (activeSlotVal > 0) {
+        payload.slot_number = activeSlotVal;
+      }
 
       if (paymentNotes && paymentNotes.trim()) {
         payload.payment_notes = paymentNotes.trim();
@@ -604,9 +610,25 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                       />
                     </div>
                     <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
-                      {consumableProducts
-                        .filter((p) => !productSearch.trim() || p.product_name.toLowerCase().includes(productSearch.toLowerCase()))
-                        .map((p) => (
+                      {(() => {
+                        const usedProductIds = new Set(
+                          (Array.isArray(session.used_products) ? session.used_products : []).map((up) => Number(up.product_id))
+                        );
+                        const filteredProducts = consumableProducts.filter(
+                          (p) =>
+                            !usedProductIds.has(Number(p.id)) &&
+                            (!productSearch.trim() || p.product_name.toLowerCase().includes(productSearch.toLowerCase()))
+                        );
+                        if (filteredProducts.length === 0) {
+                          return (
+                            <div className="p-3 text-center text-[11px] text-slate-400">
+                              {consumableProducts.length > 0 && consumableProducts.every((p) => usedProductIds.has(Number(p.id)))
+                                ? 'All available products have already been added.'
+                                : 'No Consumables Fillers products found.'}
+                            </div>
+                          );
+                        }
+                        return filteredProducts.map((p) => (
                           <button
                             key={p.id}
                             type="button"
@@ -622,10 +644,8 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                               Stock: {p.quantity} {p.business_unit || ''}
                             </span>
                           </button>
-                        ))}
-                      {consumableProducts.filter((p) => !productSearch.trim() || p.product_name.toLowerCase().includes(productSearch.toLowerCase())).length === 0 && (
-                        <div className="p-3 text-center text-[11px] text-slate-400">No Consumables Fillers products found.</div>
-                      )}
+                        ));
+                      })()}
                     </div>
                   </div>
                 )}
@@ -771,13 +791,15 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                   type="number"
                   min={bookedSlot}
                   max={totalSlots}
-                  defaultValue={bookedSlot}
+                  value={slotNumber || String(bookedSlot)}
                   onChange={(e) => {
                     const val = parseInt(e.target.value, 10);
-                    if (!isNaN(val)) {
-                      if (val < bookedSlot) e.target.value = String(bookedSlot);
-                      if (val > totalSlots) e.target.value = String(totalSlots);
+                    if (isNaN(val)) {
+                      setSlotNumber(String(bookedSlot));
+                      return;
                     }
+                    const clamped = Math.min(totalSlots, Math.max(bookedSlot, val));
+                    setSlotNumber(String(clamped));
                   }}
                   className="w-20 px-2.5 py-1.5 text-center text-xs font-bold font-mono bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20"
                 />
@@ -849,7 +871,18 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                 {appointmentData.sessions
                   .filter((s) => Number(s.id) === Number(session.id))
                   .map((s) => {
-                    const fee = Number(s.consultation_fee ?? s.service?.price ?? 0);
+                    const bookedSlot = Number(s.slot_number || 1);
+                    const activeSlots = Number(slotNumber || bookedSlot);
+                    const svcSlots = Number(s.service?.slots || session.service?.slots || 1);
+                    const perSlotFee = s.service?.per_slot_price !== undefined && s.service?.per_slot_price !== null
+                      ? Number(s.service.per_slot_price)
+                      : svcSlots > 1 && s.service?.price
+                        ? Number(s.service.price) / svcSlots
+                        : Number(s.consultation_fee ?? s.service?.price ?? 0);
+                    const slotsCovered = Math.max(1, activeSlots - bookedSlot + 1);
+                    const fee = s.status === 'completed'
+                      ? Number(s.consultation_fee ?? perSlotFee)
+                      : perSlotFee * slotsCovered;
                     const paid = Number(s.payment_amount ?? 0);
                     const bal = Math.max(0, fee - paid);
                     const payStatus = bal <= 0 && fee > 0 ? 'PAID' : paid > 0 ? 'PARTIAL' : 'UNPAID';
@@ -859,7 +892,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                     const isNoComm = rowPartners.length === 0 && Boolean(noCommissionSessions[s.id]);
                     return (
                       <tr key={s.id} className="hover:bg-slate-50/60">
-                        <td className="py-2.5 px-3 font-mono font-bold text-slate-700">Slot {s.slot_number || s.session_number}</td>
+                        <td className="py-2.5 px-3 font-mono font-bold text-slate-700">Slot {activeSlots}</td>
                         <td className="py-2.5 px-3 font-semibold text-slate-900">
                           {s.treatment_details || s.service?.name || 'Clinical Procedure'}
                         </td>
@@ -925,10 +958,10 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
               );
               return rp.length > 0 || Boolean(noCommissionSessions[s.id]);
             }) && (
-            <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-200/80 text-rose-700 text-xs font-medium">
-              Please click &ldquo;Add Commission&rdquo; for this service to select Give Staff&apos;s Commission or No Staff&apos;s Commission.
-            </div>
-          )}
+              <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-200/80 text-rose-700 text-xs font-medium">
+                Please click &ldquo;Add Commission&rdquo; for this service to select Give Staff&apos;s Commission or No Staff&apos;s Commission.
+              </div>
+            )}
         </div>
       )}
 
@@ -1359,10 +1392,10 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                               )
                           )
                           .map((st) => (
-                          <option key={st.id} value={st.id}>
-                            {st.name} {st.staff_code ? `(${st.staff_code})` : ''}
-                          </option>
-                        ))}
+                            <option key={st.id} value={st.id}>
+                              {st.name} {st.staff_code ? `(${st.staff_code})` : ''}
+                            </option>
+                          ))}
                       </select>
                     </div>
                     <div className="sm:col-span-4">
