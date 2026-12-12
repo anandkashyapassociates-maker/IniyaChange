@@ -11,10 +11,7 @@ import {
   HeartPulse,
   UserPlus,
   Save,
-  Check,
-  Upload,
   Building2,
-  Trash2,
 } from 'lucide-react';
 import adminMasterAppointmentService from '../../services/adminMasterAppointmentService';
 import PatientSelectDropdown from '../../components/admin/PatientSelectDropdown';
@@ -59,8 +56,6 @@ export default function AdminCounsellingCreatePage() {
     preDate && preDate >= todayStr ? preDate : todayStr
   );
   const [notes, setNotes] = useState('');
-  const [imageFile, setImageFile] = useState(null);
-  const [imagePreview, setImagePreview] = useState(null);
 
   const [sessions, setSessions] = useState(() => [
     {
@@ -124,34 +119,6 @@ export default function AdminCounsellingCreatePage() {
   if (isStaff) {
     return <Navigate to="/admin/my-appointments" replace />;
   }
-
-  const handleImageChange = (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      toast.error('Please select a valid image file (PNG, JPG, JPEG, WEBP).');
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      toast.error('Image size cannot exceed 10MB.');
-      return;
-    }
-    if (imagePreview) {
-      URL.revokeObjectURL(imagePreview);
-    }
-    setImageFile(file);
-    setImagePreview(URL.createObjectURL(file));
-    setError('');
-  };
-
-  const handleRemoveImage = () => {
-    setImageFile(null);
-    if (imagePreview) {
-      URL.revokeObjectURL(imagePreview);
-      setImagePreview(null);
-    }
-  };
 
   const handleSlotChange = (index, field, value) => {
     setSessions((prev) => {
@@ -224,9 +191,6 @@ export default function AdminCounsellingCreatePage() {
       formData.append('customer_id', String(Number(customerId)));
       formData.append('appointment_date', appointmentDate);
       formData.append('appointment_fees', String(totalCounsellingFee));
-      if (imageFile) {
-        formData.append('image', imageFile);
-      }
       if (notes && notes.trim()) {
         formData.append('notes', notes.trim());
       }
@@ -270,16 +234,16 @@ export default function AdminCounsellingCreatePage() {
   }
 
   return (
-    <div className="w-full space-y-5 sm:space-y-8 pb-32 sm:pb-28">
+    <div className="w-full space-y-4 pb-8">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pt-1">
-        <div className="flex items-center gap-3 sm:gap-4">
-          <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-teal-500 via-cyan-600 to-blue-600 shadow-md sm:shadow-xl shadow-cyan-500/25 ring-2 sm:ring-4 ring-cyan-50 flex items-center justify-center text-white shrink-0">
-            <Stethoscope className="w-5 h-5 sm:w-7 sm:h-7 drop-shadow-md" />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-teal-500 via-cyan-600 to-blue-600 shadow-md shadow-cyan-500/25 ring-2 ring-cyan-50 flex items-center justify-center text-white shrink-0">
+            <Stethoscope className="w-5 h-5 sm:w-6 sm:h-6 drop-shadow-md" />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight font-display">
+              <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight font-display">
                 Create Counselling
               </h1>
               {user?.clinic && (
@@ -289,7 +253,7 @@ export default function AdminCounsellingCreatePage() {
                 </span>
               )}
             </div>
-            <p className="text-xs sm:text-sm text-slate-500 mt-0.5 truncate sm:whitespace-normal">
+            <p className="text-xs text-slate-500 mt-0.5 truncate sm:whitespace-normal">
               Schedule patient consultation &amp; pre-treatment counselling sessions
             </p>
           </div>
@@ -298,7 +262,7 @@ export default function AdminCounsellingCreatePage() {
         <button
           type="button"
           onClick={() => navigate(fromCalendar ? `/admin/appointments/calendar?date=${appointmentDate}` : '/admin/counselling')}
-          className="inline-flex items-center justify-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold shadow-xs hover:shadow transition-all cursor-pointer w-full sm:w-auto"
+          className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold shadow-xs hover:shadow transition-all cursor-pointer w-full sm:w-auto"
         >
           <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-500" />
           <span>{fromCalendar ? 'Back to Service Calendar' : 'Back to Counselling Directory'}</span>
@@ -306,26 +270,26 @@ export default function AdminCounsellingCreatePage() {
       </div>
 
       {error && (
-        <div className="p-3.5 sm:p-4 bg-rose-50 border border-rose-200/90 rounded-2xl flex items-start gap-2.5 sm:gap-3 text-rose-800 shadow-xs">
-          <AlertCircle className="w-4 h-4 sm:w-5 sm:h-5 text-rose-600 shrink-0 mt-0.5" />
+        <div className="p-3 bg-rose-50 border border-rose-200/90 rounded-2xl flex items-start gap-2.5 text-rose-800 shadow-xs">
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
           <div className="text-xs sm:text-sm font-medium leading-relaxed">{error}</div>
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-5 sm:space-y-8">
-        {/* SECTION 1: PATIENT & COUNSELLING DETAILS */}
-        <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-7 lg:p-8 border border-slate-200/80 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.03)] space-y-4 sm:space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 sm:pb-5 border-b border-slate-100 gap-3">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {/* SECTION 1: PATIENT, DATE & TIME */}
+        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.03)] space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-100 gap-2.5">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-gradient-to-br from-teal-500 via-cyan-600 to-blue-600 shadow-md shadow-cyan-500/25 ring-2 ring-cyan-50 flex items-center justify-center text-white shrink-0">
-                <User className="w-4 h-4 sm:w-5 sm:h-5 drop-shadow-sm" />
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-teal-500 via-cyan-600 to-blue-600 shadow-md shadow-cyan-500/25 ring-2 ring-cyan-50 flex items-center justify-center text-white shrink-0">
+                <User className="w-4 h-4 drop-shadow-sm" />
               </div>
               <div className="min-w-0 flex-1">
                 <h2 className="text-sm sm:text-base font-bold text-slate-900 font-display">
                   1. Patient &amp; Counselling Details
                 </h2>
-                <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
-                  Select patient and counselling date
+                <p className="text-[11px] sm:text-xs text-slate-500">
+                  Select patient, counselling date, and time
                 </p>
               </div>
             </div>
@@ -339,9 +303,9 @@ export default function AdminCounsellingCreatePage() {
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-            <div>
-              <label className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5 sm:mb-2">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+            <div className="md:col-span-6">
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Patient <span className="text-rose-500">*</span>
               </label>
               <PatientSelectDropdown
@@ -351,7 +315,7 @@ export default function AdminCounsellingCreatePage() {
                 placeholder="-- Select Patient --"
               />
               {selectedCustomer && (
-                <div className="mt-2 flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs text-slate-600 bg-cyan-50/60 border border-cyan-100 rounded-xl px-2.5 py-1.5">
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-600 bg-cyan-50/60 border border-cyan-100 rounded-xl px-2.5 py-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-cyan-600 shrink-0" />
                   <span className="font-semibold text-slate-900 truncate max-w-[160px] sm:max-w-none">{selectedCustomer.name}</span>
                   {selectedCustomer.mobile && <span className="text-slate-500">• {selectedCustomer.mobile}</span>}
@@ -360,9 +324,9 @@ export default function AdminCounsellingCreatePage() {
               )}
             </div>
 
-            <div>
-              <div className="flex items-center justify-between mb-1.5 sm:mb-2">
-                <label className="block text-xs sm:text-sm font-semibold text-slate-700">
+            <div className="md:col-span-3">
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700">
                   Counselling Date <span className="text-rose-500">*</span>
                 </label>
                 <button
@@ -379,132 +343,72 @@ export default function AdminCounsellingCreatePage() {
                 value={appointmentDate}
                 onChange={(e) => setAppointmentDate(e.target.value)}
                 required
-                className="w-full px-3.5 py-2.5 sm:px-4 sm:py-3 bg-slate-50/70 hover:bg-slate-50 border border-slate-200/90 rounded-xl sm:rounded-2xl text-xs sm:text-sm text-slate-800 font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 transition-all cursor-pointer shadow-xs"
+                className="w-full px-3.5 py-2.5 bg-slate-50/70 hover:bg-slate-50 border border-slate-200/90 rounded-xl text-xs sm:text-sm text-slate-800 font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 transition-all cursor-pointer shadow-xs"
               />
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5 items-stretch">
-            {/* Optional Reference Photo */}
-            <div className="flex flex-col justify-between">
-              <label className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5 sm:mb-2">
-                Concern / Reference Image (Optional)
+            <div className="md:col-span-3">
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Counselling Time <span className="text-rose-500">*</span>
               </label>
               <input
-                type="file"
-                id="counselling_image"
-                accept="image/*"
-                onChange={handleImageChange}
-                className="hidden"
-              />
-
-              {!imagePreview ? (
-                <label
-                  htmlFor="counselling_image"
-                  className="group flex-1 flex flex-col items-center justify-center border-2 border-dashed border-slate-300 hover:border-cyan-500 hover:bg-cyan-50/40 rounded-2xl p-4 sm:p-5 transition-all cursor-pointer text-center bg-slate-50/60 min-h-[120px]"
-                >
-                  <div className="w-10 h-10 rounded-xl bg-cyan-50 text-cyan-600 group-hover:bg-cyan-600 group-hover:text-white flex items-center justify-center transition-all mb-2 shadow-xs">
-                    <Upload className="w-4 h-4" />
-                  </div>
-                  <div className="text-xs sm:text-sm font-semibold text-slate-800 group-hover:text-cyan-700 transition-colors">
-                    Click to upload optional image
-                  </div>
-                  <p className="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">
-                    PNG, JPG, JPEG, WEBP (Max 10MB)
-                  </p>
-                </label>
-              ) : (
-                <div className="flex-1 p-3 sm:p-3.5 bg-slate-50/90 border border-slate-200/90 rounded-2xl flex items-center justify-between gap-3 shadow-xs">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden border border-slate-200 bg-white shrink-0">
-                      <img src={imagePreview} alt="Preview" className="w-full h-full object-cover" />
-                    </div>
-                    <div className="min-w-0">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                        <Check className="w-3 h-3" /> Selected
-                      </span>
-                      <p className="text-xs font-semibold text-slate-800 truncate mt-1">{imageFile?.name}</p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleRemoveImage}
-                    className="p-1.5 text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-xl cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Notes */}
-            <div className="flex flex-col justify-between">
-              <label className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5 sm:mb-2">
-                Chief Concern / Counselling Notes (Optional)
-              </label>
-              <textarea
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Patient expectations, medical history, skin/hair concern, or consultation remarks..."
-                className="w-full flex-1 min-h-[120px] px-3.5 py-2.5 sm:px-4 sm:py-3 bg-slate-50/70 hover:bg-slate-50 border border-slate-200/90 rounded-xl sm:rounded-2xl text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 transition-all resize-y shadow-xs"
+                type="time"
+                value={sessions[0]?.session_time || ''}
+                onChange={(e) => handleSlotChange(0, 'session_time', e.target.value)}
+                required
+                className="w-full px-3.5 py-2.5 bg-slate-50/70 hover:bg-slate-50 border border-slate-200/90 rounded-xl text-xs sm:text-sm text-slate-900 font-mono focus:bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 transition-all cursor-pointer shadow-xs"
               />
             </div>
           </div>
         </div>
 
         {/* SECTION 2: COUNSELLING SESSIONS */}
-        <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-7 lg:p-8 border border-slate-200/80 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.03)] space-y-4 sm:space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 sm:pb-5 border-b border-slate-100 gap-3">
+        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.03)] space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-100 gap-2.5">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-gradient-to-br from-cyan-500 via-teal-600 to-emerald-600 shadow-md shadow-teal-500/25 ring-2 ring-teal-50 flex items-center justify-center text-white shrink-0">
-                <Layers className="w-4 h-4 sm:w-5 sm:h-5 drop-shadow-sm" />
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 via-teal-600 to-emerald-600 shadow-md shadow-teal-500/25 ring-2 ring-teal-50 flex items-center justify-center text-white shrink-0">
+                <Layers className="w-4 h-4 drop-shadow-sm" />
               </div>
               <div className="min-w-0 flex-1">
                 <h2 className="text-sm sm:text-base font-bold text-slate-900 font-display">
                   2. Counselling Schedule &amp; Counsellor Assignment
                 </h2>
-                <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
-                  Consultation fee, doctor assignment, and scheduled time
+                <p className="text-[11px] sm:text-xs text-slate-500">
+                  Consultation fee, doctor assignment, and counselling notes
                 </p>
               </div>
             </div>
           </div>
 
-          <div className="space-y-4 sm:space-y-6">
+          <div className="space-y-4">
             {sessions.slice(0, 1).map((ses, index) => (
               <div
                 key={index}
-                className="p-4 sm:p-6 lg:p-7 rounded-2xl sm:rounded-3xl border border-slate-200/90 bg-white hover:border-cyan-300 shadow-xs sm:shadow-sm transition-all space-y-6"
+                className="p-4 sm:p-5 rounded-2xl border border-slate-200/90 bg-white hover:border-cyan-300 shadow-xs transition-all space-y-4"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2.5 pb-4 border-b border-slate-100">
-                  <div className="flex items-center gap-2.5 sm:gap-3">
-                    <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-teal-500 to-cyan-600 text-white flex items-center justify-center font-bold text-xs sm:text-sm shrink-0">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-teal-500 to-cyan-600 text-white flex items-center justify-center font-bold text-xs shrink-0">
                       #{index + 1}
                     </div>
                     <div>
-                      <h3 className="font-bold text-sm sm:text-base text-slate-900 font-display">
+                      <h3 className="font-bold text-sm text-slate-900 font-display">
                         Counselling Session
                       </h3>
-                      <span className="text-[11px] sm:text-xs text-cyan-700 font-semibold">Pending Counselling</span>
+                      <span className="text-[11px] text-cyan-700 font-semibold">Pending Counselling</span>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 sm:gap-3">
-                    <div className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm font-bold font-mono">
-                      ₹{Number(ses.service_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </div>
+                  <div className="px-3 py-1 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm font-bold font-mono">
+                    ₹{Number(ses.service_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </div>
                 </div>
 
-                {/* 3 Exact Inputs Matching Image 1: Consultation Fee, Assign to Doctor / Staff, Time */}
-                <div>
-                  <div className="text-[11px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">
-                    Counsellor, Fee &amp; Schedule
-                  </div>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {/* 1. Consultation Fee */}
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-2">
+                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                         Consultation Fee (₹) <span className="text-rose-500">*</span>
                       </label>
                       <div className="relative">
@@ -526,7 +430,7 @@ export default function AdminCounsellingCreatePage() {
 
                     {/* 2. Assign to Doctor / Staff */}
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-2">
+                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                         Assign to Doctor / Staff <span className="text-rose-500">*</span>
                       </label>
                       <select
@@ -543,20 +447,20 @@ export default function AdminCounsellingCreatePage() {
                         ))}
                       </select>
                     </div>
+                  </div>
 
-                    {/* 3. Time */}
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-2">
-                        Time <span className="text-rose-500">*</span>
-                      </label>
-                      <input
-                        type="time"
-                        value={ses.session_time}
-                        onChange={(e) => handleSlotChange(index, 'session_time', e.target.value)}
-                        required
-                        className="w-full px-3.5 py-2.5 bg-slate-50/80 hover:bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 font-mono focus:bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 transition-all cursor-pointer"
-                      />
-                    </div>
+                  {/* 3. Chief Concern / Counselling Notes (Single-line Input) */}
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Chief Concern / Counselling Notes (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder="Patient expectations, medical history, skin/hair concern, or consultation remarks..."
+                      className="w-full px-3.5 py-2.5 bg-slate-50/80 hover:bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 transition-all"
+                    />
                   </div>
                 </div>
               </div>
@@ -565,7 +469,7 @@ export default function AdminCounsellingCreatePage() {
         </div>
 
         {/* STICKY BOTTOM BAR */}
-        <div className="sticky bottom-3 sm:bottom-6 z-20 bg-white/98 rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 border border-slate-200/90 shadow-xl shadow-slate-900/10 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4">
+        <div className="sticky bottom-3 z-20 bg-white/98 rounded-2xl p-3.5 sm:p-4 border border-slate-200/90 shadow-xl shadow-slate-900/10 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-br from-teal-400 via-cyan-500 to-blue-600 shadow-md flex items-center justify-center text-white shrink-0">
               <Coins className="w-5 h-5 sm:w-6 sm:h-6 drop-shadow" />

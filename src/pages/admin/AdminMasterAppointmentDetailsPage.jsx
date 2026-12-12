@@ -763,7 +763,7 @@ export default function AdminMasterAppointmentDetailsPage() {
       )}
 
       {/* STAFF COMMISSION BREAKDOWN (Single Card for all staff) */}
-      {!isCounselling && (() => {
+      {(!isCounselling || Number(totalAppointmentFees) > 0) && (() => {
         const apptFees = Number(appointment?.appointment_fees || 0);
         const savedPartners = Array.isArray(appointment?.sales_partners) ? appointment.sales_partners : [];
         const payments = Array.isArray(appointment?.payments) ? appointment.payments : [];
@@ -1094,6 +1094,9 @@ export default function AdminMasterAppointmentDetailsPage() {
                 <th className="py-3 px-4 text-center whitespace-nowrap">Reschedule</th>
                 {totalPaid > 0 && (
                   <th className="py-3 px-3 text-center whitespace-nowrap">View</th>
+                )}
+                {isCounselling && (
+                  <th className="py-3 px-3 text-center whitespace-nowrap">Status Action</th>
                 )}
               </tr>
             </thead>
@@ -1433,6 +1436,22 @@ export default function AdminMasterAppointmentDetailsPage() {
                           className="p-1.5 text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
                         >
                           <ReceiptIndianRupee className="w-4 h-4" />
+                        </button>
+                      </td>
+                    )}
+                    {isCounselling && (
+                      <td className="py-3 px-3 text-center whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            navigate(`/admin/appointment-details/${ses.id}`, {
+                              state: { from: `${basePath}/${id}` },
+                            })
+                          }
+                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition-colors cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>{ses.status === 'completed' || ses.status === 'cancelled' ? 'View' : 'Update / Close'}</span>
                         </button>
                       </td>
                     )}

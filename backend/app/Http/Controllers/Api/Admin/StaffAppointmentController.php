@@ -332,12 +332,16 @@ class StaffAppointmentController extends Controller
 
         if ($isAdmin && $validated['status'] === AppointmentSession::STATUS_COMPLETED) {
             $master = $session->masterAppointment;
-            if ($master && $master->booking_type !== 'counselling') {
+            $counsellingFee = (float) ($session->consultation_fee ?? $master?->appointment_fees ?? 0);
+            $requiresCommission = $master && ($master->booking_type !== 'counselling' || $counsellingFee > 0);
+            if ($requiresCommission) {
                 $partners = is_array($master->sales_partners) ? $master->sales_partners : [];
-                $hasSessionPartner = collect($partners)->contains(fn($sp) => (int) ($sp['session_id'] ?? 0) === (int) $session->id);
+                $hasSessionPartner = collect($partners)->contains(fn ($sp) => (int) ($sp['session_id'] ?? 0) === (int) $session->id);
                 if (! $hasSessionPartner && ! $request->boolean('no_commission')) {
+                    $entityLabel = $master->booking_type === 'counselling' ? 'counselling' : 'service';
+
                     return response()->json([
-                        'message' => 'Please click "Add Commission" for this service to select Give Staff\'s Commission or No Staff\'s Commission.',
+                        'message' => "Please click \"Add Commission\" for this {$entityLabel} to select Give Staff's Commission or No Staff's Commission.",
                     ], 422);
                 }
             }

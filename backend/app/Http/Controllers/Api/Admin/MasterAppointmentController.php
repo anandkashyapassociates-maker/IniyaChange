@@ -106,7 +106,7 @@ class MasterAppointmentController extends Controller
             $query->where('sales_team_id', $salesTeamId);
         }
 
-        // Filter by Date (today, preview, or exact date)
+        // Filter by Date (today, upcoming, previous, preview, or exact date)
         if ($dateFilter = $request->input('date')) {
             $today = Carbon::today()->toDateString();
             if ($dateFilter === 'current' || $dateFilter === 'today') {
@@ -114,7 +114,9 @@ class MasterAppointmentController extends Controller
             } elseif ($dateFilter === 'preview' || $dateFilter === 'other') {
                 $query->whereDate('appointment_date', '!=', $today);
             } elseif ($dateFilter === 'upcoming') {
-                $query->whereDate('appointment_date', '>=', $today);
+                $query->whereDate('appointment_date', '>', $today);
+            } elseif ($dateFilter === 'previous') {
+                $query->whereDate('appointment_date', '<', $today);
             } elseif (preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateFilter)) {
                 $query->whereDate('appointment_date', $dateFilter);
             }

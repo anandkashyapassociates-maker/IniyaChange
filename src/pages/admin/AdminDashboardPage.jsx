@@ -164,6 +164,22 @@ export default function AdminDashboardPage() {
   const totalRevenue = stats?.total_revenue ?? 0;
   const todayPatientPaid = stats?.today_patient_paid ?? stats?.today_payment_received ?? 0;
   const totalPatientPaid = stats?.total_patient_paid ?? stats?.total_payment_received ?? 0;
+  const packagesCount = stats?.packages_count ?? 0;
+  const todayPackagesCount = stats?.today_packages_count ?? 0;
+  const totalPackagesBooked = stats?.total_packages_booked ?? 0;
+  const packagesReceived = stats?.packages_received ?? 0;
+  const packagesBalance = stats?.packages_balance ?? 0;
+  const retailSalesCount = stats?.retail_sales_count ?? 0;
+  const totalRetailSales = stats?.total_retail_sales ?? 0;
+  const retailReceived = stats?.retail_received ?? 0;
+  const retailBalance = stats?.retail_balance ?? 0;
+  const counsellingCount = stats?.counselling_count ?? 0;
+  const todayCounsellingCount = stats?.today_counselling_count ?? 0;
+  const totalCounsellingBooked = stats?.total_counselling_booked ?? 0;
+  const counsellingReceived = stats?.counselling_received ?? 0;
+  const counsellingBalance = stats?.counselling_balance ?? 0;
+  const outOfStockInventoryCount = stats?.out_of_stock_inventory_count ?? 0;
+  const fmtRs = (val) => `₹${Number(val || 0).toLocaleString('en-IN')}`;
   const todayStaffCommission = stats?.today_staff_commission ?? 0;
   const totalStaffCommission = stats?.total_staff_commission ?? 0;
   const clearedStaffCommission = stats?.cleared_staff_commission ?? 0;
@@ -322,7 +338,7 @@ export default function AdminDashboardPage() {
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold border border-slate-300 hover:border-slate-400 transition-all cursor-pointer font-display shadow-xs"
                   >
                     <Calendar className="w-4 h-4 text-purple-600" />
-                    <span>OPD Calendar</span>
+                    <span>Service Calendar</span>
                   </Link>
                   <Link
                     to="/admin/inventory/stocks"
@@ -351,7 +367,7 @@ export default function AdminDashboardPage() {
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold border border-slate-300 hover:border-slate-400 transition-all cursor-pointer font-display shadow-xs"
                 >
                   <Calendar className="w-4 h-4 text-purple-600" />
-                  <span>OPD Calendar</span>
+                  <span>Service Calendar</span>
                 </Link>
               )}
             </div>
@@ -589,104 +605,105 @@ export default function AdminDashboardPage() {
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
-          {/* ADMIN ROW 1 - CARD 1: Total Registered Patients */}
-          <Link to="/admin/customers" className="block group">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+          {/* ADMIN CARD 1: Packages Booked / Received / Balance */}
+          <Link to="/admin/appointments" className="block group">
             <StatCard
-              title="Total Registered Patients"
-              value={totalPatients}
-              subtitle={`${newPatientsThisMonth} registered this month`}
-              icon={Users}
+              compact
+              title="Packages Value"
+              value={fmtRs(totalPackagesBooked)}
+              details={[
+                { label: 'Received', value: fmtRs(packagesReceived), tone: 'emerald' },
+                { label: 'Balance', value: fmtRs(packagesBalance), tone: packagesBalance > 0 ? 'rose' : 'slate' },
+              ]}
+              icon={Package}
+              colorScheme="violet"
+              animateCount={false}
+              trend={`${packagesCount} Packages`}
+              trendColor="purple"
+              actionText="Packages ↗"
+            />
+          </Link>
+
+          {/* ADMIN CARD 2: Retail Sales / Received / Balance */}
+          <Link to="/admin/selling-products/billing-history" className="block group">
+            <StatCard
+              compact
+              title="Retail Sales"
+              value={fmtRs(totalRetailSales)}
+              details={[
+                { label: 'Received', value: fmtRs(retailReceived), tone: 'emerald' },
+                { label: 'Balance', value: fmtRs(retailBalance), tone: retailBalance > 0 ? 'rose' : 'slate' },
+              ]}
+              icon={IndianRupee}
+              colorScheme="emerald"
+              animateCount={false}
+              trend={`${retailSalesCount} Sales`}
+              trendColor="emerald"
+              actionText="Retail ↗"
+            />
+          </Link>
+
+          {/* ADMIN CARD 3: Counselling Total / Received / Balance */}
+          <Link to="/admin/counselling" className="block group">
+            <StatCard
+              compact
+              title="Counselling Value"
+              value={fmtRs(totalCounsellingBooked)}
+              details={[
+                { label: 'Received', value: fmtRs(counsellingReceived), tone: 'emerald' },
+                { label: 'Balance', value: fmtRs(counsellingBalance), tone: counsellingBalance > 0 ? 'rose' : 'slate' },
+              ]}
+              icon={Stethoscope}
+              colorScheme="cyan"
+              animateCount={false}
+              trend={`${counsellingCount} Counselling`}
+              trendColor="cyan"
+              actionText="Counselling ↗"
+            />
+          </Link>
+
+          {/* ADMIN CARD 4: Packages & Counselling Count */}
+          <Link to="/admin/appointments" className="block group">
+            <StatCard
+              compact
+              title="Bookings Count"
+              value={packagesCount + counsellingCount}
+              details={[
+                { label: 'Packages Booked', value: `${packagesCount} (${todayPackagesCount} today)`, tone: 'blue' },
+                { label: 'Counselling', value: `${counsellingCount} (${todayCounsellingCount} today)`, tone: 'cyan' },
+              ]}
+              icon={Calendar}
               colorScheme="blue"
-              trend={totalPatients > 0 ? `${totalPatients} Verified` : '0 Registered'}
-              trendColor={totalPatients > 0 ? 'blue' : 'slate'}
+              trend={`${todayPackagesCount + todayCounsellingCount} Today`}
+              trendColor={todayPackagesCount + todayCounsellingCount > 0 ? 'blue' : 'slate'}
               actionText="Directory ↗"
             />
           </Link>
 
-          {/* ADMIN ROW 1 - CARD 2: Today's OPD Consultations */}
-          <Link to="/admin/appointments" className="block group">
-            <StatCard
-              title="Today's OPD Consultations"
-              value={todaySessionsCount}
-              subtitle={`${todayActiveCount} pending/active • ${todayCompletedCount} completed`}
-              icon={Calendar}
-              colorScheme="emerald"
-              trend={
-                todayActiveCount > 0
-                  ? `${todayActiveCount} In Queue`
-                  : todayCompletedCount > 0
-                    ? `${todayCompletedCount} Closed`
-                    : '0 Today'
-              }
-              trendColor={todayActiveCount > 0 ? 'emerald' : todayCompletedCount > 0 ? 'blue' : 'slate'}
-              actionText="Queue ↗"
-            />
-          </Link>
-
-          {/* ADMIN ROW 1 - CARD 3: Total Booked Value (Revenue) */}
-          <div className="block">
-            <StatCard
-              title="Total Booked Value"
-              value={totalRevenue > 0 ? `₹${totalRevenue.toLocaleString('en-IN')}` : '₹0'}
-              subtitle={`₹${todayRevenue.toLocaleString('en-IN')} booked today`}
-              icon={TrendingUp}
-              colorScheme="violet"
-              animateCount={false}
-              trend={totalRevenue > 0 ? `₹${totalRevenue.toLocaleString('en-IN')} Booked` : '₹0 Booked'}
-              trendColor={totalRevenue > 0 ? 'purple' : 'slate'}
-              actionText="Ledger ↗"
-            />
-          </div>
-
-          {/* ADMIN ROW 1 - CARD 4: Patient Payments Received */}
-          <div className="block">
-            <StatCard
-              title="Collections Received"
-              value={totalPatientPaid > 0 ? `₹${totalPatientPaid.toLocaleString('en-IN')}` : '₹0'}
-              subtitle={`₹${todayPatientPaid.toLocaleString('en-IN')} collected today`}
-              icon={IndianRupee}
-              colorScheme="emerald"
-              animateCount={false}
-              trend={totalPatientPaid > 0 ? `₹${totalPatientPaid.toLocaleString('en-IN')} Received` : '₹0 Received'}
-              trendColor={totalPatientPaid > 0 ? 'emerald' : 'slate'}
-              actionText="Collections ↗"
-            />
-          </div>
-
-          {/* ADMIN ROW 2 - CARD 5: Staff Business Volume (Completed Slots Only) */}
+          {/* ADMIN CARD 5: Staff Business Volume */}
           <Link to="/admin/clinic-management/staff-biz-commission" className="block group">
             <StatCard
+              compact
               title="Staff Business Volume"
-              value={totalStaffBusinessVolume > 0 ? `₹${totalStaffBusinessVolume.toLocaleString('en-IN')}` : '₹0'}
-              subtitle={`₹${todayStaffBusinessVolume.toLocaleString('en-IN')} generated today`}
+              value={fmtRs(totalStaffBusinessVolume)}
+              details={[
+                { label: 'Generated Today', value: fmtRs(todayStaffBusinessVolume), tone: 'purple' },
+                { label: 'Slots Completed', value: `${completedStaffSlotsCount}`, tone: 'emerald' },
+              ]}
               icon={Award}
               colorScheme="purple"
               animateCount={false}
-              trend={completedStaffSlotsCount > 0 ? `${completedStaffSlotsCount} Slots Completed` : '0 Completed'}
+              trend={`${completedStaffSlotsCount} Slots`}
               trendColor={totalStaffBusinessVolume > 0 ? 'emerald' : 'slate'}
               actionText="Biz Commission ↗"
             />
           </Link>
 
-          {/* ADMIN ROW 2 - CARD 6: Completed Sessions Rate */}
-          <Link to="/admin/appointments" className="block group">
-            <StatCard
-              title="Execution Success Rate"
-              value={`${sessionCompletionRate}%`}
-              subtitle={`${completedCount} of ${nonCancelledCount} services closed`}
-              icon={CheckCircle2}
-              colorScheme="amber"
-              animateCount={false}
-              trend={completedCount > 0 ? `${completedCount} Closed` : '0 Closed'}
-              trendColor={completedCount > 0 ? 'emerald' : 'slate'}
-              actionText="Reports ↗"
-            />
-          </Link>
-
-          {/* ADMIN ROW 2 - CARD 7: Active Clinical Packages */}
+          {/* ADMIN CARD 6: Clinical Services Catalog */}
           <Link to="/admin/appointments/services" className="block group">
             <StatCard
+              compact
               title="Clinical Services Catalog"
               value={activePackages}
               subtitle="Treatments & Procedures Active"
@@ -698,17 +715,42 @@ export default function AdminDashboardPage() {
             />
           </Link>
 
-          {/* ADMIN ROW 2 - CARD 8: Medical Supplies & Stock Health */}
+          {/* ADMIN CARD 7: Medical Inventory */}
           <Link to="/admin/inventory/stocks" className="block group">
             <StatCard
-              title="Medical Supplies Health"
+              compact
+              title="Medical Inventory"
               value={totalInventory}
-              subtitle={lowStockCount > 0 ? `${lowStockCount} items depleted` : 'Adequate supply'}
+              details={[
+                { label: 'Listed Products', value: `${totalInventory}`, tone: 'slate' },
+                { label: 'Out of Stock', value: `${outOfStockInventoryCount}`, tone: outOfStockInventoryCount > 0 ? 'rose' : 'emerald' },
+              ]}
               icon={Boxes}
-              colorScheme={lowStockCount > 0 ? 'amber' : 'emerald'}
-              trend={lowStockCount > 0 ? `${lowStockCount} Depleted` : 'Healthy'}
-              trendColor={lowStockCount > 0 ? 'amber' : 'emerald'}
-              actionText="Supplies ↗"
+              colorScheme={outOfStockInventoryCount > 0 || lowStockCount > 0 ? 'amber' : 'emerald'}
+              trend={
+                outOfStockInventoryCount > 0
+                  ? `${outOfStockInventoryCount} Out of Stock`
+                  : lowStockCount > 0
+                    ? `${lowStockCount} Low Stock`
+                    : 'In Stock'
+              }
+              trendColor={outOfStockInventoryCount > 0 ? 'rose' : lowStockCount > 0 ? 'amber' : 'emerald'}
+              actionText="Inventory ↗"
+            />
+          </Link>
+
+          {/* ADMIN CARD 8: Registered Patients */}
+          <Link to="/admin/customers" className="block group">
+            <StatCard
+              compact
+              title="Registered Patients"
+              value={totalPatients}
+              subtitle={`${newPatientsThisMonth} registered this month`}
+              icon={Users}
+              colorScheme="blue"
+              trend={totalPatients > 0 ? `${totalPatients} Verified` : '0 Registered'}
+              trendColor={totalPatients > 0 ? 'blue' : 'slate'}
+              actionText="Patients ↗"
             />
           </Link>
         </div>
@@ -1347,7 +1389,7 @@ export default function AdminDashboardPage() {
                   </div>
                   <div>
                     <span className="text-xs font-bold text-slate-800 group-hover/tile:text-purple-700 transition-colors block">
-                      OPD Calendar
+                      Service Calendar
                     </span>
                     <span className="text-[11px] text-slate-400 group-hover/tile:text-slate-500 transition-colors mt-0.5 block leading-snug">
                       Doctor timeslots &amp; rooms

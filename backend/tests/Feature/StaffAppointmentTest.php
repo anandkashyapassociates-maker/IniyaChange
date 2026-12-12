@@ -440,4 +440,121 @@ class StaffAppointmentTest extends TestCase
         $this->assertNotEmpty($imagePath);
         Storage::disk('public')->assertExists($imagePath);
     }
+
+    /**
+     * Test admin must pick staff commission or no commission when closing paid counselling,
+     * and can close free counselling directly without commission.
+     */
+    public function test_admin_counselling_commission_required_only_when_fee_positive(): void
+    {
+        // 1. Paid counselling (Rs 1000)
+        $paidMaster = MasterAppointment::create([
+            'appointment_number' => 'CNS-20261212-0001',
+            'booking_type' => 'counselling',
+            'clinic_id' => $this->admin->clinic_id,
+            'customer_id' => $this->customer->id,
+            'appointment_date' => now()->toDateString(),
+            'appointment_fees' => 1000.00,
+            'admin_id' => $this->admin->id,
+        ]);
+
+        $paidSession = AppointmentSession::create([
+            'master_appointment_id' => $paidMaster->id,
+            'session_number' => 1,
+            'consultation_fee' => 1000.00,
+            'treatment_details' => 'Counselling Consultation',
+            'session_date' => now()->toDateString(),
+            'session_time' => '11:00',
+            'staff_id' => $this->staff1->id,
+            'status' => AppointmentSession::STATUS_PENDING,
+        ]);
+
+        // Closing without commission choice returns 422
+        $this->withHeader('Authorization', 'Bearer ' . $this->adminToken)
+            ->patchJson('/api/admin/my-appointments/' . $paidSession->id . '/status', [
+                'status' => 'completed',
+            ])
+            ->assertStatus(422);
+
+        // Add staff commission and then complete -> succeeds and credits biz_volume
+        $this->withHeader('Authorization', 'Bearer ' . $this->adminToken)
+            ->postJson('/api/admin/master-appointments/' . $paidMaster->id . '/sales-partners', [
+                'session_id' => $paidSession->id,
+                'partner_type' => 'staff',
+                'partner_id' => $this->staff1->id,
+                'name' => $this->staff1->name,
+                'code' => $this->staff1->staff_code,
+                'service_percentage' => 25,
+                'product_percentage' => 0,
+            ])
+            ->assertStatus(200);
+
+        $this->withHeader('Authorization', 'Bearer ' . $this->adminToken)
+            ->patchJson('/api/admin/my-appointments/' . $paidSession->id . '/status', [
+                'status' => 'completed',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('session.status', 'completed');
+
+        $this->assertEquals(250.00, (float) $paidSession->fresh()->biz_volume);
+
+        // 2. Paid counselling closed with no_commission=true -> succeeds
+        $noCommMaster = MasterAppointment::create([
+            'appointment_number' => 'CNS-20261212-0002',
+            'booking_type' => 'counselling',
+            'clinic_id' => $this->admin->clinic_id,
+            'customer_id' => $this->customer->id,
+            'appointment_date' => now()->toDateString(),
+            'appointment_fees' => 500.00,
+            'admin_id' => $this->admin->id,
+        ]);
+
+        $noCommSession = AppointmentSession::create([
+            'master_appointment_id' => $noCommMaster->id,
+            'session_number' => 1,
+            'consultation_fee' => 500.00,
+            'treatment_details' => 'Counselling Consultation',
+            'session_date' => now()->toDateString(),
+            'session_time' => '12:00',
+            'staff_id' => $this->staff1->id,
+            'status' => AppointmentSession::STATUS_PENDING,
+        ]);
+
+        $this->withHeader('Authorization', 'Bearer ' . $this->adminToken)
+            ->patchJson('/api/admin/my-appointments/' . $noCommSession->id . '/status', [
+                'status' => 'completed',
+                'no_commission' => true,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('session.status', 'completed');
+
+        // 3. Free counselling (Rs 0) -> closes directly without requiring commission
+        $freeMaster = MasterAppointment::create([
+            'appointment_number' => 'CNS-20261212-0003',
+            'booking_type' => 'counselling',
+            'clinic_id' => $this->admin->clinic_id,
+            'customer_id' => $this->customer->id,
+            'appointment_date' => now()->toDateString(),
+            'appointment_fees' => 0.00,
+            'admin_id' => $this->admin->id,
+        ]);
+
+        $freeSession = AppointmentSession::create([
+            'master_appointment_id' => $freeMaster->id,
+            'session_number' => 1,
+            'consultation_fee' => 0.00,
+            'treatment_details' => 'Counselling Consultation',
+            'session_date' => now()->toDateString(),
+            'session_time' => '13:00',
+            'staff_id' => $this->staff1->id,
+            'status' => AppointmentSession::STATUS_PENDING,
+        ]);
+
+        $this->withHeader('Authorization', 'Bearer ' . $this->adminToken)
+            ->patchJson('/api/admin/my-appointments/' . $freeSession->id . '/status', [
+                'status' => 'completed',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('session.status', 'completed');
+    }
 }

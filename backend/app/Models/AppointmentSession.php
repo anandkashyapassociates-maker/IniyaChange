@@ -78,6 +78,7 @@ class AppointmentSession extends Model
         'staff_id',
         'executed_by_staff_id',
         'staff_commission',
+        'biz_volume',
         'inventory_product_id',
         'inventory_product_ids',
         'used_products',

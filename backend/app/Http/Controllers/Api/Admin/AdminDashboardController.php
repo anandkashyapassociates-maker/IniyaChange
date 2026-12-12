@@ -560,9 +560,23 @@ class AdminDashboardController extends Controller
         // 2. Financial Metrics & Patient Collections
         $totalRetailSales = 0.0;
         $todayRetailSales = 0.0;
+        $retailReceived = 0.0;
+        $retailBalance = 0.0;
+        $retailSalesCount = 0;
+        $todayRetailSalesCount = 0;
         $totalAppointmentBooked = 0.0;
         $todayAppointmentBooked = 0.0;
         $totalDiscount = 0.0;
+        $packagesCount = 0;
+        $todayPackagesCount = 0;
+        $totalPackagesBooked = 0.0;
+        $packagesReceived = 0.0;
+        $packagesBalance = 0.0;
+        $counsellingCount = 0;
+        $todayCounsellingCount = 0;
+        $totalCounsellingBooked = 0.0;
+        $counsellingReceived = 0.0;
+        $counsellingBalance = 0.0;
 
         if ($isStaffUser && $adminId) {
             $sessionTotalComm = (float) AppointmentSession::forStaff($adminId)
@@ -635,17 +649,66 @@ class AdminDashboardController extends Controller
                 $paymentModes[$k] = round($v, 2);
             }
         } else {
-            // Appointments & Counselling Booked Value (clinic-scoped)
-            $todayAppointmentBooked = (float) (clone $masterQuery)->whereDate('appointment_date', $todayStr)->sum('appointment_fees');
-            $totalAppointmentBooked = (float) (clone $masterQuery)->sum('appointment_fees');
+            // Appointments & Counselling Booked Value, Received & Balance Breakdown (clinic-scoped)
+            $allMasters = (clone $masterQuery)
+                ->with(['payments:id,master_appointment_id,amount,service_discount,product_discount', 'sessions:id,master_appointment_id,payment_amount'])
+                ->get(['id', 'booking_type', 'appointment_date', 'appointment_fees']);
+
+            foreach ($allMasters as $m) {
+                $fee = (float) ($m->appointment_fees ?? 0);
+                $paid = (float) $m->total_paid;
+                $bal = (float) $m->balance_remaining;
+                $isToday = $m->appointment_date && Carbon::parse($m->appointment_date)->toDateString() === $todayStr;
+
+                $totalAppointmentBooked += $fee;
+                if ($isToday) {
+                    $todayAppointmentBooked += $fee;
+                }
+
+                if ($m->booking_type === 'counselling') {
+                    $counsellingCount++;
+                    if ($isToday) {
+                        $todayCounsellingCount++;
+                    }
+                    $totalCounsellingBooked += $fee;
+                    $counsellingReceived += $paid;
+                    $counsellingBalance += $bal;
+                } else {
+                    $packagesCount++;
+                    if ($isToday) {
+                        $todayPackagesCount++;
+                    }
+                    $totalPackagesBooked += $fee;
+                    $packagesReceived += $paid;
+                    $packagesBalance += $bal;
+                }
+            }
 
             // Retail Product Sales (clinic-scoped)
             $productSalesQuery = ProductSale::query();
             if ($clinicId) {
                 $productSalesQuery->where('clinic_id', $clinicId);
             }
-            $todayRetailSales = (float) (clone $productSalesQuery)->whereDate('sale_date', $todayStr)->sum('total_amount');
-            $totalRetailSales = (float) (clone $productSalesQuery)->sum('total_amount');
+            $allSales = (clone $productSalesQuery)
+                ->with(['payments:id,product_sale_id,amount'])
+                ->get(['id', 'sale_date', 'total_amount', 'paid_amount']);
+            foreach ($allSales as $sale) {
+                $saleTotal = (float) ($sale->total_amount ?? 0);
+                $salePaid = $sale->payments->isNotEmpty()
+                    ? (float) $sale->payments->sum('amount')
+                    : (float) ($sale->paid_amount ?? 0);
+                $saleBal = max(0.0, round($saleTotal - $salePaid, 2));
+                $isSaleToday = $sale->sale_date && Carbon::parse($sale->sale_date)->toDateString() === $todayStr;
+
+                $retailSalesCount++;
+                if ($isSaleToday) {
+                    $todayRetailSalesCount++;
+                    $todayRetailSales += $saleTotal;
+                }
+                $totalRetailSales += $saleTotal;
+                $retailReceived += $salePaid;
+                $retailBalance += $saleBal;
+            }
 
             $todayRevenue = round($todayAppointmentBooked + $todayRetailSales, 2);
             $totalRevenue = round($totalAppointmentBooked + $totalRetailSales, 2);
@@ -733,7 +796,10 @@ class AdminDashboardController extends Controller
         if ($clinicId) {
             $invProductsQuery->where('clinic_id', $clinicId);
         }
-        $totalInventoryProducts = $invProductsQuery->count();
+        $totalInventoryProducts = (clone $invProductsQuery)->count();
+        $outOfStockInventoryCount = Schema::hasColumn('inventory_products', 'quantity')
+            ? (clone $invProductsQuery)->where('quantity', '<=', 0)->count()
+            : 0;
 
         $sellingProductsQuery = InventoryProduct::selling();
         if ($clinicId) {
@@ -873,6 +939,21 @@ class AdminDashboardController extends Controller
                 'total_appointment_booked' => round($totalAppointmentBooked, 2),
                 'today_retail_sales' => round($todayRetailSales, 2),
                 'total_retail_sales' => round($totalRetailSales, 2),
+                'retail_received' => round($retailReceived, 2),
+                'retail_balance' => round($retailBalance, 2),
+                'retail_sales_count' => $retailSalesCount,
+                'today_retail_sales_count' => $todayRetailSalesCount,
+                'packages_count' => $packagesCount,
+                'today_packages_count' => $todayPackagesCount,
+                'total_packages_booked' => round($totalPackagesBooked, 2),
+                'packages_received' => round($packagesReceived, 2),
+                'packages_balance' => round($packagesBalance, 2),
+                'counselling_count' => $counsellingCount,
+                'today_counselling_count' => $todayCounsellingCount,
+                'total_counselling_booked' => round($totalCounsellingBooked, 2),
+                'counselling_received' => round($counsellingReceived, 2),
+                'counselling_balance' => round($counsellingBalance, 2),
+                'out_of_stock_inventory_count' => $outOfStockInventoryCount,
                 'total_discount' => $totalDiscount,
                 'today_patient_paid' => $todayPatientPaid,
                 'total_patient_paid' => $totalPatientPaid,
