@@ -143,8 +143,10 @@ export default function AdminDashboardPage() {
   // Operational metrics (strictly personal to the logged-in staff member when isStaff is true)
   const totalPatients = isStaff ? 0 : (stats?.total_customers ?? 0);
   const newPatientsThisMonth = isStaff ? 0 : (stats?.new_customers_this_month ?? 0);
+  const totalSessionsBooked = stats?.total_sessions ?? (isStaff ? 0 : (masterStats?.total_sessions ?? 0));
   const todaySessionsCount = stats?.today_sessions ?? (isStaff ? 0 : (masterStats?.today_sessions ?? 0));
   const upcomingQueueCount = stats?.upcoming_appointments ?? (isStaff ? 0 : (masterStats?.upcoming_sessions ?? 0));
+  const futureUpcomingSessionsCount = stats?.future_upcoming_sessions ?? 0;
   const todayActiveCount = stats?.today_active_sessions ?? upcomingQueueCount;
   const todayCompletedCount = stats?.today_completed_sessions ?? 0;
   const pendingCount = stats?.pending_sessions ?? (isStaff ? 0 : (masterStats?.pending_sessions ?? 0));
@@ -730,6 +732,24 @@ export default function AdminDashboardPage() {
           </Link>
           */}
 
+          {/* ADMIN CARD 6: Appointment Details (Booked / Today / Upcoming) */}
+          <Link to="/admin/appointment-details" className="block group">
+            <StatCard
+              compact
+              title="Appointment Details"
+              value={totalSessionsBooked}
+              details={[
+                { label: 'Today', value: `${todaySessionsCount}`, tone: 'blue' },
+                { label: 'Upcoming', value: `${futureUpcomingSessionsCount}`, tone: 'purple' },
+              ]}
+              icon={CheckCircle2}
+              colorScheme="emerald"
+              trend={`${completedCount} Completed`}
+              trendColor={completedCount > 0 ? 'emerald' : 'slate'}
+              actionText="Details ↗"
+            />
+          </Link>
+
           {/* ADMIN CARD 7: Medical Inventory */}
           <Link to="/admin/inventory/stocks" className="block group">
             <StatCard
@@ -1148,8 +1168,8 @@ export default function AdminDashboardPage() {
                     <tr className="border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-400 bg-slate-50/60">
                       <th className="py-2.5 px-3 rounded-l-lg">Time / Date</th>
                       <th className="py-2.5 px-3">Patient Profile</th>
-                      <th className="py-2.5 px-3">{isStaff ? 'Treatment & Service' : 'Doctor on Duty'}</th>
-                      <th className="py-2.5 px-3">Payment</th>
+                      <th className="py-2.5 px-3">{isStaff ? 'Treatment & Service' : 'Service / Package'}</th>
+                      <th className="py-2.5 px-3">Fee / Payment</th>
                       <th className="py-2.5 px-3">{isStaff ? 'Commission' : 'Status'}</th>
                       {isStaff && <th className="py-2.5 px-3">Execution</th>}
                       <th className="py-2.5 px-3 text-right rounded-r-lg">Action</th>
@@ -1191,7 +1211,7 @@ export default function AdminDashboardPage() {
                             </div>
                           </td>
 
-                          {/* Staff sees Treatment & Service #; Admin sees Doctor on Duty */}
+                          {/* Staff sees Treatment & Service #; Admin sees Service, Package # link & Doctor */}
                           <td className="py-3 px-3 whitespace-nowrap">
                             {isStaff ? (
                               <div>
@@ -1204,27 +1224,65 @@ export default function AdminDashboardPage() {
                               </div>
                             ) : (
                               <div>
-                                <div className="font-medium text-slate-700">{ses.doctor_name}</div>
-                                <div className="text-[10px] text-slate-400">{ses.doctor_department}</div>
+                                <div className="font-semibold text-slate-800 truncate max-w-[165px]" title={ses.treatment_name}>
+                                  {ses.treatment_name || 'Clinical Service'}
+                                </div>
+                                <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                                  {ses.master_appointment_id && (
+                                    <Link
+                                      to={
+                                        ses.booking_type === 'counselling'
+                                          ? `/admin/counselling/${ses.master_appointment_id}`
+                                          : `/admin/appointments/${ses.master_appointment_id}`
+                                      }
+                                      className="text-[10px] font-mono font-bold text-blue-600 hover:text-blue-800 hover:underline"
+                                      title={ses.booking_type === 'counselling' ? 'Open Counselling Record' : 'Open Package Details'}
+                                    >
+                                      {ses.appointment_number || `#${ses.master_appointment_id}`}
+                                    </Link>
+                                  )}
+                                  {ses.booking_type === 'counselling' ? (
+                                    <span className="px-1.5 py-0.2 rounded bg-cyan-50 text-cyan-700 border border-cyan-200/70 text-[9px] font-bold">
+                                      Counselling
+                                    </span>
+                                  ) : ses.slot_number ? (
+                                    <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200/70 text-[9px] font-bold">
+                                      {Number(ses.slots_consumed || 1) > 1
+                                        ? `Slots ${Math.max(1, Number(ses.slot_number) - Number(ses.slots_consumed) + 1)}-${ses.slot_number}`
+                                        : `Slot ${ses.slot_number}`}
+                                    </span>
+                                  ) : null}
+                                  <span className="text-[10px] text-slate-400">• {ses.doctor_name}</span>
+                                </div>
                               </div>
                             )}
                           </td>
 
                           <td className="py-3 px-3 whitespace-nowrap">
-                            {ses.payment_amount > 0 ? (
-                              <div>
-                                <span className="font-mono font-bold text-emerald-700 text-xs">
-                                  ₹{ses.payment_amount.toLocaleString('en-IN')}
-                                </span>
-                                <span className="text-[10px] text-slate-400 block uppercase font-mono">
-                                  {ses.payment_mode || 'Paid'}
-                                </span>
-                              </div>
-                            ) : (
-                              <span className="text-[10px] font-semibold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200/60">
-                                Unpaid
-                              </span>
-                            )}
+                            {(() => {
+                              const feeAmt = Number(ses.fee || 0);
+                              const mStatus = ses.master_payment_status || (ses.payment_amount > 0 ? 'paid' : 'unpaid');
+                              return (
+                                <div>
+                                  <div className="font-mono font-bold text-slate-800 text-xs">
+                                    ₹{feeAmt.toLocaleString('en-IN')}
+                                  </div>
+                                  {mStatus === 'paid' ? (
+                                    <span className="inline-block mt-0.5 text-[9px] font-bold uppercase text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200/70">
+                                      Paid
+                                    </span>
+                                  ) : mStatus === 'partial' ? (
+                                    <span className="inline-block mt-0.5 text-[9px] font-bold uppercase text-blue-700 bg-blue-50 px-1.5 py-0.2 rounded border border-blue-200/70">
+                                      Partial
+                                    </span>
+                                  ) : (
+                                    <span className="inline-block mt-0.5 text-[9px] font-bold uppercase text-amber-700 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200/70">
+                                      Unpaid
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </td>
 
                           {/* If Staff: show staff commission, else show status badge */}
@@ -1244,9 +1302,10 @@ export default function AdminDashboardPage() {
 
                           <td className="py-3 px-3 text-right whitespace-nowrap">
                             <Link
-                              to={isStaff ? `/admin/my-appointments/${ses.id}` : `/admin/appointments/${ses.master_appointment_id || ses.id}`}
+                              to={`/admin/appointment-details/${ses.id}`}
+                              state={{ from: '/admin/dashboard' }}
                               className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-all inline-flex items-center justify-center hover:scale-110"
-                              title={isStaff ? 'Open Service Clinical Details' : 'View Master Appointment & Clinical File'}
+                              title="Open Appointment Details"
                             >
                               <Eye className="w-4 h-4" />
                             </Link>
@@ -1260,18 +1319,37 @@ export default function AdminDashboardPage() {
             )}
           </div>
 
-          <div className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between text-xs relative z-10">
+          <div className="mt-4 pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs relative z-10">
             <span className="inline-flex items-center gap-2 text-slate-500 font-medium">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               <span>Live Queue Feed &bull; {filteredSessions.length} service{filteredSessions.length === 1 ? '' : 's'} shown</span>
             </span>
-            <Link
-              to={isStaff ? '/admin/my-appointments' : '/admin/appointments'}
-              className="font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 font-display group/link"
-            >
-              <span>{isStaff ? 'View My Appointments' : 'View All Appointments'}</span>
-              <ChevronRight className="w-3.5 h-3.5 group-hover/link:translate-x-1 transition-transform" />
-            </Link>
+            {isStaff ? (
+              <Link
+                to="/admin/my-appointments"
+                className="font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 font-display group/link"
+              >
+                <span>View My Appointments</span>
+                <ChevronRight className="w-3.5 h-3.5 group-hover/link:translate-x-1 transition-transform" />
+              </Link>
+            ) : (
+              <div className="flex items-center gap-4">
+                <Link
+                  to="/admin/appointment-details"
+                  className="font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 font-display group/link"
+                >
+                  <span>Appointment Directory</span>
+                  <ChevronRight className="w-3.5 h-3.5 group-hover/link:translate-x-1 transition-transform" />
+                </Link>
+                <Link
+                  to="/admin/appointments"
+                  className="font-bold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 font-display group/link"
+                >
+                  <span>Packages Directory</span>
+                  <ChevronRight className="w-3.5 h-3.5 group-hover/link:translate-x-1 transition-transform" />
+                </Link>
+              </div>
+            )}
           </div>
         </div>
 
