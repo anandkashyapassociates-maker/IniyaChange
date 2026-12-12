@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import adminMasterAppointmentService from '../../services/adminMasterAppointmentService';
 import { useToast } from '../../context/ToastContext';
+import { getPackageServiceSlotUsage } from '../../utils/appointmentSlots';
 
 const getDefaultFutureTime = (offsetHours = 1) => {
   const d = new Date();
@@ -38,17 +39,14 @@ export default function PackageAppointmentsModal({
   const packageServiceItems = useMemo(() => {
     if (rawPackageServices.length > 0) {
       return rawPackageServices.map((ps) => {
-        const usedCount = sessions.filter(
-          (s) => Number(s.master_appointment_service_id) === Number(ps.id) && s.status !== 'cancelled'
-        ).length;
-        const totalSlots = Math.max(1, Number(ps.slots || 1));
+        const { totalSlots, usedSlots, remainingSlots } = getPackageServiceSlotUsage(ps, sessions);
         return {
           id: ps.id,
           service_id: ps.service_id,
           staff_id: ps.staff_id || staffList[0]?.id || null,
           totalSlots,
-          usedCount,
-          remainingSlots: Math.max(0, totalSlots - usedCount),
+          usedCount: usedSlots,
+          remainingSlots,
           isEnforcedQuota: true,
         };
       });

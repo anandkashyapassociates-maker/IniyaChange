@@ -244,6 +244,7 @@ export default function AppRoutes() {
           <Route path="/admin/profile" element={<AdminProfilePage />} />
           <Route path="/admin/change-password" element={<AdminChangePasswordPage />} />
           <Route path="/admin/appointments/calendar" element={<AdminAppointmentCalendarPage />} />
+          <Route path="/admin/appointment-details/:id" element={<StaffAppointmentDetailsPage hideTopStatusButton />} />
 
           {/* Staff Personal Portal: Accessible only to Staff */}
           <Route path="/admin/my-appointments" element={<StaffMyAppointmentsPage />} />
@@ -264,7 +265,6 @@ export default function AppRoutes() {
             {/* Appointments / Packages Management */}
             <Route path="/admin/appointments" element={<AdminMasterAppointmentsPage />} />
             <Route path="/admin/appointment-details" element={<AdminAppointmentDetailsListPage />} />
-            <Route path="/admin/appointment-details/:id" element={<StaffAppointmentDetailsPage hideTopStatusButton />} />
             <Route path="/admin/appointments/running" element={<Navigate to="/admin/appointments" replace />} />
             <Route path="/admin/running-packages" element={<Navigate to="/admin/appointments" replace />} />
             <Route path="/admin/appointments/create" element={<AdminMasterAppointmentCreatePage />} />

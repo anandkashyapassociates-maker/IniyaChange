@@ -318,4 +318,82 @@ class RunningPackageTest extends TestCase
             ->assertJsonPath('data.slots', 2)
             ->assertJsonPath('new_appointment_fees', 8000);
     }
+
+    public function test_multi_slot_completion_books_next_slot_as_single_slot_and_allows_completing_remaining_slots(): void
+    {
+        Sanctum::actingAs($this->admin, ['role:admin']);
+
+        $fiveSlotService = Service::create([
+            'service_category_id' => $this->service1->service_category_id,
+            'name' => 'Demo 5-Slot Service',
+            'slots' => 5,
+            'per_slot_price' => 1000.00,
+            'price' => 5000.00,
+            'status' => 'active',
+        ]);
+
+        $bookRes = $this->postJson('/api/admin/master-appointments', [
+            'customer_id' => $this->customer->id,
+            'appointment_fees' => 5000.00,
+            'package_services' => [
+                [
+                    'service_id' => $fiveSlotService->id,
+                    'slots' => 5,
+                    'service_fee' => 5000.00,
+                    'staff_id' => $this->staff->id,
+                ],
+            ],
+        ])->assertStatus(201);
+
+        $masterId = $bookRes->json('data.id');
+        $pkgSvcId = $bookRes->json('data.package_services.0.id');
+        $tomorrow = now()->addDay()->toDateString();
+
+        // 1. Book first appointment -> Slot 1 (1 slot, Rs 1000)
+        $firstBook = $this->postJson("/api/admin/master-appointments/{$masterId}/package-appointments", [
+            'session_date' => $tomorrow,
+            'session_time' => '11:00',
+            'master_appointment_service_id' => $pkgSvcId,
+        ])->assertStatus(201)
+            ->assertJsonPath('data.0.slot_number', 1);
+
+        $session1Id = $firstBook->json('data.0.id');
+        $this->assertEquals(1000.00, (float) $firstBook->json('data.0.consultation_fee'));
+
+        // 2. Admin completes 1st appointment with 3 slots (Slot No. 3 -> Rs 3000)
+        $this->patchJson("/api/admin/my-appointments/{$session1Id}/status", [
+            'status' => 'completed',
+            'slot_number' => 3,
+            'no_commission' => true,
+        ])->assertStatus(200)
+            ->assertJsonPath('session.slot_number', 3);
+
+        $this->assertEquals(3000.00, (float) AppointmentSession::findOrFail($session1Id)->consultation_fee);
+
+        // 3. Book next appointment -> must be Slot 4 (1 slot, Rs 1000), leaving 1 slot balance after it
+        $secondBook = $this->postJson("/api/admin/master-appointments/{$masterId}/package-appointments", [
+            'session_date' => now()->addDays(2)->toDateString(),
+            'session_time' => '12:00',
+            'master_appointment_service_id' => $pkgSvcId,
+        ])->assertStatus(201)
+            ->assertJsonPath('data.0.slot_number', 4);
+
+        $session2Id = $secondBook->json('data.0.id');
+        $this->assertEquals(1000.00, (float) $secondBook->json('data.0.consultation_fee'));
+
+        // 4. Admin completes 2nd appointment up to Slot 5 (covers slots 4 & 5 = 2 slots, Rs 2000) -> completes all 5 slots
+        $this->patchJson("/api/admin/my-appointments/{$session2Id}/status", [
+            'status' => 'completed',
+            'slot_number' => 5,
+            'no_commission' => true,
+        ])->assertStatus(200)
+            ->assertJsonPath('session.slot_number', 5);
+
+        $this->assertEquals(2000.00, (float) AppointmentSession::findOrFail($session2Id)->consultation_fee);
+
+        // 5. All 5 slots are now completed; package should no longer appear in Running Packages
+        $this->getJson('/api/admin/master-appointments?running_only=1')
+            ->assertStatus(200)
+            ->assertJsonCount(0, 'data.data');
+    }
 }

@@ -275,16 +275,12 @@ class AppointmentSession extends Model
     }
 
     /**
-     * Resolve the single-slot revenue / business volume for this session.
+     * Resolve the single-slot fee for this session based on package service or service config.
      */
-    public function resolveSlotBusinessVolume(): float
+    public function resolvePerSlotFee(?MasterAppointmentService $pkgService = null): float
     {
-        if ($this->consultation_fee !== null && (float) $this->consultation_fee > 0) {
-            return round((float) $this->consultation_fee, 2);
-        }
-
-        if ($this->packageService) {
-            $pkg = $this->packageService;
+        $pkg = $pkgService ?? $this->packageService;
+        if ($pkg) {
             if ($pkg->per_slot_fee !== null && (float) $pkg->per_slot_fee > 0) {
                 return round((float) $pkg->per_slot_fee, 2);
             }
@@ -303,5 +299,39 @@ class AppointmentSession extends Model
         }
 
         return 0.0;
+    }
+
+    /**
+     * Resolve how many slots this session occupies (0 if cancelled, 1 if active/uncompleted,
+     * or fee-scaled slot count when completed across multiple slots).
+     */
+    public function resolveSlotsConsumed(?MasterAppointmentService $pkgService = null): int
+    {
+        if ($this->status === self::STATUS_CANCELLED) {
+            return 0;
+        }
+
+        if ($this->status !== self::STATUS_COMPLETED) {
+            return 1;
+        }
+
+        $perSlot = $this->resolvePerSlotFee($pkgService);
+        if ($perSlot > 0 && (float) ($this->consultation_fee ?? 0) > $perSlot) {
+            return max(1, (int) round((float) $this->consultation_fee / $perSlot));
+        }
+
+        return 1;
+    }
+
+    /**
+     * Resolve the single-slot revenue / business volume for this session.
+     */
+    public function resolveSlotBusinessVolume(): float
+    {
+        if ($this->consultation_fee !== null && (float) $this->consultation_fee > 0) {
+            return round((float) $this->consultation_fee, 2);
+        }
+
+        return $this->resolvePerSlotFee();
     }
 }

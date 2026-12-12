@@ -45,6 +45,7 @@ import StaffAvatar from '../../components/StaffAvatar';
 import { useToast } from '../../context/ToastContext';
 import { useAdminAuth } from '../../features/auth/AdminAuthContext';
 import { getImageUrl } from '../../utils/imageUrl';
+import { getPackageServiceSlotUsage, getSessionSlotContext } from '../../utils/appointmentSlots';
 
 export default function AdminMasterAppointmentDetailsPage() {
   const { id } = useParams();
@@ -363,17 +364,7 @@ export default function AdminMasterAppointmentDetailsPage() {
 
   const totalPurchasedSlots = packageServices.reduce((acc, ps) => acc + Math.max(1, Number(ps.slots || 1)), 0);
   const totalScheduledSlots = packageServices.length > 0
-    ? packageServices.reduce((acc, ps) => {
-        const psTotal = Math.max(1, Number(ps.slots || 1));
-        const activeForPs = sessions.filter(
-          (s) => Number(s.master_appointment_service_id) === Number(ps.id) && s.status !== 'cancelled'
-        );
-        const usedForPs = Math.min(
-          psTotal,
-          Math.max(activeForPs.length, ...activeForPs.map((s) => Number(s.slot_number || 0)))
-        );
-        return acc + usedForPs;
-      }, 0)
+    ? packageServices.reduce((acc, ps) => acc + getPackageServiceSlotUsage(ps, sessions).usedSlots, 0)
     : sessions.filter((s) => s.status !== 'cancelled').length;
 
   const computedPackageFee = packageServices.length > 0
@@ -702,15 +693,7 @@ export default function AdminMasterAppointmentDetailsPage() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {packageServices.map((ps, idx) => {
-                  const activeForSvc = sessions.filter(
-                    (s) => Number(s.master_appointment_service_id) === Number(ps.id) && s.status !== 'cancelled'
-                  );
-                  const totalSlots = Math.max(1, Number(ps.slots || 1));
-                  const usedSlots = Math.min(
-                    totalSlots,
-                    Math.max(activeForSvc.length, ...activeForSvc.map((s) => Number(s.slot_number || 0)))
-                  );
-                  const remainingSlots = Math.max(0, totalSlots - usedSlots);
+                  const { totalSlots, usedSlots, remainingSlots } = getPackageServiceSlotUsage(ps, sessions);
                   const pct = Math.min(100, Math.round((usedSlots / totalSlots) * 100));
 
                   return (
@@ -1151,14 +1134,23 @@ export default function AdminMasterAppointmentDetailsPage() {
                     {/* Treatment / Service */}
                     <td className="py-3 px-4 font-semibold text-slate-900 max-w-xs">
                       <div>{ses.treatment_details || (ses.service ? ses.service.name : 'Clinical Procedure')}</div>
-                      {ses.slot_number && (
-                        <div className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200/70 text-indigo-700 text-[10px] font-bold mt-1 mr-1.5">
-                          <span>
-                            Slot {ses.slot_number}
-                            {ses.package_service?.slots ? ` of ${ses.package_service.slots}` : ''}
-                          </span>
-                        </div>
-                      )}
+                      {(ses.slot_number || ses.master_appointment_service_id) && (() => {
+                        const slotCtx = getSessionSlotContext(ses, appointment);
+                        const endSlot = ses.status === 'completed'
+                          ? Math.max(slotCtx.bookedSlot, Number(ses.slot_number || slotCtx.bookedSlot))
+                          : slotCtx.bookedSlot;
+                        const label = endSlot > slotCtx.bookedSlot
+                          ? `Slots ${slotCtx.bookedSlot}-${endSlot}`
+                          : `Slot ${endSlot}`;
+                        return (
+                          <div className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200/70 text-indigo-700 text-[10px] font-bold mt-1 mr-1.5">
+                            <span>
+                              {label}
+                              {slotCtx.totalSlots ? ` of ${slotCtx.totalSlots}` : ''}
+                            </span>
+                          </div>
+                        );
+                      })()}
                       {ses.service && (
                         <div className="inline-flex items-center space-x-1.5 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200/60 text-emerald-700 text-[11px] font-semibold mt-1">
                           <Sparkles className="w-3 h-3 text-emerald-600" />

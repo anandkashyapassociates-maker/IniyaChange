@@ -171,12 +171,16 @@ class StaffAppointmentController extends Controller
                         'customer:id,name,email,mobile,gender,age,address,image',
                         'salesTeam:id,sales_code,name,department,mobile',
                         'admin:id,name,email',
+                        'packageServices' => function ($pq) {
+                            $pq->with('service:id,service_category_id,name,price,slots,per_slot_price')->orderBy('id');
+                        },
                         'sessions' => function ($sq) {
                             $sq->with([
                                 'staff:id,staff_code,name,department,designation,mobile',
                                 'executedBy:id,staff_code,name,department,designation,mobile',
                                 'service:id,service_category_id,name,price,slots,per_slot_price',
                                 'service.category:id,name',
+                                'packageService:id,master_appointment_id,service_id,slots,service_fee,per_slot_fee',
                                 'inventoryProduct:id,product_name,business_unit',
                             ])->orderBy('session_number');
                         },
@@ -186,6 +190,7 @@ class StaffAppointmentController extends Controller
                 'executedBy:id,staff_code,name,department,designation,mobile',
                 'service:id,service_category_id,name,price,slots,per_slot_price',
                 'service.category:id,name',
+                'packageService:id,master_appointment_id,service_id,slots,service_fee,per_slot_fee',
                 'inventoryProduct:id,product_name,business_unit',
                 'rescheduleHistories',
             ])
@@ -338,25 +343,47 @@ class StaffAppointmentController extends Controller
             }
         }
 
-        $bookedSlot = max(1, (int) ($session->slot_number ?? 1));
-        $svcTotalSlots = (int) ($session->service?->slots ?? 1);
+        $session->loadMissing(['service', 'packageService']);
+        $pkgService = $session->packageService;
+
+        $completedSlotsBefore = 0;
+        $completedFeeBefore = 0.0;
+        if ($session->master_appointment_service_id) {
+            $otherCompleted = AppointmentSession::where('master_appointment_id', $session->master_appointment_id)
+                ->where('master_appointment_service_id', $session->master_appointment_service_id)
+                ->where('id', '!=', $session->id)
+                ->where('status', AppointmentSession::STATUS_COMPLETED)
+                ->with(['service'])
+                ->get();
+
+            $completedSum = (int) $otherCompleted->sum(fn (AppointmentSession $s) => $s->resolveSlotsConsumed($pkgService));
+            $completedMaxSlot = (int) ($otherCompleted->max('slot_number') ?? 0);
+            $completedSlotsBefore = max($completedSum, $completedMaxSlot);
+            $completedFeeBefore = (float) $otherCompleted->sum('consultation_fee');
+        }
+
+        $svcTotalSlots = max(1, (int) ($pkgService?->slots ?? $session->service?->slots ?? 1));
+        $bookedSlot = min($svcTotalSlots, max(1, (int) ($session->slot_number ?? 1), $completedSlotsBefore + 1));
         $svcMaxSlots = max($bookedSlot, $svcTotalSlots);
         $targetSlot = isset($validated['slot_number'])
             ? max($bookedSlot, min($svcMaxSlots, (int) $validated['slot_number']))
             : $bookedSlot;
         $slotsCompleted = max(1, $targetSlot - $bookedSlot + 1);
-        $perSlotFee = $session->service?->per_slot_price !== null
-            ? (float) $session->service->per_slot_price
-            : ($svcTotalSlots > 1 && $session->service?->price
-                ? ((float) $session->service->price / $svcTotalSlots)
-                : (float) ($session->consultation_fee ?? $session->service?->price ?? 0));
-        $slotFee = round($perSlotFee * $slotsCompleted, 2);
+        $perSlotFee = $session->resolvePerSlotFee($pkgService);
+        if ($perSlotFee <= 0) {
+            $perSlotFee = (float) ($session->consultation_fee ?? $session->service?->price ?? 0);
+        }
+        if ($pkgService && $targetSlot >= $svcTotalSlots && $pkgService->service_fee !== null) {
+            $slotFee = max(0.0, round((float) $pkgService->service_fee - $completedFeeBefore, 2));
+        } else {
+            $slotFee = round($perSlotFee * $slotsCompleted, 2);
+        }
 
         $updateData = [
             'status' => $validated['status'],
             'slot_number' => $targetSlot,
         ];
-        if ($slotsCompleted > 1) {
+        if ($slotsCompleted > 1 || ($pkgService && $perSlotFee > 0)) {
             $updateData['consultation_fee'] = $slotFee;
         }
 
@@ -413,6 +440,7 @@ class StaffAppointmentController extends Controller
             'session' => $session->fresh([
                 'service:id,service_category_id,name,price,slots,per_slot_price',
                 'service.category:id,name',
+                'packageService:id,master_appointment_id,service_id,slots,service_fee,per_slot_fee',
                 'executedBy:id,name,staff_code,department',
                 'inventoryProduct:id,product_name,business_unit',
                 'masterAppointment.customer',
@@ -530,6 +558,7 @@ class StaffAppointmentController extends Controller
             'session' => $session->fresh([
                 'service:id,service_category_id,name,price,slots,per_slot_price',
                 'service.category:id,name',
+                'packageService:id,master_appointment_id,service_id,slots,service_fee,per_slot_fee',
                 'executedBy:id,name,staff_code,department',
                 'inventoryProduct:id,product_name,business_unit',
                 'masterAppointment.customer',

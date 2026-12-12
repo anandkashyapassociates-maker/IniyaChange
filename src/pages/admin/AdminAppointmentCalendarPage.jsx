@@ -207,6 +207,19 @@ export default function AdminAppointmentCalendarPage() {
   const [savingBlock, setSavingBlock] = useState(false);
   const [blockToDelete, setBlockToDelete] = useState(null);
 
+  const handleOpenSessionDetails = (ses) => {
+    if (!ses) return;
+    if (ses.id) {
+      navigate(`/admin/appointment-details/${ses.id}`, {
+        state: { from: '/admin/appointments/calendar' },
+      });
+      return;
+    }
+    if (ses.master_appointment_id && !isStaff) {
+      navigate(`/admin/appointments/${ses.master_appointment_id}`);
+    }
+  };
+
   // Live Clock ticker for current time red line on Today's calendar
   const [nowMinutes, setNowMinutes] = useState(() => {
     const n = new Date();
@@ -1069,9 +1082,7 @@ export default function AdminAppointmentCalendarPage() {
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setSlotMenu(null);
-                                  if (ses.master_appointment_id) {
-                                    navigate(`/admin/appointments/${ses.master_appointment_id}`);
-                                  }
+                                  handleOpenSessionDetails(ses);
                                 }}
                                 style={{
                                   left: `${leftPx + 2}px`,
@@ -1187,11 +1198,7 @@ export default function AdminAppointmentCalendarPage() {
                         return (
                           <div
                             key={ses.id}
-                            onClick={() => {
-                              if (ses.master_appointment_id) {
-                                navigate(`/admin/appointments/${ses.master_appointment_id}`);
-                              }
-                            }}
+                            onClick={() => handleOpenSessionDetails(ses)}
                             className={`p-1.5 rounded-lg border border-l-4 text-[11px] cursor-pointer ${theme.card}`}
                           >
                             <div className="font-bold truncate">{formatTime12h(ses.session_time)} • {ses.master_appointment?.customer?.name || 'Guest'}</div>
@@ -1242,11 +1249,7 @@ export default function AdminAppointmentCalendarPage() {
                         return (
                           <div
                             key={ses.id}
-                            onClick={() => {
-                              if (ses.master_appointment_id) {
-                                navigate(`/admin/appointments/${ses.master_appointment_id}`);
-                              }
-                            }}
+                            onClick={() => handleOpenSessionDetails(ses)}
                             className={`p-3 rounded-xl border border-l-4 cursor-pointer space-y-1.5 ${theme.card}`}
                           >
                             <div className="flex items-center justify-between text-xs font-bold">
