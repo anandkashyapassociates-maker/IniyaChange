@@ -27,6 +27,7 @@ import {
   Wallet,
   Building2,
   Lock,
+  Eye,
 } from 'lucide-react';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 import staffAppointmentService from '../../../services/staffAppointmentService';
@@ -326,15 +327,6 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
               <Lock className="w-3.5 h-3.5" />
               <span>Status Finalized ({session.status === 'completed' ? 'Completed' : 'Cancelled'})</span>
             </div>
-          ) : !hideTopStatusButton ? (
-            <button
-              type="button"
-              onClick={handleOpenStatusModal}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 rounded-xl transition-all shadow-sm cursor-pointer"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>Update Status / Close Service</span>
-            </button>
           ) : null}
 
           <button
@@ -568,7 +560,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
             </span>
           </div>
 
-          {session.status !== 'completed' && session.status !== 'cancelled' && (
+          {hideTopStatusButton && session.status !== 'completed' && session.status !== 'cancelled' && (
             <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
               <div className="md:col-span-7 relative">
                 <label className="text-[11px] font-semibold text-slate-600 block mb-1">
@@ -698,6 +690,12 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
             </div>
           )}
 
+          {!hideTopStatusButton && (!Array.isArray(session.used_products) || session.used_products.length === 0) && (
+            <div className="p-3 rounded-xl border border-slate-200/80 bg-slate-50/50 text-xs text-slate-500">
+              No consumable products recorded for this appointment yet.
+            </div>
+          )}
+
           {Array.isArray(session.used_products) && session.used_products.length > 0 && (
             <div className="pt-2 border-t border-slate-100 space-y-1.5">
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -711,7 +709,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                       <span className="text-[11px] font-bold text-indigo-700">
                         {up.quantity} {up.unit || 'Unit'}
                       </span>
-                      {session.status !== 'completed' && session.status !== 'cancelled' && (
+                      {hideTopStatusButton && session.status !== 'completed' && session.status !== 'cancelled' && (
                         <button
                           type="button"
                           onClick={async () => {
@@ -787,22 +785,28 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
               </div>
               <div className="flex items-center gap-2">
                 <label className="text-xs font-semibold text-slate-600">Slot No.</label>
-                <input
-                  type="number"
-                  min={bookedSlot}
-                  max={totalSlots}
-                  value={slotNumber || String(bookedSlot)}
-                  onChange={(e) => {
-                    const val = parseInt(e.target.value, 10);
-                    if (isNaN(val)) {
-                      setSlotNumber(String(bookedSlot));
-                      return;
-                    }
-                    const clamped = Math.min(totalSlots, Math.max(bookedSlot, val));
-                    setSlotNumber(String(clamped));
-                  }}
-                  className="w-20 px-2.5 py-1.5 text-center text-xs font-bold font-mono bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20"
-                />
+                {hideTopStatusButton ? (
+                  <input
+                    type="number"
+                    min={bookedSlot}
+                    max={totalSlots}
+                    value={slotNumber || String(bookedSlot)}
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value, 10);
+                      if (isNaN(val)) {
+                        setSlotNumber(String(bookedSlot));
+                        return;
+                      }
+                      const clamped = Math.min(totalSlots, Math.max(bookedSlot, val));
+                      setSlotNumber(String(clamped));
+                    }}
+                    className="w-20 px-2.5 py-1.5 text-center text-xs font-bold font-mono bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                ) : (
+                  <span className="px-3 py-1.5 text-xs font-bold font-mono bg-white border border-slate-200 rounded-lg text-slate-800">
+                    {bookedSlot}
+                  </span>
+                )}
               </div>
             </div>
           );
@@ -1131,7 +1135,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
             <Lock className="w-4 h-4 text-slate-400" />
             <span>Status Locked ({session.status === 'completed' ? 'Completed' : 'Cancelled'})</span>
           </div>
-        ) : (
+        ) : hideTopStatusButton ? (
           <button
             type="button"
             onClick={handleOpenStatusModal}
@@ -1140,7 +1144,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
             <CheckCircle2 className="w-4 h-4" />
             <span>Update Status</span>
           </button>
-        )}
+        ) : null}
       </div>
 
       {/* ======================================================== */}

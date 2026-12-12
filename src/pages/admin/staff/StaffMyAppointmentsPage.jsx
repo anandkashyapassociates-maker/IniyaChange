@@ -270,17 +270,17 @@ export default function StaffMyAppointmentsPage() {
             <p className="text-xs text-teal-600 mt-0.5">Successfully served</p>
           </div>
 
-          <div className="bg-white rounded-2xl border border-purple-200/80 p-4 shadow-xs overflow-hidden">
+          <div className="bg-white rounded-2xl border border-indigo-200/80 p-4 shadow-xs overflow-hidden">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md">
-                Earned Commission
+              <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md">
+                In Progress Services
               </span>
-              <IndianRupee className="w-4 h-4 text-purple-600" />
+              <Activity className="w-4 h-4 text-indigo-600" />
             </div>
-            <p className="text-xl sm:text-2xl font-bold tracking-tight text-purple-700 mt-2">
-              {formatCurrency(summary.total_commission_earned)}
+            <p className="text-xl sm:text-2xl font-bold tracking-tight text-indigo-700 mt-2">
+              {summary.in_progress_sessions ?? 0}
             </p>
-            <p className="text-xs text-slate-500 mt-0.5">From your assigned services</p>
+            <p className="text-xs text-slate-500 mt-0.5">Currently undergoing treatment</p>
           </div>
         </div>
       </div>
@@ -415,7 +415,7 @@ export default function StaffMyAppointmentsPage() {
                 <th className="py-3 px-4">Treatment Details</th>
                 <th className="py-3 px-3 text-center">Used Products</th>
                 <th className="py-3 px-3 text-center">Status</th>
-                <th className="py-3 px-3 text-right">Commission</th>
+                {/* <th className="py-3 px-3 text-right">Commission</th> */}
                 <th className="py-3 px-3 text-center">Action</th>
               </tr>
             </thead>
@@ -593,7 +593,7 @@ export default function StaffMyAppointmentsPage() {
                         )}
                       </td>
 
-                      {/* Commission */}
+                      {/* Commission (Commented out)
                       <td className="py-3.5 px-3 text-right whitespace-nowrap font-mono font-semibold text-slate-800">
                         {Number(ses.staff_commission) > 0 ? (
                           <span className="text-emerald-700 font-bold">{formatCurrency(ses.staff_commission)}</span>
@@ -601,6 +601,7 @@ export default function StaffMyAppointmentsPage() {
                           <span className="text-slate-400">—</span>
                         )}
                       </td>
+                      */}
 
                       {/* Action */}
                       <td className="py-3.5 px-3 text-center whitespace-nowrap">

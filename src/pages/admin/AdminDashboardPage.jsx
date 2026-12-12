@@ -32,6 +32,7 @@ import {
   Lock,
   MapPin,
   Phone,
+  XCircle,
 } from 'lucide-react';
 import StatCard from '../../components/StatCard';
 import DashboardSkeleton from '../../components/DashboardSkeleton';
@@ -443,7 +444,7 @@ export default function AdminDashboardPage() {
       {isStaff ? (
         <div className="space-y-4 sm:space-y-5">
           {/* STAFF ROW 1: Clinical Consultations (3 Cards, col-4 / 3-col Grid with Mobile Responsive) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-4 sm:gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
             {/* STAFF CARD 1: My Total Consultations */}
             <Link to="/admin/my-appointments" className="block group">
               <StatCard
@@ -493,8 +494,8 @@ export default function AdminDashboardPage() {
             </Link>
           </div>
 
-          {/* STAFF ROW 2: Queue, Supplies & Completed (3 Cards, col-4 / 3-col Grid with Mobile Responsive) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-4 sm:gap-5">
+          {/* STAFF ROW 2: Queue, Completed & Cancelled (3 Cards, col-4 / 3-col Grid with Mobile Responsive) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
 
             {/* STAFF CARD 6: Completed Consultations */}
             <Link to="/admin/my-appointments" className="block group">
@@ -513,7 +514,7 @@ export default function AdminDashboardPage() {
             {/* STAFF CARD 4: Pending Patient Queue */}
             <Link to="/admin/my-appointments" className="block group">
               <StatCard
-                title="Pending Queue"
+                title="Pending Queue (Service)"
                 value={pendingCount}
                 subtitle={`${upcomingQueueCount} upcoming active • ${pendingCount} awaiting`}
                 icon={Clock}
@@ -524,7 +525,24 @@ export default function AdminDashboardPage() {
               />
             </Link>
 
-            {/* STAFF CARD 5: Pending Commission */}
+            {/* STAFF CARD: Cancelled Services */}
+            <Link to="/admin/my-appointments" className="block group">
+              <StatCard
+                title="Cancelled Services"
+                value={cancelledCount}
+                subtitle="Services cancelled in my queue"
+                icon={XCircle}
+                colorScheme="rose"
+                trend={cancelledCount > 0 ? `${cancelledCount} Cancelled` : '0 Cancelled'}
+                trendColor={cancelledCount > 0 ? 'rose' : 'slate'}
+                actionText="History ↗"
+              />
+            </Link>
+          </div>
+
+          {/* STAFF ROW 3: Biz Volume Matrix (2 Cards, col-6 / 2-col Grid with Mobile Responsive) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-4 sm:gap-5">
+            {/* STAFF CARD 5: Pending Commission (Commented out)
             <Link to="/admin/my-payments" className="block group">
               <StatCard
                 title="Pending Commission"
@@ -538,29 +556,26 @@ export default function AdminDashboardPage() {
                 actionText="Payments ↗"
               />
             </Link>
-          </div>
-
-          {/* STAFF ROW 3: Cleared & Earned Commissions Matrix (2 Cards, col-6 / 2-col Grid with Mobile Responsive) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-4 sm:gap-5">
-            {/* STAFF CARD 9: Today's Earned Commission */}
-            <Link to="/admin/my-payments" className="block group">
+            */}
+            {/* STAFF CARD 9: Today's Biz Volume */}
+            <Link to="/admin/my-biz-commission" className="block group">
               <StatCard
-                title="Today's Commission"
+                title="Today's Biz Volume"
                 value={todayStaffCommission > 0 ? `₹${todayStaffCommission.toLocaleString('en-IN')}` : '₹0'}
-                subtitle="Earned from today's services & sales"
+                subtitle="Generated from today's services & sales"
                 icon={IndianRupee}
                 colorScheme="teal"
                 animateCount={false}
                 trend={todayStaffCommission > 0 ? `₹${todayStaffCommission.toLocaleString('en-IN')}` : '₹0 Today'}
                 trendColor={todayStaffCommission > 0 ? 'emerald' : 'slate'}
-                actionText="Payout ↗"
+                actionText="Biz Volume ↗"
               />
             </Link>
 
-            {/* STAFF CARD 10: Total Earned Commission */}
-            <Link to="/admin/my-payments" className="block group">
+            {/* STAFF CARD 10: Total Biz Volume */}
+            <Link to="/admin/my-biz-commission" className="block group">
               <StatCard
-                title="Total Commission"
+                title="Total Biz Volume"
                 value={totalStaffCommission > 0 ? `₹${totalStaffCommission.toLocaleString('en-IN')}` : '₹0'}
                 subtitle="Clinical services & retail product sales"
                 icon={Award}
@@ -568,7 +583,7 @@ export default function AdminDashboardPage() {
                 animateCount={false}
                 trend={totalStaffCommission > 0 ? `₹${totalStaffCommission.toLocaleString('en-IN')}` : '₹0 Earned'}
                 trendColor={totalStaffCommission > 0 ? 'purple' : 'slate'}
-                actionText="Earnings ↗"
+                actionText="Biz Volume ↗"
               />
             </Link>
           </div>
@@ -706,11 +721,12 @@ export default function AdminDashboardPage() {
         {/* Left (Col 1-7): Interactive Revenue & Collections Spline Chart */}
         <div className="lg:col-span-7 xl:col-span-7 flex flex-col min-w-0">
           <SplineAreaChart
-            title={isStaff ? 'My Clinical Earnings & Commissions Trend' : 'OPD Revenue & Collections Trend'}
+            title={isStaff ? 'My Clinical Biz Volume Trend' : 'OPD Revenue & Collections Trend'}
             subtitle="Monthly analytics trend & service execution telemetry"
             icon={TrendingUp}
             headline={`₹${(isStaff ? totalStaffCommission : totalRevenue || 0).toLocaleString('en-IN')}`}
-            trendBadge={isStaff ? 'Personal Earnings' : 'Real Clinic Ledger'}
+            trendBadge={isStaff ? 'Personal Biz Volume' : 'Real Clinic Ledger'}
+            totalLabel={isStaff ? 'Total Biz Volume: ' : undefined}
             periods={['Last 6 Months', 'Last 30 Days', 'This Year']}
             dataByPeriod={chartData}
             className="h-full"
@@ -734,7 +750,8 @@ export default function AdminDashboardPage() {
             className="h-auto"
           />
 
-          {/* Payment Mode Distribution Card (Redesigned with 3D Animated Icons) */}
+          {/* Payment Mode Distribution Card (Admin only; for Staff, Practitioner Desk Console moves up here) */}
+          {!isStaff ? (
           <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs hover:shadow-xl transition-all duration-300 relative overflow-hidden group">
             {/* Ambient Background Glow */}
             <div className="absolute -top-12 -right-12 w-32 h-32 bg-emerald-500/5 rounded-full blur-2xl group-hover:bg-emerald-500/10 transition-colors pointer-events-none" />
@@ -899,6 +916,85 @@ export default function AdminDashboardPage() {
               </div>
             </div>
           </div>
+          ) : (
+            <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs hover:shadow-xl transition-all duration-300 relative overflow-hidden group flex flex-col justify-between">
+              <div className="absolute -top-12 -right-12 w-36 h-36 bg-amber-500/5 rounded-full blur-2xl group-hover:bg-amber-500/10 transition-colors pointer-events-none" />
+              <div className="relative z-10">
+                <div className="flex items-center justify-between pb-4 border-b border-slate-100 gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 via-orange-500 to-yellow-500 text-white flex items-center justify-center icon-3d shadow-md shadow-amber-500/25 ring-4 ring-amber-500/10 group-hover:scale-110 group-hover:-rotate-3 transition-all duration-300 shrink-0">
+                      <Zap className="w-6 h-6 drop-shadow-sm" />
+                    </div>
+                    <div>
+                      <h2 className="text-sm sm:text-base font-bold font-display tracking-tight text-slate-900">
+                        Practitioner Desk Console
+                      </h2>
+                      <p className="text-xs text-slate-500 font-medium mt-0.5">
+                        Direct shortcuts for your clinical tasks
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200/80 text-xs font-bold font-mono shadow-2xs shrink-0">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                    <span>Practitioner</span>
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mt-4">
+                  <Link
+                    to="/admin/my-appointments"
+                    className="p-4 rounded-2xl bg-slate-50/70 hover:bg-white border border-slate-200/70 hover:border-blue-300 hover:shadow-md hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group/tile relative overflow-hidden cursor-pointer"
+                  >
+                    <div className="flex items-start justify-between gap-2 mb-3">
+                      <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-cyan-500 text-white flex items-center justify-center icon-3d shadow-sm shadow-blue-500/20 group-hover/tile:scale-110 group-hover/tile:rotate-6 transition-all duration-300 shrink-0">
+                        <Calendar className="w-5 h-5 drop-shadow-xs" />
+                      </div>
+                      <ArrowUpRight className="w-4 h-4 text-slate-300 opacity-40 group-hover/tile:opacity-100 group-hover/tile:text-blue-600 group-hover/tile:translate-x-0.5 group-hover/tile:-translate-y-0.5 transition-all" />
+                    </div>
+                    <div>
+                      <span className="text-sm font-bold text-slate-800 group-hover/tile:text-blue-700 transition-colors block">
+                        My Appointments Queue
+                      </span>
+                      <span className="text-xs text-slate-400 group-hover/tile:text-slate-500 transition-colors mt-0.5 block leading-snug">
+                        Assigned patient clinical services &amp; records
+                      </span>
+                    </div>
+                  </Link>
+
+                  <Link
+                    to="/admin/profile"
+                    className="p-4 rounded-2xl bg-slate-50/70 hover:bg-white border border-slate-200/70 hover:border-teal-300 hover:shadow-md hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group/tile relative overflow-hidden cursor-pointer"
+                  >
+                    <div className="flex items-start justify-between gap-2 mb-3">
+                      <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-teal-500 via-emerald-500 to-cyan-500 text-white flex items-center justify-center icon-3d shadow-sm shadow-teal-500/20 group-hover/tile:scale-110 group-hover/tile:rotate-6 transition-all duration-300 shrink-0">
+                        <Stethoscope className="w-5 h-5 drop-shadow-xs" />
+                      </div>
+                      <ArrowUpRight className="w-4 h-4 text-slate-300 opacity-40 group-hover/tile:opacity-100 group-hover/tile:text-teal-600 group-hover/tile:translate-x-0.5 group-hover/tile:-translate-y-0.5 transition-all" />
+                    </div>
+                    <div>
+                      <span className="text-sm font-bold text-slate-800 group-hover/tile:text-teal-700 transition-colors block">
+                        My Profile &amp; Credentials
+                      </span>
+                      <span className="text-xs text-slate-400 group-hover/tile:text-slate-500 transition-colors mt-0.5 block leading-snug">
+                        Doctor details, schedule timeslots &amp; settings
+                      </span>
+                    </div>
+                  </Link>
+                </div>
+              </div>
+
+              <div className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 relative z-10">
+                <span className="inline-flex items-center gap-1.5 font-medium">
+                  <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <span>Role: <strong className="text-slate-700">Staff Practitioner</strong></span>
+                </span>
+                <Link to="/admin/profile" className="font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 font-display group/link">
+                  <span>Profile Settings</span>
+                  <ChevronRight className="w-3.5 h-3.5 group-hover/link:translate-x-1 transition-transform" />
+                </Link>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -906,8 +1002,8 @@ export default function AdminDashboardPage() {
       {/* 5. LIVE OPD CLINICAL QUEUE & QUICK CONTROL HUB (7 : 5)   */}
       {/* ======================================================== */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
-        {/* Left (Col 1-7): Today's Live OPD & Session Dispatch Queue */}
-        <div className="lg:col-span-7 xl:col-span-7 bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs hover:shadow-xl transition-all duration-300 relative overflow-hidden group flex flex-col justify-between">
+        {/* Left (Col 1-7 or Full for Staff): Today's Live OPD & Session Dispatch Queue */}
+        <div className={`${isStaff ? 'lg:col-span-12' : 'lg:col-span-7 xl:col-span-7'} bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs hover:shadow-xl transition-all duration-300 relative overflow-hidden group flex flex-col justify-between`}>
           {/* Ambient Background Glow */}
           <div className="absolute -top-12 -right-12 w-36 h-36 bg-blue-500/5 rounded-full blur-2xl group-hover:bg-blue-500/10 transition-colors pointer-events-none" />
 
@@ -1122,7 +1218,8 @@ export default function AdminDashboardPage() {
           </div>
         </div>
 
-        {/* Right (Col 8-12): Role-Tailored Clinical Control Console */}
+        {/* Right (Col 8-12): Role-Tailored Clinical Control Console (Admin only; moved up for Staff) */}
+        {!isStaff && (
         <div className="lg:col-span-5 xl:col-span-5 bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs hover:shadow-xl transition-all duration-300 relative overflow-hidden group flex flex-col justify-between">
           {/* Ambient Background Glow */}
           <div className="absolute -top-12 -right-12 w-36 h-36 bg-amber-500/5 rounded-full blur-2xl group-hover:bg-amber-500/10 transition-colors pointer-events-none" />
@@ -1335,6 +1432,7 @@ export default function AdminDashboardPage() {
             </Link>
           </div>
         </div>
+        )}
       </div>
 
       {/* ======================================================== */}

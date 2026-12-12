@@ -353,6 +353,7 @@ export function SplineAreaChart({
   data,
   dataByPeriod,
   yAxisLabels,
+  totalLabel,
   className = '',
 }) {
   const [internalPeriod, setInternalPeriod] = useState(periods[0] || 'Last 6 Months');
@@ -792,7 +793,7 @@ export function SplineAreaChart({
             Monthly Performance Breakdown
           </span>
           <span className="text-xs text-slate-500 font-semibold font-sans">
-            {isCurrency ? 'Total Billed: ' : 'Total: '}
+            {totalLabel ?? (isCurrency ? 'Total Billed: ' : 'Total: ')}
             <span className="text-slate-900 font-bold">
               {isCurrency ? `₹${totalSum.toLocaleString('en-IN')}` : totalSum}
             </span>
