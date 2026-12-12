@@ -17,6 +17,68 @@ use Illuminate\Support\Facades\DB;
 
 class StaffBizCommissionController extends Controller
 {
+    private function resolveSessionSlotCount(AppointmentSession $ses): int
+    {
+        $perSlot = $ses->packageService?->per_slot_fee !== null
+            ? (float) $ses->packageService->per_slot_fee
+            : ($ses->service?->per_slot_price !== null
+                ? (float) $ses->service->per_slot_price
+                : 0.0);
+
+        if ($perSlot > 0 && (float) ($ses->consultation_fee ?? 0) > $perSlot) {
+            return max(1, (int) round((float) $ses->consultation_fee / $perSlot));
+        }
+
+        return 1;
+    }
+
+    /**
+     * Resolve per-staff biz volume shares for a completed session.
+     * Uses masterAppointment.sales_partners when commission is assigned for this session,
+     * otherwise falls back to the session's assigned/executing staff.
+     *
+     * @return array<int, array{biz_volume: float, percentage: float|null}>
+     */
+    private function resolveSessionStaffShares(AppointmentSession $ses): array
+    {
+        $slotVol = $ses->resolveSlotBusinessVolume();
+        $partners = is_array($ses->masterAppointment?->sales_partners)
+            ? $ses->masterAppointment->sales_partners
+            : [];
+
+        $sessionPartners = array_values(array_filter(
+            $partners,
+            fn ($sp) => (int) ($sp['session_id'] ?? 0) === (int) $ses->id
+        ));
+
+        if (! empty($sessionPartners)) {
+            $shares = [];
+            foreach ($sessionPartners as $sp) {
+                if (($sp['partner_type'] ?? 'staff') !== 'staff' || empty($sp['partner_id'])) {
+                    continue;
+                }
+                $pid = (int) $sp['partner_id'];
+                $pct = (float) ($sp['service_percentage'] ?? $sp['percentage'] ?? 0);
+                $share = round(($slotVol * $pct) / 100, 2);
+                if (! isset($shares[$pid])) {
+                    $shares[$pid] = ['biz_volume' => 0.0, 'percentage' => $pct];
+                }
+                $shares[$pid]['biz_volume'] = round($shares[$pid]['biz_volume'] + $share, 2);
+            }
+
+            return $shares;
+        }
+
+        $fallbackSid = (int) ($ses->executed_by_staff_id ?: $ses->staff_id);
+        if ($fallbackSid > 0) {
+            return [
+                $fallbackSid => ['biz_volume' => $slotVol, 'percentage' => null],
+            ];
+        }
+
+        return [];
+    }
+
     /**
      * Resolve optional date window from request preset / from_date / to_date.
      *
@@ -104,8 +166,9 @@ class StaffBizCommissionController extends Controller
 
         $todayStr = Carbon::today()->toDateString();
 
-        // 1. Sessions assigned/executed by matching staff (strictly completed slots generate biz volume)
+        // 1. Sessions assigned/executed by matching staff or credited via master sales_partners
         $sessionsQuery = AppointmentSession::with([
+            'masterAppointment:id,clinic_id,sales_partners',
             'packageService:id,slots,service_fee,per_slot_fee',
             'service:id,price,slots,per_slot_price',
         ])
@@ -114,6 +177,10 @@ class StaffBizCommissionController extends Controller
                     ->orWhere(function ($sq) use ($staffIds) {
                         $sq->whereIn('staff_id', $staffIds)
                             ->whereNull('executed_by_staff_id');
+                    })
+                    ->orWhere(function ($cq) {
+                        $cq->where('status', AppointmentSession::STATUS_COMPLETED)
+                            ->whereHas('masterAppointment', fn ($mq) => $mq->whereNotNull('sales_partners'));
                     });
             });
 
@@ -123,6 +190,7 @@ class StaffBizCommissionController extends Controller
 
         $sessions = $sessionsQuery->get([
             'id',
+            'master_appointment_id',
             'master_appointment_service_id',
             'service_id',
             'staff_id',
@@ -135,10 +203,7 @@ class StaffBizCommissionController extends Controller
         ]);
 
         foreach ($sessions as $ses) {
-            $sid = (int) ($ses->executed_by_staff_id ?: $ses->staff_id);
-            if (! isset($metrics[$sid])) {
-                continue;
-            }
+            $assignedSid = (int) ($ses->executed_by_staff_id ?: $ses->staff_id);
 
             if ($ses->status === AppointmentSession::STATUS_COMPLETED) {
                 $effDate = $ses->session_date
@@ -149,17 +214,27 @@ class StaffBizCommissionController extends Controller
                     continue;
                 }
 
-                $slotVol = $ses->resolveSlotBusinessVolume();
-                $metrics[$sid]['completed_slots_count']++;
-                $metrics[$sid]['total_biz_volume'] += $slotVol;
-                $metrics[$sid]['session_commission'] += (float) ($ses->staff_commission ?? 0);
+                if (isset($metrics[$assignedSid])) {
+                    $metrics[$assignedSid]['session_commission'] += (float) ($ses->staff_commission ?? 0);
+                }
 
-                if ($effDate === $todayStr) {
-                    $metrics[$sid]['today_completed_slots_count']++;
-                    $metrics[$sid]['today_biz_volume'] += $slotVol;
+                $slotsInSession = $this->resolveSessionSlotCount($ses);
+                $shares = $this->resolveSessionStaffShares($ses);
+                foreach ($shares as $sid => $shareInfo) {
+                    if (! isset($metrics[$sid])) {
+                        continue;
+                    }
+                    $metrics[$sid]['completed_slots_count'] += $slotsInSession;
+                    $metrics[$sid]['total_biz_volume'] += $shareInfo['biz_volume'];
+                    if ($effDate === $todayStr) {
+                        $metrics[$sid]['today_completed_slots_count'] += $slotsInSession;
+                        $metrics[$sid]['today_biz_volume'] += $shareInfo['biz_volume'];
+                    }
                 }
             } elseif (in_array($ses->status, [AppointmentSession::STATUS_PENDING, AppointmentSession::STATUS_IN_PROGRESS], true)) {
-                $metrics[$sid]['pending_slots_count']++;
+                if (isset($metrics[$assignedSid])) {
+                    $metrics[$assignedSid]['pending_slots_count']++;
+                }
             }
         }
 
@@ -539,13 +614,17 @@ class StaffBizCommissionController extends Controller
 
         $records = collect();
 
-        // 1. Completed Service Slots for this staff member
+        // 1. Completed Service Slots for this staff member (including commission shares via master sales_partners)
         $serviceQuery = AppointmentSession::with([
+            'masterAppointment:id,appointment_number,customer_id,clinic_id,sales_partners',
             'masterAppointment.customer:id,name,mobile',
             'service:id,name,price,slots,per_slot_price',
             'packageService:id,slots,service_fee,per_slot_fee',
         ])
-            ->forStaff((int) $user->id)
+            ->where(function ($q) use ($user) {
+                $q->forStaff((int) $user->id)
+                    ->orWhereHas('masterAppointment', fn ($mq) => $mq->whereNotNull('sales_partners'));
+            })
             ->where('status', AppointmentSession::STATUS_COMPLETED)
             ->orderByDesc('session_date')
             ->orderByDesc('id');
@@ -563,16 +642,26 @@ class StaffBizCommissionController extends Controller
                 continue;
             }
 
+            $shares = $this->resolveSessionStaffShares($ses);
+            if (! isset($shares[(int) $user->id])) {
+                continue;
+            }
+            $myShare = $shares[(int) $user->id];
+            $slotLabel = $ses->slot_number ? "Slot #{$ses->slot_number}" : "Session #{$ses->session_number}";
+            if ($myShare['percentage'] !== null) {
+                $slotLabel .= " • {$myShare['percentage']}%";
+            }
+
             $records->push([
                 'id' => "ses-{$ses->id}",
                 'record_type' => 'service',
                 'reference_number' => $ses->masterAppointment?->appointment_number ?: "APT-#{$ses->master_appointment_id}",
                 'title' => $ses->service?->name ?: ($ses->treatment_details ?: 'Clinical Service'),
-                'subtitle' => $ses->slot_number ? "Slot #{$ses->slot_number}" : "Session #{$ses->session_number}",
+                'subtitle' => $slotLabel,
                 'patient_name' => $ses->masterAppointment?->customer?->name ?: 'Walk-in Patient',
                 'patient_mobile' => $ses->masterAppointment?->customer?->mobile,
                 'record_date' => $effDate,
-                'biz_volume' => $ses->resolveSlotBusinessVolume(),
+                'biz_volume' => $myShare['biz_volume'],
             ]);
         }
 
@@ -725,11 +814,15 @@ class StaffBizCommissionController extends Controller
         $metrics = $metricsMap[(int) $staff->id] ?? [];
 
         $sessionsQuery = AppointmentSession::with([
+            'masterAppointment:id,appointment_number,customer_id,clinic_id,sales_partners',
             'masterAppointment.customer:id,name,mobile',
             'service:id,name,price,slots,per_slot_price',
             'packageService:id,slots,service_fee,per_slot_fee',
         ])
-            ->forStaff((int) $staff->id)
+            ->where(function ($q) use ($staff) {
+                $q->forStaff((int) $staff->id)
+                    ->orWhereHas('masterAppointment', fn ($mq) => $mq->whereNotNull('sales_partners'));
+            })
             ->where('status', AppointmentSession::STATUS_COMPLETED)
             ->orderByDesc('session_date')
             ->orderByDesc('id');
@@ -738,13 +831,22 @@ class StaffBizCommissionController extends Controller
             $sessionsQuery->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
         }
 
-        $completedSessions = $sessionsQuery->get()->filter(function (AppointmentSession $ses) use ($startDate, $endDate) {
+        $completedSessions = $sessionsQuery->get()->filter(function (AppointmentSession $ses) use ($startDate, $endDate, $staff) {
             $effDate = $ses->session_date
                 ? Carbon::parse($ses->session_date)->toDateString()
                 : ($ses->updated_at ? $ses->updated_at->toDateString() : null);
 
-            return $this->isWithinDateRange($effDate, $startDate, $endDate);
-        })->take(50)->values()->map(function (AppointmentSession $ses) {
+            if (! $this->isWithinDateRange($effDate, $startDate, $endDate)) {
+                return false;
+            }
+
+            $shares = $this->resolveSessionStaffShares($ses);
+
+            return isset($shares[(int) $staff->id]);
+        })->take(50)->values()->map(function (AppointmentSession $ses) use ($staff) {
+            $shares = $this->resolveSessionStaffShares($ses);
+            $shareInfo = $shares[(int) $staff->id] ?? ['biz_volume' => $ses->resolveSlotBusinessVolume()];
+
             return [
                 'id' => $ses->id,
                 'master_appointment_id' => $ses->master_appointment_id,
@@ -755,7 +857,7 @@ class StaffBizCommissionController extends Controller
                 'slot_number' => $ses->slot_number,
                 'session_date' => $ses->session_date?->format('Y-m-d') ?? $ses->session_date,
                 'session_time' => $ses->session_time,
-                'biz_volume' => $ses->resolveSlotBusinessVolume(),
+                'biz_volume' => $shareInfo['biz_volume'],
                 'staff_commission' => round((float) ($ses->staff_commission ?? 0), 2),
                 'status' => $ses->status,
             ];

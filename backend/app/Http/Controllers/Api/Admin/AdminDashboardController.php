@@ -447,41 +447,110 @@ class AdminDashboardController extends Controller
 
         $totalStaffBusinessVolume = 0.0;
         $todayStaffBusinessVolume = 0.0;
+        $salesPartnerBizTotal = 0.0;
+        $salesPartnerBizToday = 0.0;
         $completedStaffSlotsCount = 0;
         $todayCompletedStaffSlotsCount = 0;
 
-        $completedVolumeSessions = (clone $sessionsQuery)
+        $completedVolumeQuery = AppointmentSession::whereHas('masterAppointment', function ($mq) use ($clinicId) {
+            if ($clinicId) {
+                $mq->where('clinic_id', $clinicId);
+            }
+        })
             ->with([
+                'masterAppointment:id,clinic_id,sales_partners',
                 'packageService:id,slots,service_fee,per_slot_fee',
                 'service:id,price,slots,per_slot_price',
             ])
-            ->where('status', AppointmentSession::STATUS_COMPLETED)
-            ->where(function ($q) {
+            ->where('status', AppointmentSession::STATUS_COMPLETED);
+
+        if ($isStaffUser && $adminId) {
+            $completedVolumeQuery->where(function ($q) use ($adminId) {
+                $q->forStaff($adminId)
+                    ->orWhereHas('masterAppointment', fn ($mq) => $mq->whereNotNull('sales_partners'));
+            });
+        } else {
+            $completedVolumeQuery->where(function ($q) {
                 $q->whereNotNull('executed_by_staff_id')
-                    ->orWhereNotNull('staff_id');
-            })
-            ->get([
-                'id',
-                'master_appointment_service_id',
-                'service_id',
-                'staff_id',
-                'executed_by_staff_id',
-                'consultation_fee',
-                'session_date',
-                'updated_at',
-            ]);
+                    ->orWhereNotNull('staff_id')
+                    ->orWhereHas('masterAppointment', fn ($mq) => $mq->whereNotNull('sales_partners'));
+            });
+        }
+
+        $completedVolumeSessions = $completedVolumeQuery->get([
+            'id',
+            'master_appointment_id',
+            'master_appointment_service_id',
+            'service_id',
+            'staff_id',
+            'executed_by_staff_id',
+            'consultation_fee',
+            'session_date',
+            'updated_at',
+        ]);
 
         foreach ($completedVolumeSessions as $cs) {
             $slotVol = $this->resolveSessionBusinessVolume($cs);
-            $totalStaffBusinessVolume += $slotVol;
-            $completedStaffSlotsCount++;
+            $perSlot = $cs->packageService?->per_slot_fee !== null
+                ? (float) $cs->packageService->per_slot_fee
+                : ($cs->service?->per_slot_price !== null
+                    ? (float) $cs->service->per_slot_price
+                    : 0.0);
+            $slotsInSession = ($perSlot > 0 && (float) ($cs->consultation_fee ?? 0) > $perSlot)
+                ? max(1, (int) round((float) $cs->consultation_fee / $perSlot))
+                : 1;
 
             $effDate = $cs->session_date
                 ? Carbon::parse($cs->session_date)->toDateString()
                 : ($cs->updated_at ? $cs->updated_at->toDateString() : null);
-            if ($effDate === $todayStr) {
-                $todayStaffBusinessVolume += $slotVol;
-                $todayCompletedStaffSlotsCount++;
+
+            if ($isStaffUser && $adminId) {
+                $partners = is_array($cs->masterAppointment?->sales_partners)
+                    ? $cs->masterAppointment->sales_partners
+                    : [];
+                $sessionPartners = array_values(array_filter(
+                    $partners,
+                    fn ($sp) => (int) ($sp['session_id'] ?? 0) === (int) $cs->id
+                ));
+
+                $myVol = 0.0;
+                $countsForMe = false;
+                if (! empty($sessionPartners)) {
+                    foreach ($sessionPartners as $sp) {
+                        if (($sp['partner_type'] ?? 'staff') !== 'staff' || (int) ($sp['partner_id'] ?? 0) !== (int) $adminId) {
+                            continue;
+                        }
+                        $pct = (float) ($sp['service_percentage'] ?? $sp['percentage'] ?? 0);
+                        $shareAmt = round(($slotVol * $pct) / 100, 2);
+                        $myVol += $shareAmt;
+                        $salesPartnerBizTotal += $shareAmt;
+                        if ($effDate === $todayStr) {
+                            $salesPartnerBizToday += $shareAmt;
+                        }
+                        $countsForMe = true;
+                    }
+                } elseif ((int) ($cs->executed_by_staff_id ?: $cs->staff_id) === (int) $adminId) {
+                    $myVol = $slotVol;
+                    $countsForMe = true;
+                }
+
+                if (! $countsForMe) {
+                    continue;
+                }
+
+                $totalStaffBusinessVolume += $myVol;
+                $completedStaffSlotsCount += $slotsInSession;
+                if ($effDate === $todayStr) {
+                    $todayStaffBusinessVolume += $myVol;
+                    $todayCompletedStaffSlotsCount += $slotsInSession;
+                }
+            } else {
+                $totalStaffBusinessVolume += $slotVol;
+                $completedStaffSlotsCount += $slotsInSession;
+                if ($effDate === $todayStr) {
+                    $todayStaffBusinessVolume += $slotVol;
+                    $todayCompletedStaffSlotsCount += $slotsInSession;
+                }
             }
         }
 
@@ -507,8 +576,8 @@ class AdminDashboardController extends Controller
 
             $partnerComm = $this->sumPartnerStaffCommissions($adminId, null, $todayStr);
 
-            $totalStaffCommission = round($sessionTotalComm + $partnerComm['total'], 2);
-            $todayStaffCommission = round($sessionTodayComm + $partnerComm['today'], 2);
+            $totalStaffCommission = round($sessionTotalComm + $partnerComm['total'] + $salesPartnerBizTotal, 2);
+            $todayStaffCommission = round($sessionTodayComm + $partnerComm['today'] + $salesPartnerBizToday, 2);
 
             $staffPayoutsQuery = Payout::where('staff_id', $adminId)
                 ->where('payout_type', Payout::TYPE_STAFF);
@@ -599,8 +668,8 @@ class AdminDashboardController extends Controller
 
             $partnerComm = $this->sumPartnerStaffCommissions(null, $clinicId, $todayStr);
 
-            $totalStaffCommission = round($sessionTotalComm + $partnerComm['total'], 2);
-            $todayStaffCommission = round($sessionTodayComm + $partnerComm['today'], 2);
+            $totalStaffCommission = round($sessionTotalComm + $partnerComm['total'] + $salesPartnerBizTotal, 2);
+            $todayStaffCommission = round($sessionTodayComm + $partnerComm['today'] + $salesPartnerBizToday, 2);
 
             $clinicPayoutsQuery = Payout::where('payout_type', Payout::TYPE_STAFF);
             if ($clinicId) {
@@ -872,7 +941,36 @@ class AdminDashboardController extends Controller
                     ->where('status', AppointmentSession::STATUS_COMPLETED)
                     ->sum('staff_commission');
                 $partner = $this->sumPartnerStaffCommissions($staffId, null, $todayStr, $start, $end);
-                $revenue = round($sessionComm + $partner['total'], 2);
+
+                $salesPartnerWindowVol = 0.0;
+                $spSessions = AppointmentSession::with([
+                    'masterAppointment:id,sales_partners',
+                    'packageService:id,slots,service_fee,per_slot_fee',
+                    'service:id,price,slots,per_slot_price',
+                ])
+                    ->where('status', AppointmentSession::STATUS_COMPLETED)
+                    ->whereBetween('session_date', [$start, $end])
+                    ->whereHas('masterAppointment', fn ($mq) => $mq->whereNotNull('sales_partners'))
+                    ->get(['id', 'master_appointment_id', 'master_appointment_service_id', 'service_id', 'consultation_fee']);
+
+                foreach ($spSessions as $spSes) {
+                    $spList = is_array($spSes->masterAppointment?->sales_partners)
+                        ? $spSes->masterAppointment->sales_partners
+                        : [];
+                    $slotVol = $this->resolveSessionBusinessVolume($spSes);
+                    foreach ($spList as $sp) {
+                        if ((int) ($sp['session_id'] ?? 0) !== (int) $spSes->id) {
+                            continue;
+                        }
+                        if (($sp['partner_type'] ?? 'staff') !== 'staff' || (int) ($sp['partner_id'] ?? 0) !== (int) $staffId) {
+                            continue;
+                        }
+                        $pct = (float) ($sp['service_percentage'] ?? $sp['percentage'] ?? 0);
+                        $salesPartnerWindowVol += round(($slotVol * $pct) / 100, 2);
+                    }
+                }
+
+                $revenue = round($sessionComm + $partner['total'] + $salesPartnerWindowVol, 2);
 
                 $collections = round((float) AppointmentSession::forStaff($staffId)
                     ->whereBetween('session_date', [$start, $end])
