@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 
 class MasterAppointmentService extends Model
 {
@@ -51,5 +52,21 @@ class MasterAppointmentService extends Model
     {
         return $this->hasMany(AppointmentSession::class, 'master_appointment_service_id')
             ->orderBy('session_number');
+    }
+
+    /**
+     * Count total scheduled/used slots across non-cancelled sessions for this package service.
+     */
+    public function scheduledSlotsCount(?Collection $activeSessions = null): int
+    {
+        $active = $activeSessions ?? $this->sessions()
+            ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
+            ->with(['service'])
+            ->get();
+
+        $sum = (int) $active->sum(fn (AppointmentSession $s) => $s->resolveSlotsConsumed($this));
+        $maxSlot = (int) ($active->max('slot_number') ?? 0);
+
+        return max($sum, $maxSlot);
     }
 }

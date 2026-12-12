@@ -10,6 +10,7 @@ export default function StatCard({
   title,
   value,
   subtitle,
+  details,
   icon: Icon,
   colorScheme = 'blue', // 'blue' | 'emerald' | 'amber' | 'purple' | 'violet' | 'cyan' | 'rose'
   trend,
@@ -17,6 +18,7 @@ export default function StatCard({
   actionText,
   className = '',
   animateCount = true,
+  compact = false,
 }) {
   const isNumeric = typeof value === 'number' || (!isNaN(parseFloat(value)) && isFinite(value));
   const animatedValue = useCountUp(isNumeric && animateCount ? value : 0);
@@ -75,53 +77,80 @@ export default function StatCard({
   const badgeClass = trendColor ? (trendColorClasses[trendColor] || trendColorClasses.slate) : current.badge;
 
   const valueLength = String(displayValue ?? '').length;
-  const valueSizeClass =
-    valueLength >= 15
+  const valueSizeClass = compact
+    ? valueLength >= 13
+      ? 'text-base sm:text-lg xl:text-xl'
+      : valueLength >= 10
+        ? 'text-lg sm:text-xl xl:text-[22px]'
+        : 'text-xl sm:text-2xl'
+    : valueLength >= 15
       ? 'text-lg sm:text-xl xl:text-[22px]'
       : valueLength >= 12
         ? 'text-xl sm:text-2xl xl:text-[26px]'
         : 'text-2xl sm:text-[26px] xl:text-3xl';
 
+  const detailToneClasses = {
+    emerald: 'text-emerald-700',
+    rose: 'text-rose-600',
+    amber: 'text-amber-700',
+    blue: 'text-blue-700',
+    cyan: 'text-cyan-700',
+    purple: 'text-purple-700',
+    slate: 'text-slate-700',
+  };
+
   return (
     <div
-      className={`bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/90 shadow-2xs hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between relative overflow-hidden group min-h-[160px] ${current.border} ${className}`}
+      className={`bg-white ${compact ? 'p-3.5 sm:p-4 rounded-2xl min-h-[136px]' : 'p-4 sm:p-5 rounded-3xl min-h-[160px]'} border border-slate-200/90 shadow-2xs hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between relative overflow-hidden group h-full ${current.border} ${className}`}
     >
       {/* Top Section: Title & Value on Left, 3D Icon on Right */}
-      <div className="flex items-start justify-between gap-2.5">
+      <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <span
-            className="text-[11px] sm:text-xs font-bold text-slate-500 block leading-tight tracking-normal font-display group-hover:text-slate-800 transition-colors break-words"
+            className="text-[11px] font-bold text-slate-500 block leading-tight tracking-normal font-display group-hover:text-slate-800 transition-colors break-words"
             title={title}
           >
             {title}
           </span>
           <div
-            className={`${valueSizeClass} font-black font-display text-slate-900 tracking-tight mt-1.5 tabular-numbers leading-tight group-hover:text-blue-600 transition-colors break-words`}
+            className={`${valueSizeClass} font-black font-display text-slate-900 tracking-tight mt-1 tabular-numbers leading-tight group-hover:text-blue-600 transition-colors break-words`}
             title={typeof displayValue === 'string' || typeof displayValue === 'number' ? String(displayValue) : undefined}
           >
             {displayValue}
           </div>
           {subtitle && (
             <p
-              className="text-[11px] text-slate-400 mt-1 font-medium leading-relaxed break-words"
+              className="text-[11px] text-slate-400 mt-1 font-medium leading-snug break-words"
               title={subtitle}
             >
               {subtitle}
             </p>
           )}
+          {Array.isArray(details) && details.length > 0 && (
+            <div className="mt-2 space-y-0.5">
+              {details.map((item, idx) => (
+                <div key={idx} className="flex items-center justify-between gap-2 text-[11px] leading-tight">
+                  <span className="text-slate-500 font-medium truncate">{item.label}:</span>
+                  <span className={`font-bold font-mono tabular-numbers shrink-0 ${detailToneClasses[item.tone] || detailToneClasses.slate}`}>
+                    {item.value}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {Icon && (
           <div
-            className={`w-11 h-11 rounded-2xl ${current.gradient} text-white flex items-center justify-center shrink-0 icon-3d shadow-md group-hover:scale-110 group-hover:rotate-3 transition-all duration-300`}
+            className={`${compact ? 'w-9 h-9 rounded-xl' : 'w-11 h-11 rounded-2xl'} ${current.gradient} text-white flex items-center justify-center shrink-0 icon-3d shadow-md group-hover:scale-110 group-hover:rotate-3 transition-all duration-300`}
           >
-            <Icon className="w-5 h-5 drop-shadow-sm" />
+            <Icon className={`${compact ? 'w-4 h-4' : 'w-5 h-5'} drop-shadow-sm`} />
           </div>
         )}
       </div>
 
       {/* Bottom Section: Real Status Pill on Left, Action Link on Right */}
-      <div className="mt-3.5 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5 min-w-0">
+      <div className={`${compact ? 'mt-2.5 pt-2.5' : 'mt-3.5 pt-3'} border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5 min-w-0`}>
         {trend ? (
           <span
             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold border shadow-2xs font-mono max-w-full min-w-0 ${badgeClass}`}

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import adminMasterAppointmentService from '../../services/adminMasterAppointmentService';
 import { useToast } from '../../context/ToastContext';
+import { getSessionSlotContext } from '../../utils/appointmentSlots';
 
 const formatTime12h = (timeStr) => {
   const t = String(timeStr || '').trim();
@@ -80,8 +81,16 @@ export default function AdminAppointmentDetailsListPage() {
     appointments.forEach((appt) => {
       const sessions = Array.isArray(appt.sessions) ? appt.sessions : [];
       sessions.forEach((ses) => {
+        const slotCtx = getSessionSlotContext(ses, appt);
+        const endSlot = ses.status === 'completed'
+          ? Math.max(slotCtx.bookedSlot, Number(ses.slot_number || slotCtx.bookedSlot))
+          : slotCtx.bookedSlot;
+        const slotLabel = (ses.slot_number || ses.master_appointment_service_id)
+          ? (endSlot > slotCtx.bookedSlot ? `Slots ${slotCtx.bookedSlot}-${endSlot}` : `Slot ${endSlot}`)
+          : null;
         rows.push({
           ...ses,
+          slot_display_label: slotLabel,
           master_id: appt.id,
           appointment_number: appt.appointment_number,
           customer: appt.customer,
@@ -318,9 +327,9 @@ export default function AdminAppointmentDetailsListPage() {
                       </td>
                       <td className="py-3 px-4 font-semibold text-slate-800">
                         <div>{row.treatment_details || row.service?.name || 'Clinical Procedure'}</div>
-                        {row.slot_number && (
+                        {row.slot_display_label && (
                           <span className="inline-block mt-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-bold border border-indigo-200/70">
-                            Slot {row.slot_number}
+                            {row.slot_display_label}
                           </span>
                         )}
                       </td>

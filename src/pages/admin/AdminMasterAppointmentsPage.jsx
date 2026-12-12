@@ -71,12 +71,21 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
 
   // Filters
   const [search, setSearch] = useState('');
-  const [dateFilter, setDateFilter] = useState(''); // 'current', 'preview', or ''
+  const [dateFilter, setDateFilter] = useState(isCounsellingMode ? 'today' : ''); // 'today' | 'upcoming' | 'previous' | 'current' | 'preview' | ''
   const [statusFilter, setStatusFilter] = useState(''); // 'pending', 'in_progress', 'completed', 'cancelled'
   const [clinicFilter, setClinicFilter] = useState(user?.clinic_id ? String(user.clinic_id) : '');
   const [customerIdFilter, setCustomerIdFilter] = useState('');
   const [salesTeamIdFilter, setSalesTeamIdFilter] = useState('');
   const [activeStatCard, setActiveStatCard] = useState('all');
+
+  useEffect(() => {
+    setSearch('');
+    setDateFilter(isCounsellingMode ? 'today' : '');
+    setStatusFilter('');
+    setCustomerIdFilter('');
+    setSalesTeamIdFilter('');
+    setActiveStatCard('all');
+  }, [isCounsellingMode]);
 
   // Delete modal state
   const [deleteId, setDeleteId] = useState(null);
@@ -519,13 +528,20 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
             <ReceiptIndianRupee className="w-4 h-4" />
           </button>
           <button
-            onClick={() =>
+            onClick={() => {
+              const primarySesId = row.sessions?.[0]?.id;
+              if (isRowCounselling(row) && primarySesId) {
+                navigate(`/admin/appointment-details/${primarySesId}`, {
+                  state: { from: '/admin/counselling' },
+                });
+                return;
+              }
               navigate(`${getRowBasePath(row)}/${row.id}`, {
                 state: { from: getRowDirectoryPath(row) },
-              })
-            }
+              });
+            }}
             className="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-            title="View Details & Sessions"
+            title={isCounsellingMode ? 'View & Update Counselling Status' : 'View Details & Sessions'}
           >
             <Eye className="w-4 h-4" />
           </button>
@@ -721,6 +737,106 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
       {/* Filter Bar & DataTable */}
       <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-4">
         {/* Filters Row */}
+        {isCounsellingMode ? (
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setDateFilter('today')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  dateFilter === 'today'
+                    ? 'bg-cyan-600 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                Today&apos;s Counselling
+              </button>
+              <button
+                type="button"
+                onClick={() => setDateFilter('upcoming')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  dateFilter === 'upcoming'
+                    ? 'bg-cyan-600 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                Upcoming Counselling
+              </button>
+              <button
+                type="button"
+                onClick={() => setDateFilter('previous')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  dateFilter === 'previous'
+                    ? 'bg-cyan-600 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                Previous Counselling
+              </button>
+
+              <div className="h-5 w-px bg-slate-200 mx-1 hidden sm:block" />
+
+              <select
+                value={statusFilter}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setStatusFilter(val);
+                  setActiveStatCard(val || 'all');
+                }}
+                className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 transition-colors"
+              >
+                <option value="">All Statuses</option>
+                <option value="pending">Pending</option>
+                <option value="in_progress">In Progress</option>
+                <option value="completed">Completed</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+
+              {!user?.clinic && clinics.length > 0 && (
+                <select
+                  value={clinicFilter}
+                  onChange={(e) => setClinicFilter(e.target.value)}
+                  className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 transition-colors max-w-[200px] truncate"
+                >
+                  <option value="">All Clinics (Branches)</option>
+                  {clinics.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} {c.branch_name ? `(${c.branch_name})` : (c.location ? `(${c.location})` : '')}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {(search || statusFilter || dateFilter !== 'today') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('');
+                    setDateFilter('today');
+                    setStatusFilter('');
+                    setActiveStatCard('all');
+                  }}
+                  className="px-2.5 py-2 text-xs font-semibold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100/80 border border-rose-200/60 rounded-xl transition-all flex items-center gap-1 cursor-pointer shadow-2xs"
+                  title="Reset all filters"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset</span>
+                </button>
+              )}
+            </div>
+
+            <div className="relative w-full lg:w-72">
+              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search by counselling #, patient, treatment..."
+                className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-600 transition-colors"
+              />
+            </div>
+          </div>
+        ) : (
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
           {/* Search Input */}
           <div className="relative flex-1">
@@ -786,7 +902,7 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
               className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-colors"
             >
               <option value="">All Statuses</option>
-              {!isCounsellingMode && <option value="running">Running Packages</option>}
+              <option value="running">Running Packages</option>
               <option value="pending">Pending</option>
               <option value="in_progress">In Progress</option>
               <option value="completed">Completed</option>
@@ -830,6 +946,7 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
             )}
           </div>
         </div>
+        )}
 
         {/* Data Table */}
         <DataTable

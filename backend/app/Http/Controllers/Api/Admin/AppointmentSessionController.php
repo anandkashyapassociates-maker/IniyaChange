@@ -64,8 +64,9 @@ class AppointmentSessionController extends Controller
             $existingActive = $master->sessions()
                 ->where('master_appointment_service_id', $pkgService->id)
                 ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
-                ->get(['id', 'slot_number']);
-            $activeCount = max($existingActive->count(), (int) ($existingActive->max('slot_number') ?? 0));
+                ->with(['service'])
+                ->get();
+            $activeCount = $pkgService->scheduledSlotsCount($existingActive);
             if ($activeCount >= $pkgService->slots) {
                 throw ValidationException::withMessages([
                     'master_appointment_service_id' => ['All '.$pkgService->slots.' slot(s) for this package service are already scheduled.'],
@@ -355,8 +356,9 @@ class AppointmentSessionController extends Controller
                     $existingActive = $lockedMaster->sessions()
                         ->where('master_appointment_service_id', $pkgSvc->id)
                         ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
+                        ->with(['service'])
                         ->get();
-                    $activeCount = $existingActive->count();
+                    $activeCount = $pkgSvc->scheduledSlotsCount($existingActive);
                     $remaining = max(0, (int) $pkgSvc->slots - $activeCount);
 
                     if ($remaining <= 0) {
@@ -511,8 +513,9 @@ class AppointmentSessionController extends Controller
                 $existingActive = $lockedMaster->sessions()
                     ->where('master_appointment_service_id', $psId)
                     ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
+                    ->with(['service'])
                     ->get();
-                $activeCount = max($existingActive->count(), (int) ($existingActive->max('slot_number') ?? 0));
+                $activeCount = $pkgSvc->scheduledSlotsCount($existingActive);
                 $remaining = max(0, (int) $pkgSvc->slots - $activeCount);
 
                 if ($incomingCount > $remaining) {

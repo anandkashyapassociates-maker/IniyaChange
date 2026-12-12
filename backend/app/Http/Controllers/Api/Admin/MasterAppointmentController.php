@@ -106,7 +106,7 @@ class MasterAppointmentController extends Controller
             $query->where('sales_team_id', $salesTeamId);
         }
 
-        // Filter by Date (today, preview, or exact date)
+        // Filter by Date (today, upcoming, previous, preview, or exact date)
         if ($dateFilter = $request->input('date')) {
             $today = Carbon::today()->toDateString();
             if ($dateFilter === 'current' || $dateFilter === 'today') {
@@ -114,7 +114,9 @@ class MasterAppointmentController extends Controller
             } elseif ($dateFilter === 'preview' || $dateFilter === 'other') {
                 $query->whereDate('appointment_date', '!=', $today);
             } elseif ($dateFilter === 'upcoming') {
-                $query->whereDate('appointment_date', '>=', $today);
+                $query->whereDate('appointment_date', '>', $today);
+            } elseif ($dateFilter === 'previous') {
+                $query->whereDate('appointment_date', '<', $today);
             } elseif (preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateFilter)) {
                 $query->whereDate('appointment_date', $dateFilter);
             }
@@ -176,15 +178,8 @@ class MasterAppointmentController extends Controller
                     $pkgSvc = $ses->master_appointment_service_id
                         ? $packageServices->firstWhere('id', $ses->master_appointment_service_id)
                         : null;
-                    $perSlot = $pkgSvc?->per_slot_fee !== null
-                        ? (float) $pkgSvc->per_slot_fee
-                        : ($ses->service?->per_slot_price !== null
-                            ? (float) $ses->service->per_slot_price
-                            : 0.0);
-                    if ($perSlot > 0 && (float) ($ses->consultation_fee ?? 0) > $perSlot) {
-                        return max(1, (int) round((float) $ses->consultation_fee / $perSlot));
-                    }
-                    return 1;
+
+                    return $ses->resolveSlotsConsumed($pkgSvc);
                 });
             $appt->cancelled_sessions_count = $sessions->where('status', AppointmentSession::STATUS_CANCELLED)->count();
 
@@ -196,7 +191,8 @@ class MasterAppointmentController extends Controller
                     $activeForPs = $sessions
                         ->where('master_appointment_service_id', $ps->id)
                         ->where('status', '!=', AppointmentSession::STATUS_CANCELLED);
-                    return min($psTotal, max($activeForPs->count(), (int) ($activeForPs->max('slot_number') ?? 0)));
+
+                    return min($psTotal, $ps->scheduledSlotsCount($activeForPs));
                 });
                 $closedSessionsCount = $appt->completed_sessions_count + $appt->cancelled_sessions_count;
                 $appt->total_purchased_slots = $totalPurchasedSlots;
@@ -303,7 +299,11 @@ class MasterAppointmentController extends Controller
         }
 
         $totalPurchasedSlots = (int) MasterAppointmentService::whereIn('master_appointment_id', (clone $masterQuery)->select('id'))->sum('slots');
-        $scheduledPackageSlots = (int) (clone $sessionsQuery)->where('status', '!=', AppointmentSession::STATUS_CANCELLED)->count();
+        $scheduledPackageSlots = (int) (clone $sessionsQuery)
+            ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
+            ->with(['packageService', 'service'])
+            ->get()
+            ->sum(fn (AppointmentSession $s) => $s->resolveSlotsConsumed());
         $remainingPackageSlots = max(0, $totalPurchasedSlots - $scheduledPackageSlots);
 
         return response()->json([
@@ -339,8 +339,8 @@ class MasterAppointmentController extends Controller
                         $sq->whereIn('status', [AppointmentSession::STATUS_PENDING, AppointmentSession::STATUS_IN_PROGRESS]);
                     })
                     ->orWhereRaw(
-                        '(SELECT COALESCE(SUM(slots), 0) FROM master_appointment_services WHERE master_appointment_services.master_appointment_id = master_appointments.id) > (SELECT COUNT(*) FROM appointment_sessions WHERE appointment_sessions.master_appointment_id = master_appointments.id AND appointment_sessions.status IN (?, ?))',
-                        [AppointmentSession::STATUS_COMPLETED, AppointmentSession::STATUS_CANCELLED]
+                        '(SELECT COALESCE(SUM(slots), 0) FROM master_appointment_services WHERE master_appointment_services.master_appointment_id = master_appointments.id) > (SELECT COALESCE(SUM(CASE WHEN s.status = ? AND COALESCE(mas.per_slot_fee, sv.per_slot_price, 0) > 0 AND COALESCE(s.consultation_fee, 0) > COALESCE(mas.per_slot_fee, sv.per_slot_price, 0) THEN ROUND(s.consultation_fee / COALESCE(mas.per_slot_fee, sv.per_slot_price)) ELSE 1 END), 0) FROM appointment_sessions s LEFT JOIN master_appointment_services mas ON mas.id = s.master_appointment_service_id LEFT JOIN services sv ON sv.id = s.service_id WHERE s.master_appointment_id = master_appointments.id AND s.status IN (?, ?))',
+                        [AppointmentSession::STATUS_COMPLETED, AppointmentSession::STATUS_COMPLETED, AppointmentSession::STATUS_CANCELLED]
                     );
             });
     }
