@@ -458,151 +458,175 @@ export default function AdminDashboardPage() {
       {/* 3. EXECUTIVE FINANCIAL & CLINICAL KPI MATRIX (100% Real DB) */}
       {/* ======================================================== */}
       {isStaff ? (
-        <div className="space-y-4 sm:space-y-5">
-          {/* STAFF ROW 1: Clinical Consultations (3 Cards, col-4 / 3-col Grid with Mobile Responsive) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-            {/* STAFF CARD 1: My Total Consultations */}
-            <Link to="/admin/my-appointments" className="block group">
-              <StatCard
-                title="My Consultations"
-                value={stats?.total_sessions ?? 0}
-                subtitle={`${todaySessionsCount} scheduled for today`}
-                icon={Calendar}
-                colorScheme="blue"
-                trend={stats?.total_sessions > 0 ? `${stats.total_sessions} Assigned` : '0 Assigned'}
-                trendColor={stats?.total_sessions > 0 ? 'blue' : 'slate'}
-                actionText="Queue ↗"
-              />
-            </Link>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+          {/* STAFF CARD 1: My Total Consultations */}
+          <Link to="/admin/my-appointments" className="block group">
+            <StatCard
+              compact
+              title="My Consultations"
+              value={stats?.total_sessions ?? 0}
+              details={[
+                { label: 'Today', value: `${todaySessionsCount} scheduled`, tone: 'blue' },
+                { label: 'Completed', value: completedCount, tone: 'emerald' },
+              ]}
+              icon={Calendar}
+              colorScheme="blue"
+              trend={stats?.total_sessions > 0 ? `${stats.total_sessions} Assigned` : '0 Assigned'}
+              trendColor={stats?.total_sessions > 0 ? 'blue' : 'slate'}
+              actionText="Queue ↗"
+            />
+          </Link>
 
-            {/* STAFF CARD 2: Today's Active Consultations */}
-            <Link to="/admin/my-appointments" className="block group">
-              <StatCard
-                title="Today's Services"
-                value={todaySessionsCount}
-                subtitle={`${todayActiveCount} active/pending • ${todayCompletedCount} completed`}
-                icon={Clock}
-                colorScheme="emerald"
-                trend={
-                  todayActiveCount > 0
-                    ? `${todayActiveCount} Active`
-                    : todayCompletedCount > 0
-                      ? `${todayCompletedCount} Closed`
-                      : '0 Today'
-                }
-                trendColor={todayActiveCount > 0 ? 'emerald' : todayCompletedCount > 0 ? 'blue' : 'slate'}
-                actionText="Live ↗"
-              />
-            </Link>
+          {/* STAFF CARD 2: Today's Active Consultations */}
+          <Link to="/admin/my-appointments" className="block group">
+            <StatCard
+              compact
+              title="Today's Services"
+              value={todaySessionsCount}
+              details={[
+                { label: 'Active / Pending', value: todayActiveCount, tone: 'emerald' },
+                { label: 'Completed', value: todayCompletedCount, tone: 'blue' },
+              ]}
+              icon={Clock}
+              colorScheme="emerald"
+              trend={
+                todayActiveCount > 0
+                  ? `${todayActiveCount} Active`
+                  : todayCompletedCount > 0
+                    ? `${todayCompletedCount} Closed`
+                    : '0 Today'
+              }
+              trendColor={todayActiveCount > 0 ? 'emerald' : todayCompletedCount > 0 ? 'blue' : 'slate'}
+              actionText="Live ↗"
+            />
+          </Link>
 
-            {/* STAFF CARD 3: In-Progress Treatments */}
-            <Link to="/admin/my-appointments" className="block group">
-              <StatCard
-                title="In-Progress Cases"
-                value={inProgressCount}
-                subtitle="Currently undergoing therapy"
-                icon={Activity}
-                colorScheme="indigo"
-                trend={inProgressCount > 0 ? `${inProgressCount} Active` : '0 Active'}
-                trendColor={inProgressCount > 0 ? 'blue' : 'slate'}
-                actionText="Cases ↗"
-              />
-            </Link>
-          </div>
+          {/* STAFF CARD 3: In-Progress Treatments */}
+          <Link to="/admin/my-appointments" className="block group">
+            <StatCard
+              compact
+              title="In-Progress Cases"
+              value={inProgressCount}
+              details={[
+                { label: 'Status', value: inProgressCount > 0 ? 'Active Therapy' : 'None Active', tone: inProgressCount > 0 ? 'blue' : 'slate' },
+                { label: 'Pending Queue', value: pendingCount, tone: 'amber' },
+              ]}
+              icon={Activity}
+              colorScheme="indigo"
+              trend={inProgressCount > 0 ? `${inProgressCount} Active` : '0 Active'}
+              trendColor={inProgressCount > 0 ? 'blue' : 'slate'}
+              actionText="Cases ↗"
+            />
+          </Link>
 
-          {/* STAFF ROW 2: Queue, Completed & Cancelled (3 Cards, col-4 / 3-col Grid with Mobile Responsive) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+          {/* STAFF CARD 4: Completed Services */}
+          <Link to="/admin/my-appointments" className="block group">
+            <StatCard
+              compact
+              title="Completed Services"
+              value={completedCount}
+              details={[
+                { label: 'Completion Rate', value: `${sessionCompletionRate}%`, tone: 'emerald' },
+                { label: 'Today Closed', value: todayCompletedCount, tone: 'blue' },
+              ]}
+              icon={CheckCircle2}
+              colorScheme="emerald"
+              trend={completedCount > 0 ? `${completedCount} Closed` : '0 Closed'}
+              trendColor={completedCount > 0 ? 'emerald' : 'slate'}
+              actionText="Reports ↗"
+            />
+          </Link>
 
-            {/* STAFF CARD 6: Completed Consultations */}
-            <Link to="/admin/my-appointments" className="block group">
-              <StatCard
-                title="Completed Services"
-                value={completedCount}
-                subtitle={`${sessionCompletionRate}% personal completion rate`}
-                icon={CheckCircle2}
-                colorScheme="emerald"
-                trend={completedCount > 0 ? `${completedCount} Closed` : '0 Closed'}
-                trendColor={completedCount > 0 ? 'emerald' : 'slate'}
-                actionText="Reports ↗"
-              />
-            </Link>
+          {/* STAFF CARD 5: Pending Queue */}
+          <Link to="/admin/my-appointments" className="block group">
+            <StatCard
+              compact
+              title="Pending Queue"
+              value={pendingCount}
+              details={[
+                { label: 'Upcoming Active', value: upcomingQueueCount, tone: 'amber' },
+                { label: 'Awaiting', value: pendingCount, tone: pendingCount > 0 ? 'rose' : 'slate' },
+              ]}
+              icon={Clock}
+              colorScheme="amber"
+              trend={pendingCount > 0 ? `${pendingCount} Awaiting` : '0 Pending'}
+              trendColor={pendingCount > 0 ? 'amber' : 'slate'}
+              actionText="Queue ↗"
+            />
+          </Link>
 
-            {/* STAFF CARD 4: Pending Patient Queue */}
-            <Link to="/admin/my-appointments" className="block group">
-              <StatCard
-                title="Pending Queue (Service)"
-                value={pendingCount}
-                subtitle={`${upcomingQueueCount} upcoming active • ${pendingCount} awaiting`}
-                icon={Clock}
-                colorScheme="amber"
-                trend={pendingCount > 0 ? `${pendingCount} Awaiting` : '0 Pending'}
-                trendColor={pendingCount > 0 ? 'amber' : 'slate'}
-                actionText="Queue ↗"
-              />
-            </Link>
+          {/* STAFF CARD 6: Cancelled Services */}
+          <Link to="/admin/my-appointments" className="block group">
+            <StatCard
+              compact
+              title="Cancelled Services"
+              value={cancelledCount}
+              details={[
+                { label: 'Cancelled', value: cancelledCount, tone: cancelledCount > 0 ? 'rose' : 'slate' },
+                { label: 'Total Assigned', value: stats?.total_sessions ?? 0, tone: 'slate' },
+              ]}
+              icon={XCircle}
+              colorScheme="rose"
+              trend={cancelledCount > 0 ? `${cancelledCount} Cancelled` : '0 Cancelled'}
+              trendColor={cancelledCount > 0 ? 'rose' : 'slate'}
+              actionText="History ↗"
+            />
+          </Link>
 
-            {/* STAFF CARD: Cancelled Services */}
-            <Link to="/admin/my-appointments" className="block group">
-              <StatCard
-                title="Cancelled Services"
-                value={cancelledCount}
-                subtitle="Services cancelled in my queue"
-                icon={XCircle}
-                colorScheme="rose"
-                trend={cancelledCount > 0 ? `${cancelledCount} Cancelled` : '0 Cancelled'}
-                trendColor={cancelledCount > 0 ? 'rose' : 'slate'}
-                actionText="History ↗"
-              />
-            </Link>
-          </div>
+          {/* STAFF CARD 7: Pending Commission (Commented out)
+          <Link to="/admin/my-payments" className="block group">
+            <StatCard
+              compact
+              title="Pending Commission"
+              value={pendingStaffCommission > 0 ? `₹${pendingStaffCommission.toLocaleString('en-IN')}` : '₹0'}
+              subtitle={`₹${clearedStaffCommission.toLocaleString('en-IN')} already paid out`}
+              icon={IndianRupee}
+              colorScheme="amber"
+              animateCount={false}
+              trend={pendingStaffCommission > 0 ? 'Pending' : 'Settled'}
+              trendColor={pendingStaffCommission > 0 ? 'amber' : 'emerald'}
+              actionText="Payments ↗"
+            />
+          </Link>
+          */}
 
-          {/* STAFF ROW 3: Biz Volume Matrix (2 Cards, col-6 / 2-col Grid with Mobile Responsive) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-4 sm:gap-5">
-            {/* STAFF CARD 5: Pending Commission (Commented out)
-            <Link to="/admin/my-payments" className="block group">
-              <StatCard
-                title="Pending Commission"
-                value={pendingStaffCommission > 0 ? `₹${pendingStaffCommission.toLocaleString('en-IN')}` : '₹0'}
-                subtitle={`₹${clearedStaffCommission.toLocaleString('en-IN')} already paid out`}
-                icon={IndianRupee}
-                colorScheme="amber"
-                animateCount={false}
-                trend={pendingStaffCommission > 0 ? 'Pending' : 'Settled'}
-                trendColor={pendingStaffCommission > 0 ? 'amber' : 'emerald'}
-                actionText="Payments ↗"
-              />
-            </Link>
-            */}
-            {/* STAFF CARD 9: Today's Biz Volume */}
-            <Link to="/admin/my-biz-commission" className="block group">
-              <StatCard
-                title="Today's Biz Volume"
-                value={todayStaffCommission > 0 ? `₹${todayStaffCommission.toLocaleString('en-IN')}` : '₹0'}
-                subtitle="Generated from today's services & sales"
-                icon={IndianRupee}
-                colorScheme="teal"
-                animateCount={false}
-                trend={todayStaffCommission > 0 ? `₹${todayStaffCommission.toLocaleString('en-IN')}` : '₹0 Today'}
-                trendColor={todayStaffCommission > 0 ? 'emerald' : 'slate'}
-                actionText="Biz Volume ↗"
-              />
-            </Link>
+          {/* STAFF CARD 8: Today's Biz Volume */}
+          <Link to="/admin/my-biz-volume" className="block group">
+            <StatCard
+              compact
+              title="Today's Biz Volume"
+              value={fmtRs(todayStaffCommission)}
+              details={[
+                { label: 'Today Slots', value: todayCompletedCount, tone: 'emerald' },
+                { label: 'Source', value: 'Services & Sales', tone: 'slate' },
+              ]}
+              icon={IndianRupee}
+              colorScheme="teal"
+              animateCount={false}
+              trend={todayStaffCommission > 0 ? fmtRs(todayStaffCommission) : '₹0 Today'}
+              trendColor={todayStaffCommission > 0 ? 'emerald' : 'slate'}
+              actionText="Biz Volume ↗"
+            />
+          </Link>
 
-            {/* STAFF CARD 10: Total Biz Volume */}
-            <Link to="/admin/my-biz-commission" className="block group">
-              <StatCard
-                title="Total Biz Volume"
-                value={totalStaffCommission > 0 ? `₹${totalStaffCommission.toLocaleString('en-IN')}` : '₹0'}
-                subtitle="Clinical services & retail product sales"
-                icon={Award}
-                colorScheme="purple"
-                animateCount={false}
-                trend={totalStaffCommission > 0 ? `₹${totalStaffCommission.toLocaleString('en-IN')}` : '₹0 Earned'}
-                trendColor={totalStaffCommission > 0 ? 'purple' : 'slate'}
-                actionText="Biz Volume ↗"
-              />
-            </Link>
-          </div>
+          {/* STAFF CARD 9: Total Biz Volume */}
+          <Link to="/admin/my-biz-volume" className="block group">
+            <StatCard
+              compact
+              title="Total Biz Volume"
+              value={fmtRs(totalStaffCommission)}
+              details={[
+                { label: 'Today', value: fmtRs(todayStaffCommission), tone: 'emerald' },
+                { label: 'Slots Done', value: completedStaffSlotsCount, tone: 'purple' },
+              ]}
+              icon={Award}
+              colorScheme="purple"
+              animateCount={false}
+              trend={totalStaffCommission > 0 ? fmtRs(totalStaffCommission) : '₹0 Earned'}
+              trendColor={totalStaffCommission > 0 ? 'purple' : 'slate'}
+              actionText="Biz Volume ↗"
+            />
+          </Link>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">

@@ -33,6 +33,7 @@ import {
   User,
 } from 'lucide-react';
 import clinicManagementService from '../services/clinicManagementService';
+import StatCard from '../../components/StatCard';
 import { useSuperAdminAuth } from '../auth/SuperAdminAuthContext';
 import superAdminDashboardService from '../services/superAdminDashboardService';
 import { useToast } from '../../context/ToastContext';
@@ -935,6 +936,84 @@ export default function SuperAdminDashboardPage() {
           </span>
         </div>
 
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+          {/* CARD 1: Total Booked Value */}
+          <Link to="/superadmin/reports/appointments" className="block group">
+            <StatCard
+              compact
+              title="Total Booked Value"
+              value={formatCurrency(summary.total_booked_value ?? 0)}
+              details={[
+                { label: 'Today Booked', value: formatCurrency(summary.today_booked_value ?? 0), tone: 'purple' },
+                { label: 'Bookings', value: summary.total_master_appointments ?? 0, tone: 'slate' },
+              ]}
+              icon={TrendingUp}
+              colorScheme="violet"
+              animateCount={false}
+              trend="Bookings"
+              trendColor={(summary.total_booked_value ?? 0) > 0 ? 'purple' : 'slate'}
+              actionText="OPD Ledger ↗"
+            />
+          </Link>
+
+          {/* CARD 2: Collections Received */}
+          <Link to="/superadmin/reports/packages" className="block group">
+            <StatCard
+              compact
+              title="Collections Received"
+              value={formatCurrency(summary.total_collections_received ?? 0)}
+              details={[
+                { label: 'Collected Today', value: formatCurrency(summary.today_collections_received ?? 0), tone: 'emerald' },
+                { label: 'Balance', value: formatCurrency(Math.max(0, (summary.total_booked_value ?? 0) - (summary.total_collections_received ?? 0))), tone: Math.max(0, (summary.total_booked_value ?? 0) - (summary.total_collections_received ?? 0)) > 0 ? 'rose' : 'slate' },
+              ]}
+              icon={IndianRupee}
+              colorScheme="emerald"
+              animateCount={false}
+              trend="Paid"
+              trendColor={(summary.total_collections_received ?? 0) > 0 ? 'emerald' : 'slate'}
+              actionText="Collections ↗"
+            />
+          </Link>
+
+          {/* CARD 3: Staff Business Volume */}
+          <Link to="/superadmin/reports/staff-biz-volume" className="block group">
+            <StatCard
+              compact
+              title="Staff Business Volume"
+              value={formatCurrency(summary.total_staff_business_volume ?? 0)}
+              details={[
+                { label: 'Today', value: formatCurrency(summary.today_staff_business_volume ?? 0), tone: 'emerald' },
+                { label: 'Slots Done', value: summary.completed_staff_slots_count ?? 0, tone: 'purple' },
+              ]}
+              icon={Award}
+              colorScheme="purple"
+              animateCount={false}
+              trend="Completed Only"
+              trendColor={(summary.total_staff_business_volume ?? 0) > 0 ? 'purple' : 'slate'}
+              actionText="Biz Volume ↗"
+            />
+          </Link>
+
+          {/* CARD 4: Medical Supplies Health */}
+          <Link to="/superadmin/inventory/stocks" className="block group">
+            <StatCard
+              compact
+              title="Medical Supplies Health"
+              value={summary.total_inventory_products ?? 0}
+              details={[
+                { label: 'Depleted Alerts', value: summary.low_stock_products_count ?? 0, tone: (summary.low_stock_products_count ?? 0) > 0 ? 'amber' : 'emerald' },
+                { label: 'Total Units', value: (summary.total_inventory_units ?? 0).toLocaleString('en-IN'), tone: 'slate' },
+              ]}
+              icon={Boxes}
+              colorScheme="amber"
+              trend={(summary.low_stock_products_count ?? 0) > 0 ? `${summary.low_stock_products_count} Depleted` : 'Healthy Stock'}
+              trendColor={(summary.low_stock_products_count ?? 0) > 0 ? 'amber' : 'emerald'}
+              actionText="Supplies ↗"
+            />
+          </Link>
+        </div>
+
+        {false && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
           {/* CARD 1: Total Booked Value */}
           <Link
@@ -1086,6 +1165,7 @@ export default function SuperAdminDashboardPage() {
             </div>
           </Link>
         </div>
+        )}
       </div>
 
       {/* ======================================================== */}
