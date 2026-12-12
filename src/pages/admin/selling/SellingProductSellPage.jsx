@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   ShoppingBag,
   Plus,
@@ -15,6 +15,7 @@ import {
   Percent,
   ChevronDown,
   History,
+  X,
 } from 'lucide-react';
 import PatientSelectDropdown from '../../../components/admin/PatientSelectDropdown';
 import ProductSaleReceiptModal from '../../../components/admin/ProductSaleReceiptModal';
@@ -23,6 +24,7 @@ import { useToast } from '../../../context/ToastContext';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 
 export default function SellingProductSellPage() {
+  const navigate = useNavigate();
   const toast = useToast();
   const { user } = useAdminAuth();
 
@@ -39,6 +41,8 @@ export default function SellingProductSellPage() {
   const [salesPartnerRows, setSalesPartnerRows] = useState([
     { partnerUid: '', productPercentage: '' },
   ]);
+  const [commissionMode, setCommissionMode] = useState(null); // null | 'give' | 'none'
+  const [isCommissionModalOpen, setIsCommissionModalOpen] = useState(false);
   const [openDropdownIdx, setOpenDropdownIdx] = useState(null);
   const [partnerSearch, setPartnerSearch] = useState('');
   const [saleDate, setSaleDate] = useState(() => new Date().toISOString().split('T')[0]);
@@ -234,10 +238,18 @@ export default function SellingProductSellPage() {
       }
     }
 
+    // Mandatory commission choice: either give commission to at least one staff OR choose No Staff's Commission
+    const committedRows = salesPartnerRows.slice(0, -1).filter((r) => r.partnerUid);
+    if (committedRows.length === 0 && commissionMode !== 'none') {
+      toast.warning('Please click "Add Commission" to select Give Staff\'s Commission or No Staff\'s Commission.');
+      return;
+    }
+
     // Build sales_partners commission payload from filled rows (no duplicate partners)
     const filledPartners = [];
     const seenPartnerUids = new Set();
-    for (const row of salesPartnerRows) {
+    const rowsToSubmit = commissionMode === 'none' ? [] : committedRows;
+    for (const row of rowsToSubmit) {
       const hasPct = row.productPercentage !== '' && row.productPercentage !== null;
       if (!row.partnerUid && !hasPct) {
         continue;
@@ -300,17 +312,16 @@ export default function SellingProductSellPage() {
       setCartItems([]);
       setCustomerId('');
       setSalesPartnerRows([{ partnerUid: '', productPercentage: '' }]);
+      setCommissionMode(null);
+      setIsCommissionModalOpen(false);
       setOpenDropdownIdx(null);
       setPartnerSearch('');
       setPaidAmount('');
       setPaidManuallyEdited(false);
       setNotes('');
 
-      if (res.sale) {
-        setReceiptModal({ isOpen: true, sale: res.sale });
-      }
-
-      fetchSaleOptions();
+      navigate('/admin/selling-products/billing-history');
+      return;
     } catch (err) {
       const firstErr = err.response?.data?.errors
         ? Object.values(err.response.data.errors).flat()[0]
@@ -610,7 +621,65 @@ export default function SellingProductSellPage() {
           )}
         </div>
 
-        {/* Partner & Product Commission */}
+        {/* Staff & Product Commission (Compact bar opening modal — same as Appointment Details) */}
+        <div className="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/80 space-y-2.5 text-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-xs shrink-0">
+                <Users className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                  Staff &amp; Product Commission
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Select Give Staff&apos;s Commission or No Staff&apos;s Commission for this bill.
+                </p>
+              </div>
+            </div>
+
+            {(() => {
+              const addedCount = salesPartnerRows.slice(0, -1).filter((r) => r.partnerUid).length;
+              const isNoComm = addedCount === 0 && commissionMode === 'none';
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (addedCount > 0 || commissionMode === null) {
+                      setCommissionMode('give');
+                    }
+                    setIsCommissionModalOpen(true);
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer shrink-0 ${
+                    addedCount > 0
+                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 shadow-xs'
+                      : isNoComm
+                        ? 'bg-slate-800 hover:bg-slate-900 text-white border-slate-800 shadow-xs'
+                        : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'
+                  }`}
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>
+                    {addedCount > 0
+                      ? `Commission (${addedCount})`
+                      : isNoComm
+                        ? 'No Commission'
+                        : 'Add Commission'}
+                  </span>
+                </button>
+              );
+            })()}
+          </div>
+
+          {salesPartnerRows.slice(0, -1).filter((r) => r.partnerUid).length === 0 && commissionMode !== 'none' && (
+            <div className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200/80 text-rose-700 text-[11px] font-semibold">
+              Please click &ldquo;Add Commission&rdquo; to select Give Staff&apos;s Commission or No Staff&apos;s Commission.
+            </div>
+          )}
+        </div>
+
+        {/* Previous inline Partner & Product Commission card hidden (now inside modal) */}
+        {false && (
         <div className="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/80 space-y-3 text-xs">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-200/80">
             <div className="flex items-center gap-2">
@@ -892,6 +961,7 @@ export default function SellingProductSellPage() {
             )}
           </div>
         </div>
+        )}
 
         {/* Billing Summary & Submit */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-end">
@@ -986,6 +1056,253 @@ export default function SellingProductSellPage() {
           </div>
         </div>
       </form>
+
+      {/* Staff Commission Modal (Exact same Give / No Staff's Commission flow as Appointment Details) */}
+      {isCommissionModalOpen && (() => {
+        const idx = salesPartnerRows.length - 1;
+        const row = salesPartnerRows[idx] || { partnerUid: '', productPercentage: '' };
+        const selectedPartner = partnerOptions.find((p) => p.uid === row.partnerUid) || null;
+        const prodPctVal = parseFloat(row.productPercentage) || 0;
+        const prodCommissionRupees = (commissionBaseAmount * prodPctVal) / 100;
+        const addedRows = salesPartnerRows.slice(0, -1).filter((r) => r.partnerUid);
+        const addedUids = new Set(addedRows.map((r) => r.partnerUid));
+        const filteredPartners = partnerOptions.filter((p) => {
+          if (addedUids.has(p.uid)) return false;
+          if (!partnerSearch.trim()) return true;
+          const q = partnerSearch.toLowerCase();
+          return (
+            (p.name && p.name.toLowerCase().includes(q)) ||
+            (p.code && p.code.toLowerCase().includes(q)) ||
+            (p.phone && p.phone.toLowerCase().includes(q)) ||
+            (p.badge && p.badge.toLowerCase().includes(q))
+          );
+        });
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg border border-slate-200 overflow-visible">
+              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wide">
+                  Staff&apos;s Product Commission
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsCommissionModalOpen(false);
+                    setOpenDropdownIdx(null);
+                  }}
+                  className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCommissionMode('give')}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                      commissionMode === 'give'
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    Give Staff&apos;s Commission
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCommissionMode('none');
+                      setSalesPartnerRows([{ partnerUid: '', productPercentage: '' }]);
+                      setOpenDropdownIdx(null);
+                    }}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                      commissionMode === 'none'
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    No Staff&apos;s Commission
+                  </button>
+                </div>
+
+                {commissionMode === 'none' ? (
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 font-medium">
+                    No staff commission will be assigned for this product sale.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end p-3.5 bg-slate-50 rounded-xl border border-slate-200">
+                      <div className="sm:col-span-6 relative">
+                        <label className="text-[10px] font-semibold text-slate-600 block mb-1">
+                          Staff Member
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenDropdownIdx((prev) => (prev === idx ? null : idx));
+                            setPartnerSearch('');
+                          }}
+                          className="w-full px-3 py-2 text-left text-xs rounded-xl border border-slate-200 bg-white hover:border-emerald-400 flex items-center justify-between gap-2 cursor-pointer"
+                        >
+                          <span className="truncate font-medium text-slate-800">
+                            {selectedPartner ? `${selectedPartner.name} (${selectedPartner.code})` : 'Select Staff Member...'}
+                          </span>
+                          <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                        </button>
+
+                        {openDropdownIdx === idx && (
+                          <div className="absolute left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl z-50 overflow-hidden">
+                            <div className="p-2 border-b border-slate-100 bg-slate-50 flex items-center gap-2">
+                              <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                              <input
+                                type="text"
+                                autoFocus
+                                value={partnerSearch}
+                                onChange={(e) => setPartnerSearch(e.target.value)}
+                                placeholder="Search staff name, code..."
+                                className="w-full text-xs bg-transparent focus:outline-none text-slate-800"
+                              />
+                            </div>
+                            <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
+                              {filteredPartners.length === 0 ? (
+                                <div className="px-3 py-3 text-center text-[11px] text-slate-400">
+                                  No more staff members available.
+                                </div>
+                              ) : (
+                                filteredPartners.map((p) => (
+                                  <button
+                                    key={p.uid}
+                                    type="button"
+                                    onClick={() => {
+                                      setSalesPartnerRows((prev) =>
+                                        prev.map((r, rIdx) => (rIdx === idx ? { ...r, partnerUid: p.uid } : r))
+                                      );
+                                      setOpenDropdownIdx(null);
+                                      setPartnerSearch('');
+                                    }}
+                                    className="w-full px-3 py-2 text-left text-xs hover:bg-emerald-50 flex items-center justify-between gap-2 cursor-pointer"
+                                  >
+                                    <span className="font-semibold text-slate-800 truncate">
+                                      {p.name} <span className="text-[10px] font-mono text-slate-400">({p.code})</span>
+                                    </span>
+                                    <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-bold uppercase shrink-0">
+                                      {p.badge}
+                                    </span>
+                                  </button>
+                                ))
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="sm:col-span-3">
+                        <label className="text-[10px] font-semibold text-slate-600 block mb-1">
+                          Biz Vol. (%)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.01"
+                          value={row.productPercentage}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val === '' || (!Number.isNaN(parseFloat(val)) && parseFloat(val) >= 0 && parseFloat(val) <= 100)) {
+                              setSalesPartnerRows((prev) =>
+                                prev.map((r, rIdx) => (rIdx === idx ? { ...r, productPercentage: val } : r))
+                              );
+                            }
+                          }}
+                          placeholder="0"
+                          className="w-full px-2.5 py-2 text-xs font-mono rounded-xl border border-slate-200 bg-white focus:border-emerald-500 focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-3">
+                        <button
+                          type="button"
+                          disabled={!row.partnerUid}
+                          onClick={() => {
+                            const newPct = parseFloat(row.productPercentage) || 0;
+                            if (newPct < 1) {
+                              toast.error('Please enter at least 1% commission.');
+                              return;
+                            }
+                            const existingPctSum = addedRows.reduce((sum, r) => sum + (parseFloat(r.productPercentage) || 0), 0);
+                            if (existingPctSum + newPct > 100) {
+                              toast.error(`Total commission cannot exceed 100% (Remaining: ${(100 - existingPctSum).toFixed(2)}%).`);
+                              return;
+                            }
+                            setSalesPartnerRows((prev) => [...prev, { partnerUid: '', productPercentage: '' }]);
+                            setOpenDropdownIdx(null);
+                          }}
+                          className="w-full px-3 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl disabled:opacity-50 cursor-pointer"
+                        >
+                          + Add
+                        </button>
+                      </div>
+                    </div>
+
+                    {addedRows.length > 0 && (
+                      <div className="space-y-1.5">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Added Staff ({addedRows.length})
+                        </div>
+                        <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-slate-50/50 overflow-hidden">
+                          {addedRows.map((addedRow, aIdx) => {
+                            const partner = partnerOptions.find((p) => p.uid === addedRow.partnerUid) || null;
+                            const pct = parseFloat(addedRow.productPercentage) || 0;
+                            const commAmt = (commissionBaseAmount * pct) / 100;
+                            return (
+                              <div key={aIdx} className="px-3 py-2 flex items-center justify-between text-xs">
+                                <span className="font-semibold text-slate-800 truncate">
+                                  {partner ? partner.name : 'Staff'}{' '}
+                                  {partner?.code && <span className="text-[10px] text-slate-400 font-mono">({partner.code})</span>}
+                                </span>
+                                <div className="flex items-center gap-2.5 shrink-0">
+                                  <span className="text-[11px] font-mono font-semibold text-emerald-700">
+                                    {pct}% Biz Volume
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSalesPartnerRows((prev) => prev.filter((_, rIdx) => rIdx !== aIdx));
+                                      setOpenDropdownIdx(null);
+                                    }}
+                                    className="p-1 text-slate-400 hover:text-rose-600 rounded-lg cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="pt-2 border-t border-slate-100 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCommissionModalOpen(false);
+                      setOpenDropdownIdx(null);
+                    }}
+                    className="px-4 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-xl cursor-pointer"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Receipt Modal */}
       <ProductSaleReceiptModal
