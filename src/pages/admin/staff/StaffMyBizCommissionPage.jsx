@@ -89,7 +89,7 @@ export default function StaffMyBizCommissionPage() {
       });
     } catch (err) {
       console.error('Failed to load personal biz commission:', err);
-      toast.error('Failed to load your Staff Biz Commission details.');
+      toast.error('Failed to load your Staff Biz Volume details.');
     } finally {
       setIsLoading(false);
     }
@@ -120,7 +120,7 @@ export default function StaffMyBizCommissionPage() {
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-                My Biz Commission
+                My Biz Volume
               </h1>
               {displayStaff.staff_code && (
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200 font-mono">
@@ -321,7 +321,7 @@ export default function StaffMyBizCommissionPage() {
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-slate-400">
                     <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-purple-500" />
-                    Loading your Biz Commission breakdown...
+                    Loading your Biz Volume breakdown...
                   </td>
                 </tr>
               ) : records.length === 0 ? (

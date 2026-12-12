@@ -82,6 +82,7 @@ import AdminStockDetailsPage from '../pages/admin/inventory/AdminStockDetailsPag
 import AdminInventoryReportsPage from '../pages/admin/inventory/AdminInventoryReportsPage';
 import AdminPayoutsReportsPage from '../pages/admin/reports/AdminPayoutsReportsPage';
 import AppointmentReportsPage from '../pages/admin/reports/AppointmentReportsPage';
+import PackageReportsPage from '../pages/admin/reports/PackageReportsPage';
 import RetailReportsPage from '../pages/admin/reports/RetailReportsPage';
 import StaffMyAppointmentsPage from '../pages/admin/staff/StaffMyAppointmentsPage';
 import StaffAppointmentDetailsPage from '../pages/admin/staff/StaffAppointmentDetailsPage';
@@ -162,6 +163,7 @@ export default function AppRoutes() {
           <Route path="/superadmin/staff-management/create" element={<StaffCreationPage />} />
           <Route path="/superadmin/staff-management/details" element={<StaffDetailsPage />} />
           <Route path="/superadmin/staff-management/biz-commission" element={<SuperAdminStaffBizCommissionPage />} />
+          <Route path="/superadmin/staff-management/biz-volume" element={<SuperAdminStaffBizCommissionPage />} />
           <Route path="/superadmin/staff-management/:id/edit" element={<StaffEditPage />} />
 
           {/* Phase 4: Vendor Management Submodule Routes */}
@@ -196,8 +198,10 @@ export default function AppRoutes() {
           <Route path="/superadmin/inventory/stocks/:id" element={<SuperAdminStockDetailsPage />} />
           <Route path="/superadmin/inventory/reports" element={<SuperAdminInventoryReportsPage />} />
           <Route path="/superadmin/reports/appointments" element={<AppointmentReportsPage role="superadmin" defaultTab="appointments" />} />
-          <Route path="/superadmin/reports/counselling" element={<AppointmentReportsPage role="superadmin" reportMode="counselling" />} />
+          <Route path="/superadmin/reports/counselling" element={<PackageReportsPage role="superadmin" reportMode="counselling" />} />
           <Route path="/superadmin/reports/sessions" element={<AppointmentReportsPage role="superadmin" defaultTab="sessions" />} />
+          <Route path="/superadmin/reports/packages" element={<PackageReportsPage role="superadmin" />} />
+          <Route path="/superadmin/reports/staff-biz-volume" element={<SuperAdminStaffBizCommissionPage />} />
           <Route path="/superadmin/reports/retail" element={<RetailReportsPage role="superadmin" />} />
           <Route path="/superadmin/reports" element={<Navigate to="/superadmin/reports/appointments" replace />} />
           <Route path="/superadmin/inventory/low-stock" element={<Navigate to="/superadmin/inventory/stocks" replace />} />
@@ -249,6 +253,7 @@ export default function AppRoutes() {
           <Route path="/admin/my-appointments" element={<StaffMyAppointmentsPage />} />
           <Route path="/admin/my-appointments/:id" element={<StaffAppointmentDetailsPage />} />
           <Route path="/admin/my-biz-commission" element={<StaffMyBizCommissionPage />} />
+          <Route path="/admin/my-biz-volume" element={<StaffMyBizCommissionPage />} />
           {/* <Route path="/admin/my-payments" element={<StaffPaymentsReportPage />} />
           <Route path="/admin/staff/payments-report" element={<Navigate to="/admin/my-payments" replace />} />
           <Route path="/admin/payments-report" element={<Navigate to="/admin/my-payments" replace />} /> */}
@@ -259,6 +264,7 @@ export default function AppRoutes() {
             <Route path="/admin/clinic-management" element={<Navigate to="/admin/clinic-management/staff" replace />} />
             <Route path="/admin/clinic-management/staff" element={<AdminClinicStaffPage />} />
             <Route path="/admin/clinic-management/staff-biz-commission" element={<AdminStaffBizCommissionPage />} />
+            <Route path="/admin/reports/staff-biz-volume" element={<AdminStaffBizCommissionPage />} />
             {/* <Route path="/admin/clinic-management/sales" element={<AdminClinicSalesPage />} /> */}
 
             {/* Appointments / Packages Management */}
@@ -318,6 +324,8 @@ export default function AppRoutes() {
             {/* Reports Module */}
             <Route path="/admin/reports/appointments" element={<AppointmentReportsPage role="admin" defaultTab="appointments" />} />
             <Route path="/admin/reports/sessions" element={<AppointmentReportsPage role="admin" defaultTab="sessions" />} />
+            <Route path="/admin/reports/packages" element={<PackageReportsPage role="admin" />} />
+            <Route path="/admin/reports/counselling" element={<PackageReportsPage role="admin" reportMode="counselling" />} />
             <Route path="/admin/reports/retail" element={<RetailReportsPage role="admin" />} />
             {/* <Route path="/admin/reports/payouts" element={<AdminPayoutsReportsPage />} /> */}
             <Route path="/admin/reports" element={<Navigate to="/admin/reports/appointments" replace />} />

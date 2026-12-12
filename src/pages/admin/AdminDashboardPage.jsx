@@ -655,7 +655,7 @@ export default function AdminDashboardPage() {
           </div>
 
           {/* ADMIN ROW 2 - CARD 5: Staff Business Volume (Completed Slots Only) */}
-          <Link to="/admin/clinic-management/staff-biz-commission" className="block group">
+          <Link to="/admin/reports/staff-biz-volume" className="block group">
             <StatCard
               title="Staff Business Volume"
               value={totalStaffBusinessVolume > 0 ? `₹${totalStaffBusinessVolume.toLocaleString('en-IN')}` : '₹0'}
@@ -665,11 +665,11 @@ export default function AdminDashboardPage() {
               animateCount={false}
               trend={completedStaffSlotsCount > 0 ? `${completedStaffSlotsCount} Slots Completed` : '0 Completed'}
               trendColor={totalStaffBusinessVolume > 0 ? 'emerald' : 'slate'}
-              actionText="Biz Commission ↗"
+              actionText="Biz Volume ↗"
             />
           </Link>
 
-          {/* ADMIN ROW 2 - CARD 6: Completed Sessions Rate */}
+          {/* ADMIN ROW 2 - CARD 6 & 7: Execution Success Rate & Clinical Services Catalog (Commented out)
           <Link to="/admin/appointments" className="block group">
             <StatCard
               title="Execution Success Rate"
@@ -684,7 +684,6 @@ export default function AdminDashboardPage() {
             />
           </Link>
 
-          {/* ADMIN ROW 2 - CARD 7: Active Clinical Packages */}
           <Link to="/admin/appointments/services" className="block group">
             <StatCard
               title="Clinical Services Catalog"
@@ -697,6 +696,7 @@ export default function AdminDashboardPage() {
               actionText="Catalog ↗"
             />
           </Link>
+          */}
 
           {/* ADMIN ROW 2 - CARD 8: Medical Supplies & Stock Health */}
           <Link to="/admin/inventory/stocks" className="block group">
@@ -721,7 +721,7 @@ export default function AdminDashboardPage() {
         {/* Left (Col 1-7): Interactive Revenue & Collections Spline Chart */}
         <div className="lg:col-span-7 xl:col-span-7 flex flex-col min-w-0">
           <SplineAreaChart
-            title={isStaff ? 'My Clinical Biz Volume Trend' : 'OPD Revenue & Collections Trend'}
+            title={isStaff ? 'My Clinical Biz Volume Trend' : 'OPD Revenue Trend'}
             subtitle="Monthly analytics trend & service execution telemetry"
             icon={TrendingUp}
             headline={`₹${(isStaff ? totalStaffCommission : totalRevenue || 0).toLocaleString('en-IN')}`}

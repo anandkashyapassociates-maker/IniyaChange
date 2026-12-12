@@ -550,10 +550,40 @@ class StaffBizCommissionController extends Controller
             }
         }
 
+        $uniqueCompletedSlots = 0;
+        $allStaffIdSet = array_flip($staffIds);
+        if (! empty($allStaffIdSet)) {
+            $uniqueCompletedQuery = AppointmentSession::with([
+                'masterAppointment:id,clinic_id,sales_partners',
+                'packageService:id,slots,service_fee,per_slot_fee',
+                'service:id,price,slots,per_slot_price',
+            ])->where('status', AppointmentSession::STATUS_COMPLETED);
+
+            if ($clinicId) {
+                $uniqueCompletedQuery->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
+            }
+
+            foreach ($uniqueCompletedQuery->get(['id', 'master_appointment_id', 'master_appointment_service_id', 'service_id', 'staff_id', 'executed_by_staff_id', 'consultation_fee', 'session_date', 'updated_at']) as $uSes) {
+                $effDate = $uSes->session_date
+                    ? Carbon::parse($uSes->session_date)->toDateString()
+                    : ($uSes->updated_at ? $uSes->updated_at->toDateString() : null);
+                if (! $this->isWithinDateRange($effDate, $startDate, $endDate)) {
+                    continue;
+                }
+                $shares = $this->resolveSessionStaffShares($uSes);
+                foreach ($shares as $pid => $_) {
+                    if (isset($allStaffIdSet[$pid])) {
+                        $uniqueCompletedSlots += $this->resolveSessionSlotCount($uSes);
+                        break;
+                    }
+                }
+            }
+        }
+
         $summary = [
             'total_staff' => $enriched->count(),
             'active_staff' => $enriched->filter(fn ($r) => ($r['status'] ?? '') === Staff::STATUS_ACTIVE || ! empty($r['is_active']))->count(),
-            'total_completed_slots' => (int) $enriched->sum('completed_slots_count'),
+            'total_completed_slots' => $uniqueCompletedSlots,
             'total_biz_volume' => round((float) $enriched->sum('total_biz_volume'), 2),
             'today_biz_volume' => round((float) $enriched->sum('today_biz_volume'), 2),
             'total_retail_volume' => round($clinicRetailVolume, 2),

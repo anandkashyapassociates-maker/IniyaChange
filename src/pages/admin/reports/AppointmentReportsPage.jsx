@@ -543,13 +543,21 @@ export default function AppointmentReportsPage({
             ) : (
               <FileText className="w-6 h-6 text-purple-600" />
             )}
-            <span>{isCounsellingReport ? 'Counselling Reports' : 'Appointments & Service Reports'}</span>
+            <span>
+              {isCounsellingReport
+                ? 'Counselling Reports'
+                : activeTab === 'sessions'
+                  ? 'Service Reports'
+                  : 'Appointment Reports'}
+            </span>
           </h1>
 
           <p className="text-xs text-slate-500 max-w-2xl leading-relaxed">
             {isCounsellingReport
               ? 'Complete audit trail of patient counselling bookings, assigned doctors/counsellors, consultation fees, discounts, dues, and collections across clinic branches.'
-              : 'Multi-dimensional audit trail of master bookings, clinician execution progress, staff commission accruals, and patient collections.'}
+              : activeTab === 'sessions'
+                ? 'Service-wise execution report showing every scheduled and completed treatment service, assigned practitioner, slot status, and patient details.'
+                : 'Package/appointment-wise summary report showing total bookings, consultation fees, and patient collections received.'}
           </p>
         </div>
 
@@ -582,8 +590,7 @@ export default function AppointmentReportsPage({
       </div>
 
       {/* ======================================================== */}
-      {/* PRIMARY TAB SWITCHER                                     */}
-      {/* ======================================================== */}
+      {/* PRIMARY TAB SWITCHER (Commented out)
       {!isCounsellingReport && (
         <div className="flex items-center gap-3 p-1.5 bg-slate-200/70 rounded-2xl w-fit border border-slate-300/60">
           <button
@@ -619,11 +626,12 @@ export default function AppointmentReportsPage({
           </button>
         </div>
       )}
+      */}
 
       {/* ======================================================== */}
       {/* SUMMARY KPI CARDS                                        */}
       {/* ======================================================== */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className={`grid grid-cols-1 sm:grid-cols-2 ${isCounsellingReport ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-4`}>
         {/* KPI 1: Primary Count */}
         <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs relative overflow-hidden group">
           <div className="flex items-center justify-between pb-2">
@@ -651,50 +659,86 @@ export default function AppointmentReportsPage({
             </div>
           </div>
           <p className="text-2xl font-black text-slate-900 font-mono tracking-tight mt-1">
-            {isCounsellingReport || activeTab === 'appointments' ? summary.total_appointments : summary.total_sessions}
+            {isCounsellingReport
+              ? summary.total_appointments
+              : activeTab === 'appointments'
+                ? (summary.total_sessions || summary.total_appointments)
+                : summary.total_sessions}
           </p>
           <p className="text-[11px] text-slate-500 mt-1">
             {isCounsellingReport
               ? `${summary.completed_sessions} completed, ${summary.pending_sessions} pending`
               : activeTab === 'appointments'
-                ? `${summary.total_sessions} services across records`
+                ? `${summary.total_appointments} package(s) booked`
                 : `${summary.completed_sessions} successfully completed`}
           </p>
         </div>
 
-        {/* KPI 2: Financial Fee / Revenue */}
+        {/* KPI 2: Financial Fee (Counselling) or Total Slots (Service Reports) — hidden on Appointment Reports */}
+        {(isCounsellingReport || activeTab === 'sessions') && (
         <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs relative overflow-hidden group">
           <div className="flex items-center justify-between pb-2">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
               {isCounsellingReport
                 ? 'Counselling Fees Value'
-                : activeTab === 'appointments'
-                  ? 'Consultation Fees'
-                  : 'Completed Services'}
+                : activeTab === 'sessions'
+                  ? 'Total Slots'
+                  : 'Consultation Fees'}
             </span>
             <div className="w-9 h-9 rounded-2xl bg-blue-50 border border-blue-200/60 flex items-center justify-center text-blue-600">
-              {isCounsellingReport || activeTab === 'appointments' ? (
-                <IndianRupee className="w-4 h-4" />
+              {activeTab === 'sessions' && !isCounsellingReport ? (
+                <Calendar className="w-4 h-4" />
               ) : (
-                <CheckCircle2 className="w-4 h-4" />
+                <IndianRupee className="w-4 h-4" />
               )}
             </div>
           </div>
           <p className="text-2xl font-black text-blue-700 font-mono tracking-tight mt-1">
-            {isCounsellingReport || activeTab === 'appointments'
-              ? formatCurrency(summary.total_fees)
-              : summary.completed_sessions}
+            {activeTab === 'sessions' && !isCounsellingReport
+              ? (summary.total_slots ?? 0)
+              : formatCurrency(summary.total_fees ?? 0)}
           </p>
           <p className="text-[11px] text-slate-500 mt-1">
             {isCounsellingReport
               ? 'Total booked counselling fees'
-              : activeTab === 'appointments'
-                ? 'Total booked consultation value'
-                : `${summary.in_progress_sessions} active, ${summary.pending_sessions} pending`}
+              : activeTab === 'sessions'
+                ? `${summary.completed_slots ?? 0} completed • ${summary.due_slots ?? 0} due`
+                : 'Total booked consultation value'}
           </p>
         </div>
+        )}
 
-        {/* KPI 3: Patient Collections Received */}
+        {/* KPI 3: Status Breakdown (Appointments & Service Reports) OR Patient Collections Received (Counselling) */}
+        {!isCounsellingReport ? (
+          <div className={`bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs relative overflow-hidden group ${activeTab === 'appointments' ? 'sm:col-span-2 lg:col-span-2' : ''}`}>
+            <div className="flex items-center justify-between pb-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                {activeTab === 'sessions' ? 'Service Status Breakdown' : 'Appointment Status Breakdown'}
+              </span>
+              <div className="w-9 h-9 rounded-2xl bg-indigo-50 border border-indigo-200/60 flex items-center justify-center text-indigo-600">
+                <Clock className="w-4 h-4" />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2 mt-1.5">
+              <div className="px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200/70 flex items-center justify-between">
+                <span className="text-[10px] font-bold text-amber-700">Pending</span>
+                <span className="text-xs font-black font-mono text-amber-800">{summary.pending_sessions ?? 0}</span>
+              </div>
+              <div className="px-2.5 py-1.5 rounded-xl bg-blue-50 border border-blue-200/70 flex items-center justify-between">
+                <span className="text-[10px] font-bold text-blue-700">In Progress</span>
+                <span className="text-xs font-black font-mono text-blue-800">{summary.in_progress_sessions ?? 0}</span>
+              </div>
+              <div className="px-2.5 py-1.5 rounded-xl bg-teal-50 border border-teal-200/70 flex items-center justify-between">
+                <span className="text-[10px] font-bold text-teal-700">Completed</span>
+                <span className="text-xs font-black font-mono text-teal-800">{summary.completed_sessions ?? 0}</span>
+              </div>
+              <div className="px-2.5 py-1.5 rounded-xl bg-rose-50 border border-rose-200/70 flex items-center justify-between">
+                <span className="text-[10px] font-bold text-rose-700">Cancelled</span>
+                <span className="text-xs font-black font-mono text-rose-800">{summary.cancelled_sessions ?? 0}</span>
+              </div>
+            </div>
+          </div>
+        ) : (
         <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs relative overflow-hidden group">
           <div className="flex items-center justify-between pb-2">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -705,7 +749,7 @@ export default function AppointmentReportsPage({
             </div>
           </div>
           <p className="text-2xl font-black text-emerald-700 font-mono tracking-tight mt-1">
-            {formatCurrency(isCounsellingReport ? (summary.total_actual_paid ?? summary.total_patient_paid) : summary.total_patient_paid)}
+            {formatCurrency(summary.total_actual_paid ?? summary.total_patient_paid)}
           </p>
           <p className="text-[11px] text-slate-500 mt-1">
             {isCounsellingReport && Number(summary.total_discount || 0) > 0
@@ -715,8 +759,9 @@ export default function AppointmentReportsPage({
                 : 'Paid directly at desk / services'}
           </p>
         </div>
+        )}
 
-        {/* KPI 4: Pending Due (Counselling) OR Staff Commission Accrued */}
+        {/* KPI 4: Pending Due (Counselling) OR Staff Commission Accrued (Commented out for non-counselling) */}
         {isCounsellingReport ? (
           <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs relative overflow-hidden group">
             <div className="flex items-center justify-between pb-2">
@@ -734,24 +779,7 @@ export default function AppointmentReportsPage({
               Uncollected counselling fees after discounts
             </p>
           </div>
-        ) : (
-          <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs relative overflow-hidden group">
-            <div className="flex items-center justify-between pb-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Staff Commissions Accrued
-              </span>
-              <div className="w-9 h-9 rounded-2xl bg-amber-50 border border-amber-200/60 flex items-center justify-center text-amber-600">
-                <Wallet className="w-4 h-4" />
-              </div>
-            </div>
-            <p className="text-2xl font-black text-amber-700 font-mono tracking-tight mt-1">
-              {formatCurrency(summary.total_staff_commission)}
-            </p>
-            <p className="text-[11px] text-slate-500 mt-1">
-              Practitioner treatment payouts
-            </p>
-          </div>
-        )}
+        ) : null}
       </div>
 
       {/* ======================================================== */}
@@ -820,8 +848,8 @@ export default function AppointmentReportsPage({
             )}
           </div>
 
-          {/* 2. Clinic Branch Filter (SuperAdmin or Multi-Clinic) */}
-          {(isSuperAdmin || (filterOptions.clinics && filterOptions.clinics.length > 1)) && (
+          {/* 2. Clinic Branch Filter (SuperAdmin only) */}
+          {isSuperAdmin && (
             <div>
               <select
                 value={selectedClinicId}
@@ -899,7 +927,7 @@ export default function AppointmentReportsPage({
             </div>
           )}
 
-          {/* 6. Payment Status Filter */}
+          {/* 6. Payment Status Filter (Commented out)
           <div>
             <select
               value={selectedPaymentStatus}
@@ -918,6 +946,7 @@ export default function AppointmentReportsPage({
               <option value="bank">Bank Mode</option>
             </select>
           </div>
+          */}
         </div>
 
         {/* Custom Date Range Row (visible if preset is custom) */}
@@ -1175,24 +1204,52 @@ export default function AppointmentReportsPage({
                   <th className="py-3.5 px-4">Booking Date</th>
                   <th className="py-3.5 px-4">Clinic &amp; Branch</th>
                   <th className="py-3.5 px-4">Patient Profile</th>
-                  <th className="py-3.5 px-4 text-center">Used Products</th>
-                  <th className="py-3.5 px-4 text-right">Consultation Fees</th>
-                  <th className="py-3.5 px-4 text-center">Services Execution</th>
-                  <th className="py-3.5 px-4 text-right">Patient Paid</th>
-                  <th className="py-3.5 px-4 text-right">Staff Commission</th>
+                  {/* <th className="py-3.5 px-4 text-center">Used Products</th> */}
+                  {/* <th className="py-3.5 px-4 text-right">Consultation Fees</th> */}
+                  {/* <th className="py-3.5 px-4 text-center">Services Execution</th> */}
+                  {/* <th className="py-3.5 px-4 text-right">Patient Paid</th> */}
+                  {/* <th className="py-3.5 px-4 text-right">Staff Commission</th> */}
                   <th className="py-3.5 px-4 text-center">Overall Status</th>
-                  <th className="py-3.5 px-4 text-right">Action</th>
+                  {/* <th className="py-3.5 px-4 text-right">Action</th> */}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {reportData.map((item) => {
+                {reportData.flatMap((item) => {
                   const stats = item.session_stats || {};
-                  const isCompleted = stats.overall_status === 'completed';
-                  const isInProgress = stats.overall_status === 'in_progress';
-                  const isCancelled = stats.overall_status === 'cancelled';
+                  const rawSessions = Array.isArray(item.sessions) ? item.sessions : [];
+                  const filteredSessions = rawSessions.filter((ses) => {
+                    if (selectedStatus && selectedStatus !== 'all' && ses.status !== selectedStatus) {
+                      return false;
+                    }
+                    if (selectedStaffId) {
+                      const sesStaffId = Number(ses.executed_by_staff_id || ses.executed_by?.id || ses.executedBy?.id || ses.staff_id || ses.staff?.id || 0);
+                      if (sesStaffId !== Number(selectedStaffId)) {
+                        return false;
+                      }
+                    }
+                    return true;
+                  });
+                  const itemSessions = filteredSessions.length > 0
+                    ? filteredSessions
+                    : (rawSessions.length === 0 ? [null] : []);
+
+                  return itemSessions.map((ses, sIdx) => {
+                    const rowStatus = ses ? (ses.status || 'pending') : (stats.overall_status || 'pending');
+                    const isCompleted = rowStatus === 'completed';
+                    const isInProgress = rowStatus === 'in_progress';
+                    const isCancelled = rowStatus === 'cancelled';
+                    const rowUsedProducts = ses
+                      ? (Array.isArray(ses.used_products) ? ses.used_products : [])
+                      : (Array.isArray(item.used_products) ? item.used_products : []);
+                    const rowFee = ses
+                      ? Number(ses.consultation_fee ?? ses.service?.price ?? 0)
+                      : Number(item.appointment_fees ?? 0);
+                    const rowServiceLabel = ses
+                      ? `${ses.service?.name || ses.treatment_details || 'Service'}${ses.slot_number ? ` (Slot ${ses.slot_number})` : ''}`
+                      : `${stats.completed || 0} / ${stats.total || 0} Services`;
 
                   return (
-                    <tr key={item.id} className="hover:bg-purple-50/30 transition-colors">
+                    <tr key={ses ? `${item.id}-s-${ses.id || sIdx}` : item.id} className="hover:bg-purple-50/30 transition-colors">
                       {/* Appt Number */}
                       <td className="py-3.5 px-4 font-mono font-bold text-slate-900">
                         <button
@@ -1206,7 +1263,7 @@ export default function AppointmentReportsPage({
 
                       {/* Date */}
                       <td className="py-3.5 px-4 font-mono text-slate-600">
-                        {item.appointment_date || '-'}
+                        {(ses && ses.session_date) ? ses.session_date : (item.appointment_date || '-')}
                       </td>
 
                       {/* Clinic & Branch */}
@@ -1247,10 +1304,10 @@ export default function AppointmentReportsPage({
                       </td>
 
                       {/* Used Products */}
-                      <td className="py-3.5 px-4 text-center">
-                        {Array.isArray(item.used_products) && item.used_products.length > 0 ? (
+                      {/* <td className="py-3.5 px-4 text-center">
+                        {rowUsedProducts.length > 0 ? (
                           <div className="flex flex-col items-center gap-1">
-                            {item.used_products.map((up, uIdx) => (
+                            {rowUsedProducts.map((up, uIdx) => (
                               <span
                                 key={uIdx}
                                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/70 w-fit whitespace-nowrap"
@@ -1262,17 +1319,17 @@ export default function AppointmentReportsPage({
                         ) : (
                           <span className="text-slate-400 text-xs font-medium">--</span>
                         )}
-                      </td>
+                      </td> */}
 
                       {/* Fees */}
-                      <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900">
-                        {formatCurrency(item.appointment_fees)}
-                      </td>
+                      {/* <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900">
+                        {formatCurrency(rowFee)}
+                      </td> */}
 
                       {/* Sessions Progress */}
-                      <td className="py-3.5 px-4 text-center">
+                      {/* <td className="py-3.5 px-4 text-center">
                         <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono font-bold ${
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono font-bold whitespace-nowrap ${
                             isCompleted
                               ? 'bg-teal-50 text-teal-700 border border-teal-200'
                               : isInProgress
@@ -1280,19 +1337,21 @@ export default function AppointmentReportsPage({
                               : 'bg-amber-50 text-amber-700 border border-amber-200'
                           }`}
                         >
-                          {stats.completed} / {stats.total} Services
+                          {rowServiceLabel}
                         </span>
-                      </td>
+                      </td> */}
 
-                      {/* Patient Paid */}
+                      {/* Patient Paid (Commented out)
                       <td className="py-3.5 px-4 text-right font-mono font-bold text-emerald-700">
                         {formatCurrency(stats.total_paid)}
                       </td>
+                      */}
 
-                      {/* Staff Commission */}
+                      {/* Staff Commission (Commented out)
                       <td className="py-3.5 px-4 text-right font-mono text-slate-700">
                         {formatCurrency(stats.total_commission)}
                       </td>
+                      */}
 
                       {/* Overall Status */}
                       <td className="py-3.5 px-4 text-center">
@@ -1307,11 +1366,11 @@ export default function AppointmentReportsPage({
                               : 'bg-amber-50 text-amber-700 border border-amber-200'
                           }`}
                         >
-                          {stats.overall_status || 'Pending'}
+                          {String(rowStatus).replace(/_/g, ' ')}
                         </span>
                       </td>
 
-                      {/* Action */}
+                      {/* Action (Commented out)
                       <td className="py-3.5 px-4 text-right">
                         <button
                           type="button"
@@ -1322,8 +1381,10 @@ export default function AppointmentReportsPage({
                           <Eye className="w-4 h-4" />
                         </button>
                       </td>
+                      */}
                     </tr>
                   );
+                  });
                 })}
               </tbody>
             </table>
@@ -1337,15 +1398,16 @@ export default function AppointmentReportsPage({
               <thead>
                 <tr className="bg-slate-50/90 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                   <th className="py-3.5 px-4">Service Info</th>
-                  <th className="py-3.5 px-4">Schedule Date &amp; Time</th>
-                  <th className="py-3.5 px-4">Clinic &amp; Branch</th>
+                  {/* <th className="py-3.5 px-4">Schedule Date &amp; Time</th> */}
+                  {/* <th className="py-3.5 px-4">Clinic &amp; Branch</th> */}
                   <th className="py-3.5 px-4">Patient Profile</th>
                   <th className="py-3.5 px-4">Clinical Service</th>
                   <th className="py-3.5 px-4">Assigned Practitioner</th>
+                  <th className="py-3.5 px-4 text-center">Slots</th>
                   <th className="py-3.5 px-4 text-center">Status</th>
-                  <th className="py-3.5 px-4 text-right">Patient Payment</th>
-                  <th className="py-3.5 px-4 text-right">Commission</th>
-                  <th className="py-3.5 px-4 text-right">Action</th>
+                  {/* <th className="py-3.5 px-4 text-right">Patient Payment</th> */}
+                  {/* <th className="py-3.5 px-4 text-right">Commission</th> */}
+                  {/* <th className="py-3.5 px-4 text-right">Action</th> */}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -1367,13 +1429,14 @@ export default function AppointmentReportsPage({
                         </div>
                       </td>
 
-                      {/* Schedule Date & Time */}
+                      {/* Schedule Date & Time (Commented out)
                       <td className="py-3.5 px-4 font-mono text-slate-700">
                         <p className="font-semibold">{s.session_date || '-'}</p>
                         <p className="text-[10px] text-slate-400">{formatTimeSlot(s.session_time)}</p>
                       </td>
+                      */}
 
-                      {/* Clinic & Branch */}
+                      {/* Clinic & Branch (Commented out)
                       <td className="py-3.5 px-4 text-xs">
                         {(() => {
                           const clinic = master.clinic || s.staff?.clinic;
@@ -1397,6 +1460,7 @@ export default function AppointmentReportsPage({
                           );
                         })()}
                       </td>
+                      */}
 
                       {/* Patient */}
                       <td className="py-3.5 px-4">
@@ -1437,6 +1501,43 @@ export default function AppointmentReportsPage({
                         })()}
                       </td>
 
+                      {/* Slots Breakdown */}
+                      <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                        {(() => {
+                          const pkg = s.package_service || s.packageService;
+                          const svc = s.service;
+                          const totalSlots = Math.max(1, Number(pkg?.slots || svc?.slots || s.slot_number || 1));
+                          const perSlot = pkg?.per_slot_fee !== undefined && pkg?.per_slot_fee !== null
+                            ? Number(pkg.per_slot_fee)
+                            : svc?.per_slot_price !== undefined && svc?.per_slot_price !== null
+                              ? Number(svc.per_slot_price)
+                              : 0;
+                          const fee = Number(s.consultation_fee || 0);
+                          const completedSlots = s.status === 'completed'
+                            ? Math.min(
+                                totalSlots,
+                                perSlot > 0 && fee > perSlot
+                                  ? Math.max(1, Math.round(fee / perSlot))
+                                  : Math.max(1, Number(s.slot_number || 1))
+                              )
+                            : 0;
+                          const dueSlots = Math.max(0, totalSlots - completedSlots);
+                          return (
+                            <div className="inline-flex items-center gap-1 text-[10px] font-mono font-bold">
+                              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200" title="Total Slots">
+                                Total: {totalSlots}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-md bg-teal-50 text-teal-700 border border-teal-200" title="Completed / Closed Slots">
+                                Done: {completedSlots}
+                              </span>
+                              <span className={`px-2 py-0.5 rounded-md border ${dueSlots > 0 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`} title="Due / Remaining Slots">
+                                Due: {dueSlots}
+                              </span>
+                            </div>
+                          );
+                        })()}
+                      </td>
+
                       {/* Status */}
                       <td className="py-3.5 px-4 text-center">
                         <span
@@ -1450,11 +1551,11 @@ export default function AppointmentReportsPage({
                               : 'bg-amber-50 text-amber-700 border border-amber-200'
                           }`}
                         >
-                          {s.status === 'completed' ? 'Closed' : s.status}
+                          {s.status === 'completed' ? 'Closed' : String(s.status || 'Pending').replace(/_/g, ' ')}
                         </span>
                       </td>
 
-                      {/* Patient Payment */}
+                      {/* Patient Payment (Commented out)
                       <td className="py-3.5 px-4 text-right">
                         {s.payment_amount && Number(s.payment_amount) > 0 ? (
                           <div>
@@ -1469,14 +1570,16 @@ export default function AppointmentReportsPage({
                           <span className="text-[11px] text-slate-400 italic">Unpaid</span>
                         )}
                       </td>
+                      */}
 
-                      {/* Staff Commission */}
+                      {/* Staff Commission (Commented out)
                       <td className="py-3.5 px-4 text-right font-mono text-slate-800 font-semibold">
                         {formatCurrency(s.staff_commission)}
                       </td>
+                      */}
 
                       {/* Action */}
-                      <td className="py-3.5 px-4 text-right">
+                      {/* <td className="py-3.5 px-4 text-right">
                         <button
                           type="button"
                           onClick={() => handleOpenDetailModal(s)}
@@ -1485,7 +1588,7 @@ export default function AppointmentReportsPage({
                         >
                           <Eye className="w-4 h-4" />
                         </button>
-                      </td>
+                      </td> */}
                     </tr>
                   );
                 })}
