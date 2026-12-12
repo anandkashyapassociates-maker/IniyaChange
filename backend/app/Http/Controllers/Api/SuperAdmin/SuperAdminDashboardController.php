@@ -14,6 +14,7 @@ use App\Models\InventoryProduct;
 use App\Models\InventoryStockLog;
 use App\Models\MasterAppointment;
 use App\Models\Payout;
+use App\Models\ProductSale;
 use App\Models\SalesMember;
 use App\Models\Service;
 use App\Models\Staff;
@@ -134,9 +135,112 @@ class SuperAdminDashboardController extends Controller
         $sessionsCompleted = AppointmentSession::where('status', AppointmentSession::STATUS_COMPLETED)->count();
         $sessionsCancelled = AppointmentSession::where('status', AppointmentSession::STATUS_CANCELLED)->count();
 
+        // 6b. Category-wise breakdown: Package vs Consultation (Counselling) vs Retail Product
+        $packageMasterFilter = function ($q) {
+            $q->whereNull('booking_type')->orWhere('booking_type', '!=', 'counselling');
+        };
+        $counsellingMasterFilter = function ($q) {
+            $q->where('booking_type', 'counselling');
+        };
+
+        $packageCount = MasterAppointment::where($packageMasterFilter)->count();
+        $packageTodayCount = MasterAppointment::where($packageMasterFilter)->whereDate('appointment_date', $today)->count();
+        $packageBookedValue = (float) (MasterAppointment::where($packageMasterFilter)->sum('appointment_fees') ?? 0);
+        $packageSessionsQuery = AppointmentSession::whereHas('masterAppointment', $packageMasterFilter);
+        $packageSessionsTotal = (clone $packageSessionsQuery)->count();
+        $packageTodaySessions = (clone $packageSessionsQuery)->whereDate('session_date', $today)->count();
+        $packageTodayCompleted = (clone $packageSessionsQuery)->whereDate('session_date', $today)->where('status', AppointmentSession::STATUS_COMPLETED)->count();
+        $packagePending = (clone $packageSessionsQuery)->where('status', AppointmentSession::STATUS_PENDING)->count();
+        $packageInProgress = (clone $packageSessionsQuery)->where('status', AppointmentSession::STATUS_IN_PROGRESS)->count();
+        $packageCompleted = (clone $packageSessionsQuery)->where('status', AppointmentSession::STATUS_COMPLETED)->count();
+        $packageCancelled = (clone $packageSessionsQuery)->where('status', AppointmentSession::STATUS_CANCELLED)->count();
+
+        $consultationCount = MasterAppointment::where($counsellingMasterFilter)->count();
+        $consultationTodayCount = MasterAppointment::where($counsellingMasterFilter)->whereDate('appointment_date', $today)->count();
+        $consultationBookedValue = (float) (MasterAppointment::where($counsellingMasterFilter)->sum('appointment_fees') ?? 0);
+        $consultationSessionsQuery = AppointmentSession::whereHas('masterAppointment', $counsellingMasterFilter);
+        $consultationSessionsTotal = (clone $consultationSessionsQuery)->count();
+        $consultationTodaySessions = (clone $consultationSessionsQuery)->whereDate('session_date', $today)->count();
+        $consultationTodayCompleted = (clone $consultationSessionsQuery)->whereDate('session_date', $today)->where('status', AppointmentSession::STATUS_COMPLETED)->count();
+        $consultationPending = (clone $consultationSessionsQuery)->where('status', AppointmentSession::STATUS_PENDING)->count();
+        $consultationInProgress = (clone $consultationSessionsQuery)->where('status', AppointmentSession::STATUS_IN_PROGRESS)->count();
+        $consultationCompleted = (clone $consultationSessionsQuery)->where('status', AppointmentSession::STATUS_COMPLETED)->count();
+        $consultationCancelled = (clone $consultationSessionsQuery)->where('status', AppointmentSession::STATUS_CANCELLED)->count();
+
+        $retailCount = ProductSale::count();
+        $retailTodayCount = ProductSale::whereDate('sale_date', $today)->count();
+        $retailTotalValue = (float) (ProductSale::sum('total_amount') ?? 0);
+        $retailReceivedValue = (float) (ProductSale::sum('paid_amount') ?? 0);
+        $retailCancelled = ProductSale::where(function ($q) {
+            $q->where('receipt_status', 'cancelled')->orWhere('payment_status', 'cancelled');
+        })->count();
+        $retailNotCancelled = function ($q) {
+            $q->where(function ($sub) {
+                $sub->whereNull('receipt_status')->orWhere('receipt_status', '!=', 'cancelled');
+            })->where(function ($sub) {
+                $sub->whereNull('payment_status')->orWhere('payment_status', '!=', 'cancelled');
+            });
+        };
+        $retailCompleted = ProductSale::where($retailNotCancelled)->where('payment_status', 'paid')->count();
+        $retailInProgress = ProductSale::where($retailNotCancelled)->where('payment_status', 'partial')->count();
+        $retailPending = ProductSale::where($retailNotCancelled)->whereIn('payment_status', ['unpaid', 'pending'])->count();
+        $retailTodayCompleted = ProductSale::where($retailNotCancelled)->whereDate('sale_date', $today)->where('payment_status', 'paid')->count();
+
         // 7. Clinical Revenue & Financial Ledger Metrics (Real Database Computations)
         $totalBookedValue = (float) (MasterAppointment::sum('appointment_fees') ?? 0);
         $todayBookedValue = (float) (MasterAppointment::whereDate('appointment_date', $today)->sum('appointment_fees') ?? 0);
+
+        $clinicalCategoryBreakdown = [
+            'all' => [
+                'count' => $totalMasterAppointments,
+                'today_count' => $todayAppointmentsCount,
+                'sessions_total' => $totalAppointmentSessions,
+                'today_sessions' => $todaySessionsCount,
+                'today_completed' => $todayCompletedSessions,
+                'pending' => $sessionsPending,
+                'in_progress' => $sessionsInProgress,
+                'completed' => $sessionsCompleted,
+                'cancelled' => $sessionsCancelled,
+                'total_value' => $totalBookedValue,
+            ],
+            'package' => [
+                'count' => $packageCount,
+                'today_count' => $packageTodayCount,
+                'sessions_total' => $packageSessionsTotal,
+                'today_sessions' => $packageTodaySessions,
+                'today_completed' => $packageTodayCompleted,
+                'pending' => $packagePending,
+                'in_progress' => $packageInProgress,
+                'completed' => $packageCompleted,
+                'cancelled' => $packageCancelled,
+                'total_value' => $packageBookedValue,
+            ],
+            'consultation' => [
+                'count' => $consultationCount,
+                'today_count' => $consultationTodayCount,
+                'sessions_total' => $consultationSessionsTotal,
+                'today_sessions' => $consultationTodaySessions,
+                'today_completed' => $consultationTodayCompleted,
+                'pending' => $consultationPending,
+                'in_progress' => $consultationInProgress,
+                'completed' => $consultationCompleted,
+                'cancelled' => $consultationCancelled,
+                'total_value' => $consultationBookedValue,
+            ],
+            'retail' => [
+                'count' => $retailCount,
+                'today_count' => $retailTodayCount,
+                'sessions_total' => $retailCount,
+                'today_sessions' => $retailTodayCount,
+                'today_completed' => $retailTodayCompleted,
+                'pending' => $retailPending,
+                'in_progress' => $retailInProgress,
+                'completed' => $retailCompleted,
+                'cancelled' => $retailCancelled,
+                'total_value' => $retailTotalValue,
+                'received_value' => $retailReceivedValue,
+            ],
+        ];
 
         $aptPaymentsTotal = (float) (\App\Models\AppointmentPayment::sum('amount') ?? 0);
         $aptPaymentsToday = (float) (\App\Models\AppointmentPayment::whereDate('payment_date', $today)->sum('amount') ?? 0);
@@ -428,6 +532,7 @@ class SuperAdminDashboardController extends Controller
                     'sessions_in_progress' => $sessionsInProgress,
                     'sessions_completed' => $sessionsCompleted,
                     'sessions_cancelled' => $sessionsCancelled,
+                    'breakdown' => $clinicalCategoryBreakdown,
                     'appointment_reports_url' => '/superadmin/reports/appointments',
                     'session_reports_url' => '/superadmin/reports/sessions',
                     'recent_appointments' => $recentAppointments,

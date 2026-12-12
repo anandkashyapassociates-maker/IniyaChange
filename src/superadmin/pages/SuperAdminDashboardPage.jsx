@@ -62,6 +62,7 @@ export default function SuperAdminDashboardPage() {
   const [activeChartPeriod, setActiveChartPeriod] = useState('Last 6 Months');
   const [auditTrailOpen, setAuditTrailOpen] = useState(false);
   const [clinicsList, setClinicsList] = useState([]);
+  const [activeClinicalCategory, setActiveClinicalCategory] = useState('all'); // 'all' | 'package' | 'consultation' | 'retail'
 
   const fetchDashboard = useCallback(
     async (isRefresh = false) => {
@@ -331,7 +332,8 @@ export default function SuperAdminDashboardPage() {
         </div>
 
         {/* Multi-Clinic Cards Grid (Spacious & Smooth Animated) */}
-        {clinicsList.length === 0 ? (
+        {/* No Clinics Registered Yet card commented out */}
+        {/* {clinicsList.length === 0 && (
           <div className="bg-white rounded-3xl p-8 border border-slate-200/90 text-center shadow-2xs">
             <div className="w-12 h-12 rounded-2xl bg-teal-50 text-teal-600 flex items-center justify-center mx-auto mb-3">
               <Building2 className="w-6 h-6" />
@@ -348,9 +350,10 @@ export default function SuperAdminDashboardPage() {
               <span>Create First Clinic</span>
             </Link>
           </div>
-        ) : (
+        )} */}
+        {clinicsList.length > 0 && (
           <div className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
               {clinicsList.slice(0, 3).map((clinic, idx) => {
                 const isActive = clinic.status === 'active' || !clinic.status;
                 const isMaintenance = clinic.status === 'maintenance';
@@ -358,25 +361,25 @@ export default function SuperAdminDashboardPage() {
                 return (
                   <div
                     key={clinic.id || idx}
-                    className="group relative bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-2xs hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 ease-out flex flex-col justify-between overflow-hidden"
+                    className="group relative bg-white rounded-2xl p-4 border border-slate-200/90 shadow-2xs hover:shadow-lg hover:-translate-y-1 transition-all duration-300 ease-out flex flex-col justify-between overflow-hidden"
                   >
                     {/* Subtle Ambient Glow on Hover */}
-                    <div className="absolute top-0 right-0 w-48 h-48 bg-gradient-to-br from-teal-500/10 via-emerald-500/5 to-transparent rounded-full blur-2xl pointer-events-none group-hover:scale-150 transition-transform duration-500" />
+                    <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-teal-500/10 via-emerald-500/5 to-transparent rounded-full blur-2xl pointer-events-none group-hover:scale-150 transition-transform duration-500" />
 
-                    <div className="relative z-10 space-y-4">
-                      {/* Header Row: 3D Icon + Clinic Code + Status Badge */}
+                    <div className="relative z-10 space-y-2.5">
+                      {/* Header Row: Compact 3D Icon + Clinic Code + Status Badge */}
                       <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-teal-500 via-emerald-600 to-cyan-600 text-white flex items-center justify-center icon-3d shadow-md shadow-emerald-500/25 group-hover:scale-110 group-hover:rotate-3 transition-all duration-300 shrink-0">
-                            <Building2 className="w-6 h-6 drop-shadow-sm" />
+                        <div className="flex items-center gap-2">
+                          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-teal-500 via-emerald-600 to-cyan-600 text-white flex items-center justify-center icon-3d shadow-md shadow-emerald-500/25 group-hover:scale-105 group-hover:rotate-3 transition-all duration-300 shrink-0">
+                            <Building2 className="w-4 h-4 drop-shadow-sm" />
                           </div>
-                          <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200/80 shadow-2xs">
+                          <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200/80 shadow-2xs">
                             {clinic.clinic_code || `CLN-${String(clinic.id).padStart(4, '0')}`}
                           </span>
                         </div>
 
                         <span
-                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border shadow-2xs shrink-0 capitalize ${isActive
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border shadow-2xs shrink-0 capitalize ${isActive
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
                             : isMaintenance
                               ? 'bg-amber-50 text-amber-700 border-amber-200/80'
@@ -396,84 +399,72 @@ export default function SuperAdminDashboardPage() {
                       </div>
 
                       {/* Clinic Name & Branch Pill */}
-                      <div>
-                        <h3 className="text-base sm:text-lg font-bold font-display text-slate-900 group-hover:text-teal-700 transition-colors line-clamp-1" title={clinic.name}>
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <h3 className="text-sm font-bold font-display text-slate-900 group-hover:text-teal-700 transition-colors line-clamp-1" title={clinic.name}>
                           {clinic.name}
                         </h3>
-                        <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200/90 shadow-2xs">
-                            <MapPin className="w-3 h-3 text-purple-600 shrink-0" />
-                            <span>{clinic.branch_name || 'Main Flagship Clinic'}</span>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200/90 shadow-2xs">
+                          <MapPin className="w-2.5 h-2.5 text-purple-600 shrink-0" />
+                          <span className="truncate max-w-[140px]">{clinic.branch_name || 'Main Flagship'}</span>
+                        </span>
+                      </div>
+
+                      {/* Clinic Meta Information Details (Compact) */}
+                      <div className="space-y-1 pt-2 border-t border-slate-100 text-[11px]">
+                        <div className="flex items-center gap-1.5 text-slate-700">
+                          <Compass className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                          <span className="font-medium text-slate-800 truncate" title={clinic.location || clinic.address}>
+                            {clinic.location || 'Location Not Specified'}
+                            {(clinic.city || clinic.state) ? ` • ${[clinic.city, clinic.state].filter(Boolean).join(', ')}` : ''}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 text-slate-600">
+                          <span className="inline-flex items-center gap-1 truncate">
+                            <User className="w-3 h-3 text-slate-400 shrink-0" />
+                            <strong className="text-slate-800 font-semibold truncate">{clinic.contact_person || 'Not Assigned'}</strong>
+                          </span>
+                          <span className="inline-flex items-center gap-1 font-mono text-[10px] shrink-0">
+                            <Phone className="w-3 h-3 text-slate-400 shrink-0" />
+                            <span>{clinic.phone || clinic.alternate_phone || 'N/A'}</span>
                           </span>
                         </div>
                       </div>
 
-                      {/* Clinic Meta Information Details */}
-                      <div className="space-y-2.5 pt-2 border-t border-slate-100 text-xs">
-                        {/* Location & Area */}
-                        <div className="flex items-start gap-2 text-slate-700">
-                          <Compass className="w-4 h-4 text-blue-500 shrink-0 mt-0.5" />
-                          <div className="min-w-0">
-                            <span className="font-semibold text-slate-800 block truncate" title={clinic.location || clinic.address}>
-                              {clinic.location || 'Location Not Specified'}
-                            </span>
-                            {(clinic.city || clinic.state) && (
-                              <span className="text-[11px] text-slate-400 font-medium block truncate">
-                                {[clinic.city, clinic.state, clinic.postal_code].filter(Boolean).join(', ')}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Clinic Manager / In-Charge */}
-                        <div className="flex items-center gap-2 text-slate-600">
-                          <User className="w-4 h-4 text-slate-400 shrink-0" />
-                          <span className="truncate">
-                            Manager: <strong className="text-slate-800 font-semibold">{clinic.contact_person || 'Not Assigned'}</strong>
-                          </span>
-                        </div>
-
-                        {/* Phone */}
-                        <div className="flex items-center gap-2 text-slate-600 font-mono text-[11px]">
-                          <Phone className="w-4 h-4 text-slate-400 shrink-0" />
-                          <span>{clinic.phone || clinic.alternate_phone || 'No phone recorded'}</span>
-                        </div>
-                      </div>
-
-                      {/* Operational Highlights Chips */}
-                      <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100">
-                        <div className="p-2.5 rounded-2xl bg-slate-50 border border-slate-100/90 text-center flex flex-col items-center">
-                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Admins</span>
-                          <span className="text-xs font-bold text-slate-800 font-mono mt-0.5">
+                      {/* Compact Operational Highlights Chips */}
+                      <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-slate-100">
+                        <div className="p-1.5 rounded-xl bg-slate-50 border border-slate-100/90 text-center flex flex-col items-center">
+                          <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Admins</span>
+                          <span className="text-[11px] font-bold text-slate-800 font-mono">
                             {clinic.admins_count ?? 1} Live
                           </span>
                         </div>
-                        <div className="p-2.5 rounded-2xl bg-slate-50 border border-slate-100/90 text-center flex flex-col items-center">
-                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Staff</span>
-                          <span className="text-xs font-bold text-emerald-600 font-mono mt-0.5">
-                            {clinic.staff_count ?? 0} On Duty
+                        <div className="p-1.5 rounded-xl bg-slate-50 border border-slate-100/90 text-center flex flex-col items-center">
+                          <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Staff</span>
+                          <span className="text-[11px] font-bold text-emerald-600 font-mono">
+                            {clinic.staff_count ?? 0} Duty
                           </span>
                         </div>
-                        <div className="p-2.5 rounded-2xl bg-slate-50 border border-slate-100/90 text-center flex flex-col items-center">
-                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Supplies</span>
-                          <span className="text-xs font-bold text-blue-600 font-mono mt-0.5">
+                        <div className="p-1.5 rounded-xl bg-slate-50 border border-slate-100/90 text-center flex flex-col items-center">
+                          <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Supplies</span>
+                          <span className="text-[11px] font-bold text-blue-600 font-mono">
                             {clinic.products_count ?? 0} SKUs
                           </span>
                         </div>
                       </div>
                     </div>
 
-                    {/* Card Bottom: Action Link */}
-                    <div className="mt-5 pt-3.5 border-t border-slate-100 flex items-center justify-between text-xs relative z-10">
-                      <span className="text-[11px] text-slate-400">
+                    {/* Card Bottom: Compact Action Link */}
+                    <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] relative z-10">
+                      <span className="text-[10px] text-slate-400">
                         {clinic.created_at ? `Est. ${new Date(clinic.created_at).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}` : 'Branch Registered'}
                       </span>
                       <Link
                         to="/superadmin/clinics"
                         className="inline-flex items-center gap-1 font-bold text-teal-600 hover:text-teal-700 transition-colors group-hover:translate-x-0.5 duration-200"
                       >
-                        <span>Branch Overview</span>
-                        <ArrowUpRight className="w-3.5 h-3.5" />
+                        <span>Overview</span>
+                        <ArrowUpRight className="w-3 h-3" />
                       </Link>
                     </div>
                   </div>
@@ -521,201 +512,60 @@ export default function SuperAdminDashboardPage() {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
           {/* Card A1: Clinic Admins */}
-          <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-2xs hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between group">
-            <div>
-              {/* Top Row: 3D Royal Blue Shield + Active Rate Pill */}
-              <div className="flex items-center justify-between gap-2 mb-4">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-cyan-500 text-white flex items-center justify-center icon-3d shadow-md shadow-blue-500/30 group-hover:scale-110 group-hover:rotate-3 transition-all duration-300 shrink-0">
-                  <Shield className="w-6 h-6 drop-shadow-sm" />
-                </div>
-                <span className="px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold border border-blue-200/60 shadow-2xs shrink-0">
-                  {modules.admins.active_rate}% Active
-                </span>
-              </div>
-
-              {/* Title & Subtitle */}
-              <h3 className="text-base font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
-                Clinic Admins
-              </h3>
-              <p className="text-xs text-slate-500 mt-1">
-                Branch governance &amp; security
-              </p>
-
-              {/* Primary Metric */}
-              <div className="mt-4 flex items-baseline gap-2">
-                <span className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight tabular-numbers">
-                  <AnimatedCounter value={modules.admins.total} />
-                </span>
-                <span className="text-xs font-semibold text-slate-500">Admins</span>
-              </div>
-
-              {/* Key Operational Highlight Chips */}
-              <div className="grid grid-cols-2 gap-2.5 mt-4">
-                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100 flex flex-col">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Active</span>
-                  <span className="text-sm font-extrabold text-emerald-600 tabular-numbers mt-0.5">
-                    <AnimatedCounter value={modules.admins.active} /> Live
-                  </span>
-                </div>
-                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100 flex flex-col">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Blocked</span>
-                  <span className="text-sm font-extrabold text-slate-600 tabular-numbers mt-0.5">
-                    <AnimatedCounter value={modules.admins.blocked} /> Restr.
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Bottom Actions */}
-            <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
-              <Link
-                to="/superadmin/admin-management/details"
-                className="text-xs font-bold text-blue-600 hover:text-blue-800 transition-colors inline-flex items-center gap-1 group/btn"
-              >
-                <span>View Roster</span>
-                <ArrowUpRight className="w-3.5 h-3.5 group-hover/btn:translate-x-0.5 group-hover/btn:-translate-y-0.5 transition-transform" />
-              </Link>
-              <Link
-                to="/superadmin/admin-management/create"
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition-all hover:scale-105"
-              >
-                <PlusCircle className="w-3.5 h-3.5 text-blue-600" />
-                <span>Add Admin</span>
-              </Link>
-            </div>
-          </div>
+          <Link to="/superadmin/admin-management/details" className="block group">
+            <StatCard
+              compact
+              title="Clinic Admins"
+              value={modules.admins.total}
+              details={[
+                { label: 'Active', value: `${modules.admins.active} Live`, tone: 'emerald' },
+                { label: 'Blocked', value: `${modules.admins.blocked} Restr.`, tone: modules.admins.blocked > 0 ? 'rose' : 'slate' },
+              ]}
+              icon={Shield}
+              colorScheme="blue"
+              trend={`${modules.admins.active_rate}% Active`}
+              trendColor="blue"
+              actionText="View Roster ↗"
+            />
+          </Link>
 
           {/* Card A2: Staff */}
-          <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-2xs hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between group">
-            <div>
-              {/* Top Row: 3D Emerald Stethoscope + Depts Pill */}
-              <div className="flex items-center justify-between gap-2 mb-4">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-500 via-teal-500 to-cyan-500 text-white flex items-center justify-center icon-3d shadow-md shadow-emerald-500/30 group-hover:scale-110 group-hover:rotate-3 transition-all duration-300 shrink-0">
-                  <UserCheck className="w-6 h-6 drop-shadow-sm" />
-                </div>
-                <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200/60 shadow-2xs shrink-0">
-                  {modules.staff.departments_count} Depts
-                </span>
-              </div>
-
-              {/* Title & Subtitle */}
-              <h3 className="text-base font-bold text-slate-900 group-hover:text-emerald-600 transition-colors">
-                Staff
-              </h3>
-              <p className="text-xs text-slate-500 mt-1">
-                Doctors, therapists &amp; OPD clinicians
-              </p>
-
-              {/* Primary Metric */}
-              <div className="mt-4 flex items-baseline gap-2">
-                <span className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight tabular-numbers">
-                  <AnimatedCounter value={modules.staff.total} />
-                </span>
-                <span className="text-xs font-semibold text-slate-500">Staff</span>
-              </div>
-
-              {/* Key Operational Highlight Chips */}
-              <div className="grid grid-cols-2 gap-2.5 mt-4">
-                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100 flex flex-col">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Active</span>
-                  <span className="text-sm font-extrabold text-emerald-600 tabular-numbers mt-0.5">
-                    <AnimatedCounter value={modules.staff.active} /> On Duty
-                  </span>
-                </div>
-                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100 flex flex-col">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Inactive</span>
-                  <span className="text-sm font-extrabold text-slate-600 tabular-numbers mt-0.5">
-                    <AnimatedCounter value={modules.staff.inactive} /> Inactive
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Bottom Actions */}
-            <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
-              <Link
-                to="/superadmin/staff-management/details"
-                className="text-xs font-bold text-emerald-600 hover:text-emerald-800 transition-colors inline-flex items-center gap-1 group/btn"
-              >
-                <span>View Roster</span>
-                <ArrowUpRight className="w-3.5 h-3.5 group-hover/btn:translate-x-0.5 group-hover/btn:-translate-y-0.5 transition-transform" />
-              </Link>
-              <Link
-                to="/superadmin/staff-management/create"
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition-all hover:scale-105"
-              >
-                <PlusCircle className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Add Staff</span>
-              </Link>
-            </div>
-          </div>
+          <Link to="/superadmin/staff-management/details" className="block group">
+            <StatCard
+              compact
+              title="Staff"
+              value={modules.staff.total}
+              details={[
+                { label: 'Active', value: `${modules.staff.active} On Duty`, tone: 'emerald' },
+                { label: 'Inactive', value: modules.staff.inactive, tone: 'slate' },
+              ]}
+              icon={UserCheck}
+              colorScheme="emerald"
+              trend={`${modules.staff.departments_count} Depts`}
+              trendColor="emerald"
+              actionText="View Roster ↗"
+            />
+          </Link>
 
           {/* Card A3: Vendors & Suppliers */}
-          <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-2xs hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between group">
-            <div>
-              {/* Top Row: 3D Amber Truck + Types Pill */}
-              <div className="flex items-center justify-between gap-2 mb-4">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 via-orange-500 to-yellow-400 text-white flex items-center justify-center icon-3d shadow-md shadow-amber-500/30 group-hover:scale-110 group-hover:rotate-3 transition-all duration-300 shrink-0">
-                  <Truck className="w-6 h-6 drop-shadow-sm" />
-                </div>
-                <span className="px-3 py-1 rounded-full bg-amber-50 text-amber-700 text-xs font-bold border border-amber-200/60 shadow-2xs shrink-0">
-                  {modules.vendors.types_count} Types
-                </span>
-              </div>
-
-              {/* Title & Subtitle */}
-              <h3 className="text-base font-bold text-slate-900 group-hover:text-amber-600 transition-colors">
-                Vendors &amp; Suppliers
-              </h3>
-              <p className="text-xs text-slate-500 mt-1">
-                Pharma &amp; consumables supply
-              </p>
-
-              {/* Primary Metric */}
-              <div className="mt-4 flex items-baseline gap-2">
-                <span className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight tabular-numbers">
-                  <AnimatedCounter value={modules.vendors.total} />
-                </span>
-                <span className="text-xs font-semibold text-slate-500">Vendors</span>
-              </div>
-
-              {/* Key Operational Highlight Chips */}
-              <div className="grid grid-cols-2 gap-2.5 mt-4">
-                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100 flex flex-col">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Active</span>
-                  <span className="text-sm font-extrabold text-emerald-600 tabular-numbers mt-0.5">
-                    <AnimatedCounter value={modules.vendors.active} /> Live
-                  </span>
-                </div>
-                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100 flex flex-col">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Verified</span>
-                  <span className="text-sm font-extrabold text-amber-600 tabular-numbers mt-0.5">
-                    <AnimatedCounter value={modules.vendors.total} /> Partners
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Bottom Actions */}
-            <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
-              <Link
-                to="/superadmin/vendors"
-                className="text-xs font-bold text-amber-600 hover:text-amber-800 transition-colors inline-flex items-center gap-1 group/btn"
-              >
-                <span>View Vendors</span>
-                <ArrowUpRight className="w-3.5 h-3.5 group-hover/btn:translate-x-0.5 group-hover/btn:-translate-y-0.5 transition-transform" />
-              </Link>
-              <Link
-                to="/superadmin/vendors/create"
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 text-xs font-semibold transition-all hover:scale-105"
-              >
-                <PlusCircle className="w-3.5 h-3.5 text-amber-600" />
-                <span>Add Vendor</span>
-              </Link>
-            </div>
-          </div>
+          <Link to="/superadmin/vendors" className="block group">
+            <StatCard
+              compact
+              title="Vendors & Suppliers"
+              value={modules.vendors.total}
+              details={[
+                { label: 'Active', value: `${modules.vendors.active} Live`, tone: 'emerald' },
+                { label: 'Verified', value: `${modules.vendors.total} Partners`, tone: 'amber' },
+              ]}
+              icon={Truck}
+              colorScheme="amber"
+              trend={`${modules.vendors.types_count} Types`}
+              trendColor="amber"
+              actionText="View Vendors ↗"
+            />
+          </Link>
 
           {/* Card A4: Sales Team (Commented out) */}
           {false && (
@@ -804,79 +654,42 @@ export default function SuperAdminDashboardPage() {
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
           {/* CARD 1: Clinical Appointments & OPD */}
-          <Link
-            to="/superadmin/reports/appointments"
-            className="md:col-span-5 bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-2xs hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 group flex flex-col justify-between relative overflow-hidden"
-          >
-            <div className="absolute -top-12 -right-12 w-32 h-32 bg-emerald-500/5 rounded-full blur-2xl group-hover:bg-emerald-500/10 transition-colors pointer-events-none" />
-
-            <div className="relative z-10">
-              <div className="flex items-center justify-between gap-3 mb-4">
-                <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                  Clinical Appointments
-                </span>
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-500 via-teal-500 to-cyan-500 text-white flex items-center justify-center icon-3d shadow-md shadow-emerald-500/30 group-hover:scale-110 group-hover:-rotate-3 transition-all duration-300 shrink-0">
-                  <Stethoscope className="w-6 h-6 drop-shadow-sm" />
-                </div>
-              </div>
-
-              <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight tabular-numbers break-words leading-tight">
-                <AnimatedCounter value={summary.total_master_appointments} />
-              </div>
-
-              <p className="text-xs text-slate-500 mt-2 font-medium leading-relaxed">
-                {summary.total_appointment_sessions} Clinical Services &bull; {summary.total_customers} Registered Patients
-              </p>
-            </div>
-
-            <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs relative z-10">
-              <span className="font-bold text-slate-700">
-                {summary.today_appointments_count} Booked Today
-              </span>
-              <span className="text-slate-400 group-hover:text-emerald-600 font-bold inline-flex items-center gap-1 group-hover:translate-x-0.5 transition-all">
-                <span>Reports</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </span>
-            </div>
+          <Link to="/superadmin/reports/appointments" className="block group">
+            <StatCard
+              compact
+              title="Clinical Appointments"
+              value={summary.total_master_appointments}
+              details={[
+                { label: 'Services', value: summary.total_appointment_sessions ?? 0, tone: 'emerald' },
+                { label: 'Patients', value: summary.total_customers ?? 0, tone: 'blue' },
+              ]}
+              icon={Stethoscope}
+              colorScheme="emerald"
+              trend={`${summary.today_appointments_count ?? 0} Booked Today`}
+              trendColor="emerald"
+              actionText="Reports ↗"
+            />
           </Link>
 
           {/* CARD 2: Inventory Supplies & Valuation */}
-          <Link
-            to="/superadmin/inventory/overview"
-            className="md:col-span-7 bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-2xs hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 group flex flex-col justify-between relative overflow-hidden"
-          >
-            <div className="absolute -top-12 -right-12 w-32 h-32 bg-amber-500/5 rounded-full blur-2xl group-hover:bg-amber-500/10 transition-colors pointer-events-none" />
-
-            <div className="relative z-10">
-              <div className="flex items-center justify-between gap-3 mb-4">
-                <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                  Inventory Valuation
-                </span>
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 via-orange-500 to-yellow-500 text-white flex items-center justify-center icon-3d shadow-md shadow-amber-500/30 group-hover:scale-110 group-hover:rotate-3 transition-all duration-300 shrink-0">
-                  <Boxes className="w-6 h-6 drop-shadow-sm" />
-                </div>
-              </div>
-
-              <div className="text-xl sm:text-2xl lg:text-[28px] font-black text-slate-900 tracking-tight tabular-numbers break-words leading-tight">
-                {formatCurrency(summary.total_inventory_valuation)}
-              </div>
-
-              <p className="text-xs text-slate-500 mt-2 font-medium leading-relaxed">
-                {summary.total_inventory_products} Products &bull; {summary.total_inventory_units.toLocaleString('en-IN')} In-Stock Units
-              </p>
-            </div>
-
-            <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs relative z-10">
-              <span className={`font-bold ${summary.low_stock_products_count > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
-                {summary.low_stock_products_count > 0 ? `${summary.low_stock_products_count} Alerts Depleted` : 'Optimal Stock'}
-              </span>
-              <span className="text-slate-400 group-hover:text-amber-600 font-bold inline-flex items-center gap-1 group-hover:translate-x-0.5 transition-all">
-                <span>Overview</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </span>
-            </div>
+          <Link to="/superadmin/inventory/overview" className="block group">
+            <StatCard
+              compact
+              title="Inventory Valuation"
+              value={formatCurrency(summary.total_inventory_valuation)}
+              details={[
+                { label: 'Products', value: summary.total_inventory_products ?? 0, tone: 'slate' },
+                { label: 'In-Stock Units', value: (summary.total_inventory_units ?? 0).toLocaleString('en-IN'), tone: 'amber' },
+              ]}
+              icon={Boxes}
+              colorScheme="amber"
+              animateCount={false}
+              trend={summary.low_stock_products_count > 0 ? `${summary.low_stock_products_count} Alerts Depleted` : 'Optimal Stock'}
+              trendColor={summary.low_stock_products_count > 0 ? 'amber' : 'emerald'}
+              actionText="Overview ↗"
+            />
           </Link>
 
           {/* CARD 3: Financial Settlements & Payouts */}
@@ -1191,149 +1004,338 @@ export default function SuperAdminDashboardPage() {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-          {/* CARD 1: Today's Appointments Spotlight (3D & Animated) */}
-          <div className="bg-gradient-to-br from-emerald-500 via-teal-600 to-teal-700 text-white rounded-3xl p-6 sm:p-7 shadow-lg shadow-emerald-600/25 flex flex-col justify-between relative overflow-hidden group hover:-translate-y-1.5 hover:shadow-xl hover:shadow-emerald-600/35 transition-all duration-300">
-            {/* Ambient Background Glowing Orb & Animated Heartbeat */}
-            <div className="absolute -top-14 -right-14 w-44 h-44 bg-white/20 rounded-full blur-2xl pointer-events-none animate-pulse" />
-            <div className="absolute -bottom-1 left-0 right-0 opacity-20 pointer-events-none">
-              <ClinicHeartbeatLine className="w-full h-8 text-white" />
-            </div>
+          {(() => {
+            const breakdown = modules.clinical?.breakdown || {};
+            const allData = breakdown.all || {
+              count: summary.total_master_appointments || 0,
+              today_count: summary.today_appointments_count || 0,
+              sessions_total: summary.total_appointment_sessions || 0,
+              today_sessions: summary.today_sessions_count || 0,
+              today_completed: summary.today_completed_sessions || 0,
+              pending: modules.clinical?.sessions_pending || 0,
+              in_progress: modules.clinical?.sessions_in_progress || 0,
+              completed: modules.clinical?.sessions_completed || 0,
+              cancelled: modules.clinical?.sessions_cancelled || 0,
+            };
+            const packageData = breakdown.package || {
+              count: 0, today_count: 0, sessions_total: 0, today_sessions: 0, today_completed: 0,
+              pending: 0, in_progress: 0, completed: 0, cancelled: 0,
+            };
+            const consultationData = breakdown.consultation || {
+              count: 0, today_count: 0, sessions_total: 0, today_sessions: 0, today_completed: 0,
+              pending: 0, in_progress: 0, completed: 0, cancelled: 0,
+            };
+            const retailData = breakdown.retail || {
+              count: 0, today_count: 0, sessions_total: 0, today_sessions: 0, today_completed: 0,
+              pending: 0, in_progress: 0, completed: 0, cancelled: 0,
+            };
 
-            <div className="relative z-10">
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/20 backdrop-blur-md text-[11px] font-extrabold uppercase tracking-wide border border-white/25 shadow-xs">
-                  <span className="w-2 h-2 rounded-full bg-emerald-200 animate-ping" />
-                  <span>TODAY &bull; {todayFormatted}</span>
-                </span>
+            const categoryConfigs = {
+              all: {
+                key: 'all',
+                label: 'Total Overview',
+                spotlightLabel: 'Total Packages & Consultations',
+                spotlightCount: (allData.count || 0) + (retailData.count || 0),
+                spotlightSub: `${allData.count || 0} Bookings • ${retailData.count || 0} Retail Bills`,
+                todayBadge: `${allData.today_count || 0} Today`,
+                rightTitle: 'Total Status Breakdown',
+                rightSub: 'Packages + Consultations + Retail combined',
+                rightTotal:
+                  (allData.pending || 0) + (allData.in_progress || 0) + (allData.completed || 0) + (allData.cancelled || 0) +
+                  (retailData.pending || 0) + (retailData.in_progress || 0) + (retailData.completed || 0) + (retailData.cancelled || 0),
+                status: {
+                  pending: (allData.pending || 0) + (retailData.pending || 0),
+                  in_progress: (allData.in_progress || 0) + (retailData.in_progress || 0),
+                  completed: (allData.completed || 0) + (retailData.completed || 0),
+                  cancelled: (allData.cancelled || 0) + (retailData.cancelled || 0),
+                },
+                statusLabels: {
+                  pending: 'Pending',
+                  in_progress: 'In-Progress',
+                  completed: 'Completed',
+                  cancelled: 'Cancelled',
+                },
+                ctaText: 'View Appointment Reports',
+                ctaLink: '/superadmin/reports/appointments',
+                rightLinkText: 'All Reports',
+                rightLink: '/superadmin/reports/appointments',
+                accentGradient: 'from-teal-700 via-teal-800 to-slate-900',
+                accentText: 'text-teal-700 hover:text-teal-900',
+                btnText: 'text-teal-900 hover:bg-teal-50',
+              },
+              package: {
+                key: 'package',
+                label: 'Packages',
+                spotlightLabel: 'Package Bookings',
+                spotlightCount: packageData.count || 0,
+                spotlightSub: `${packageData.sessions_total || 0} Total Service Slots • ${packageData.today_count || 0} Today`,
+                todayBadge: `${packageData.today_count || 0} Today`,
+                rightTitle: 'Package Status',
+                rightSub: 'Package service slots breakdown',
+                rightTotal: packageData.sessions_total || 0,
+                status: {
+                  pending: packageData.pending || 0,
+                  in_progress: packageData.in_progress || 0,
+                  completed: packageData.completed || 0,
+                  cancelled: packageData.cancelled || 0,
+                },
+                statusLabels: {
+                  pending: 'Pending Services',
+                  in_progress: 'In-Progress Treatments',
+                  completed: 'Completed Services',
+                  cancelled: 'Cancelled Services',
+                },
+                ctaText: 'View Package Reports',
+                ctaLink: '/superadmin/reports/packages',
+                rightLinkText: 'Package Report',
+                rightLink: '/superadmin/reports/packages',
+                accentGradient: 'from-slate-700 via-blue-800 to-indigo-900',
+                accentText: 'text-blue-700 hover:text-blue-900',
+                btnText: 'text-blue-900 hover:bg-blue-50',
+              },
+              consultation: {
+                key: 'consultation',
+                label: 'Consultations',
+                spotlightLabel: 'Consultation (Counselling) Bookings',
+                spotlightCount: consultationData.count || 0,
+                spotlightSub: `${consultationData.sessions_total || 0} Total Sessions • ${consultationData.today_count || 0} Today`,
+                todayBadge: `${consultationData.today_count || 0} Today`,
+                rightTitle: 'Consultation Status',
+                rightSub: 'Counselling sessions status breakdown',
+                rightTotal: consultationData.sessions_total || 0,
+                status: {
+                  pending: consultationData.pending || 0,
+                  in_progress: consultationData.in_progress || 0,
+                  completed: consultationData.completed || 0,
+                  cancelled: consultationData.cancelled || 0,
+                },
+                statusLabels: {
+                  pending: 'Pending Consultations',
+                  in_progress: 'In-Progress Consultations',
+                  completed: 'Completed Consultations',
+                  cancelled: 'Cancelled Consultations',
+                },
+                ctaText: 'View Consultation Reports',
+                ctaLink: '/superadmin/reports/counselling',
+                rightLinkText: 'Consultation Report',
+                rightLink: '/superadmin/reports/counselling',
+                accentGradient: 'from-slate-700 via-indigo-800 to-slate-900',
+                accentText: 'text-indigo-700 hover:text-indigo-900',
+                btnText: 'text-indigo-900 hover:bg-indigo-50',
+              },
+              retail: {
+                key: 'retail',
+                label: 'Retail Products',
+                spotlightLabel: 'Retail Product Bills',
+                spotlightCount: retailData.count || 0,
+                spotlightSub: `${retailData.today_count || 0} Sold Today • ${formatCurrency(retailData.total_value || 0)} Value`,
+                todayBadge: `${retailData.today_count || 0} Today`,
+                rightTitle: 'Retail Product Status',
+                rightSub: 'Retail sales payment & receipt status',
+                rightTotal: retailData.count || 0,
+                status: {
+                  pending: retailData.pending || 0,
+                  in_progress: retailData.in_progress || 0,
+                  completed: retailData.completed || 0,
+                  cancelled: retailData.cancelled || 0,
+                },
+                statusLabels: {
+                  pending: 'Unpaid / Pending Bills',
+                  in_progress: 'Partial / In-Progress',
+                  completed: 'Paid / Completed Bills',
+                  cancelled: 'Cancelled Bills',
+                },
+                ctaText: 'View Retail Product Reports',
+                ctaLink: '/superadmin/reports/retail',
+                rightLinkText: 'Retail Report',
+                rightLink: '/superadmin/reports/retail',
+                accentGradient: 'from-cyan-800 via-teal-800 to-slate-900',
+                accentText: 'text-cyan-700 hover:text-cyan-900',
+                btnText: 'text-cyan-900 hover:bg-cyan-50',
+              },
+            };
 
-                {/* 3D Glassmorphic Floating Calendar Icon */}
-                <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-white/35 via-white/20 to-white/10 backdrop-blur-md border border-white/30 text-white flex items-center justify-center icon-3d shadow-md group-hover:scale-110 group-hover:rotate-6 transition-all duration-300">
-                  <Calendar className="w-5 h-5 drop-shadow-sm" />
+            const activeCfg = categoryConfigs[activeClinicalCategory] || categoryConfigs.all;
+
+            const selectorTiles = [
+              { key: 'package', label: 'Package', count: packageData.count || 0, today: packageData.today_count || 0 },
+              { key: 'consultation', label: 'Consultation', count: consultationData.count || 0, today: consultationData.today_count || 0 },
+              { key: 'retail', label: 'Retail Product', count: retailData.count || 0, today: retailData.today_count || 0 },
+            ];
+
+            return (
+              <>
+                {/* LEFT CARD: Interactive Package / Consultation / Retail Product Spotlight */}
+                <div className={`bg-gradient-to-br ${activeCfg.accentGradient} text-white rounded-3xl p-6 sm:p-7 shadow-lg shadow-emerald-600/20 flex flex-col justify-between relative overflow-hidden group transition-all duration-300`}>
+                  {/* Ambient Background Glowing Orb & Animated Heartbeat */}
+                  <div className="absolute -top-14 -right-14 w-44 h-44 bg-white/20 rounded-full blur-2xl pointer-events-none" />
+                  <div className="absolute -bottom-1 left-0 right-0 opacity-20 pointer-events-none">
+                    <ClinicHeartbeatLine className="w-full h-8 text-white" />
+                  </div>
+
+                  <div className="relative z-10">
+                    <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+                      <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/20 backdrop-blur-md text-[11px] font-extrabold uppercase tracking-wide border border-white/25 shadow-xs">
+                        <span className="w-2 h-2 rounded-full bg-emerald-200 animate-ping" />
+                        <span>TODAY &bull; {todayFormatted}</span>
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveClinicalCategory('all')}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer ${
+                          activeClinicalCategory === 'all'
+                            ? 'bg-white text-slate-900 border-white shadow-sm'
+                            : 'bg-white/15 text-white border-white/30 hover:bg-white/25'
+                        }`}
+                      >
+                        <span>Total</span>
+                      </button>
+                    </div>
+
+                    <div className="mt-2">
+                      <div className="text-4xl sm:text-5xl font-black tracking-tight tabular-numbers text-white drop-shadow-sm">
+                        <AnimatedCounter value={activeCfg.spotlightCount} />
+                      </div>
+                      <div className="text-xs text-white/95 font-semibold mt-1">
+                        {activeCfg.spotlightLabel}
+                      </div>
+                      <div className="text-[11px] text-white/75 font-medium mt-0.5">
+                        {activeCfg.spotlightSub}
+                      </div>
+                    </div>
+
+                    {/* 3 Clickable Category Tiles */}
+                    <div className="grid grid-cols-3 gap-2.5 mt-5 pt-4 border-t border-white/20 text-xs">
+                      {selectorTiles.map((tile) => {
+                        const isSelected = activeClinicalCategory === tile.key;
+                        return (
+                          <button
+                            key={tile.key}
+                            type="button"
+                            onClick={() => setActiveClinicalCategory(isSelected ? 'all' : tile.key)}
+                            className={`text-left rounded-2xl p-3 border transition-all duration-200 cursor-pointer ${
+                              isSelected
+                                ? 'bg-white text-slate-900 border-white shadow-md scale-[1.03]'
+                                : 'bg-white/15 backdrop-blur-md text-white border-white/25 hover:bg-white/25 hover:scale-[1.02]'
+                            }`}
+                          >
+                            <span className={`text-[10px] uppercase font-bold block truncate ${isSelected ? 'text-slate-500' : 'text-white/80'}`}>
+                              {tile.label}
+                            </span>
+                            <span className={`text-xl font-extrabold block mt-0.5 tabular-numbers ${isSelected ? 'text-slate-900' : 'text-white'}`}>
+                              <AnimatedCounter value={tile.count} />
+                            </span>
+                            <span className={`text-[10px] font-semibold block mt-0.5 ${isSelected ? 'text-emerald-600' : 'text-white/75'}`}>
+                              {tile.today} today
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="mt-5 pt-3 relative z-10">
+                    <Link
+                      to={activeCfg.ctaLink}
+                      className={`w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white ${activeCfg.btnText} font-bold text-xs shadow-md hover:shadow-lg transition-all duration-300`}
+                    >
+                      <span>{activeCfg.ctaText}</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </Link>
+                  </div>
                 </div>
-              </div>
 
-              <div className="mt-2">
-                <div className="text-4xl sm:text-5xl font-black tracking-tight tabular-numbers text-white drop-shadow-sm">
-                  <AnimatedCounter value={summary.today_appointments_count} />
-                </div>
-                <div className="text-xs text-emerald-100 font-semibold mt-1">
-                  Patient Appointments Scheduled Today
-                </div>
-              </div>
+                {/* RIGHT CARD: Dynamic Status Breakdown (Default = Total, Updates on Left Click) */}
+                <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-2xs hover:shadow-md transition-all duration-300 flex flex-col justify-between group">
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className={`w-11 h-11 rounded-2xl bg-gradient-to-tr ${activeCfg.accentGradient} text-white flex items-center justify-center icon-3d shadow-md shrink-0`}>
+                          <Stethoscope className="w-5 h-5 drop-shadow-sm" />
+                        </div>
+                        <div className="min-w-0">
+                          <span className="text-sm font-bold text-slate-800 block truncate">{activeCfg.rightTitle}</span>
+                          <span className="text-[11px] text-slate-400 font-medium block truncate">{activeCfg.rightSub}</span>
+                        </div>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-extrabold font-mono border border-slate-200/60 shadow-2xs shrink-0">
+                        <AnimatedCounter value={activeCfg.rightTotal} /> Total
+                      </span>
+                    </div>
 
-              {/* 3D Glass Mini Metric Tiles */}
-              <div className="grid grid-cols-2 gap-2.5 mt-5 pt-4 border-t border-white/20 text-xs">
-                <div className="bg-white/15 backdrop-blur-md border border-white/25 rounded-2xl p-3.5 hover:bg-white/25 hover:scale-[1.02] transition-all duration-300 shadow-xs">
-                  <span className="text-[10px] text-white/80 uppercase font-bold block">Today Services</span>
-                  <span className="text-xl font-extrabold text-white block mt-0.5 tabular-numbers">
-                    <AnimatedCounter value={summary.today_sessions_count} />
-                  </span>
-                </div>
-                <div className="bg-white/15 backdrop-blur-md border border-white/25 rounded-2xl p-3.5 hover:bg-white/25 hover:scale-[1.02] transition-all duration-300 shadow-xs">
-                  <span className="text-[10px] text-white/80 uppercase font-bold block">Completed Today</span>
-                  <span className="text-xl font-extrabold text-white block mt-0.5 tabular-numbers">
-                    <AnimatedCounter value={summary.today_completed_sessions} />
-                  </span>
-                </div>
-              </div>
-            </div>
+                    <p className="text-xs text-slate-500 mb-4 leading-relaxed">
+                      {activeClinicalCategory === 'all'
+                        ? 'Click Package, Consultation, or Retail Product on the left card to filter this breakdown.'
+                        : `Showing live status breakdown for ${activeCfg.label}. Click Total to reset.`}
+                    </p>
 
-            <div className="mt-5 pt-3 relative z-10">
-              <Link
-                to="/superadmin/reports/appointments"
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white text-emerald-800 hover:bg-emerald-50 font-bold text-xs shadow-md hover:shadow-lg transition-all duration-300 group-hover:translate-x-0.5"
-              >
-                <span>View Today's Appointment Roster</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-          </div>
+                    {/* Status Breakdown Rows */}
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50/80 border border-slate-100/80 hover:bg-amber-50/50 hover:border-amber-200/70 transition-all duration-200">
+                        <span className="flex items-center gap-2.5 font-medium text-xs text-slate-700">
+                          <span className="w-3 h-3 rounded-full bg-amber-400 shadow-sm shadow-amber-400/50" />
+                          {activeCfg.statusLabels.pending}
+                        </span>
+                        <strong className="font-mono text-xs font-bold text-slate-900 tabular-numbers">
+                          <AnimatedCounter value={activeCfg.status.pending} />
+                        </strong>
+                      </div>
 
-          {/* CARD 2: Total Clinical Pipeline & Sessions Status (3D & Animated) */}
-          <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-2xs hover:shadow-md hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between group">
+                      <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50/80 border border-slate-100/80 hover:bg-blue-50/50 hover:border-blue-200/70 transition-all duration-200">
+                        <span className="flex items-center gap-2.5 font-medium text-xs text-slate-700">
+                          <span className="w-3 h-3 rounded-full bg-blue-500 shadow-sm shadow-blue-500/50" />
+                          {activeCfg.statusLabels.in_progress}
+                        </span>
+                        <strong className="font-mono text-xs font-bold text-slate-900 tabular-numbers">
+                          <AnimatedCounter value={activeCfg.status.in_progress} />
+                        </strong>
+                      </div>
+
+                      <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50/80 border border-slate-100/80 hover:bg-emerald-50/50 hover:border-emerald-200/70 transition-all duration-200">
+                        <span className="flex items-center gap-2.5 font-medium text-xs text-slate-700">
+                          <span className="w-3 h-3 rounded-full bg-emerald-500 shadow-sm shadow-emerald-500/50" />
+                          {activeCfg.statusLabels.completed}
+                        </span>
+                        <strong className="font-mono text-xs font-bold text-slate-900 tabular-numbers">
+                          <AnimatedCounter value={activeCfg.status.completed} />
+                        </strong>
+                      </div>
+
+                      <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50/80 border border-slate-100/80 hover:bg-rose-50/50 hover:border-rose-200/70 transition-all duration-200">
+                        <span className="flex items-center gap-2.5 font-medium text-xs text-slate-700">
+                          <span className="w-3 h-3 rounded-full bg-rose-500 shadow-sm shadow-rose-500/50" />
+                          {activeCfg.statusLabels.cancelled}
+                        </span>
+                        <strong className="font-mono text-xs font-bold text-slate-900 tabular-numbers">
+                          <AnimatedCounter value={activeCfg.status.cancelled} />
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-5 pt-3.5 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span className="text-slate-400 font-medium">
+                      {activeClinicalCategory === 'all' ? 'Auto-updated via database' : `Filtered: ${activeCfg.label}`}
+                    </span>
+                    <Link
+                      to={activeCfg.rightLink}
+                      className={`text-xs font-bold ${activeCfg.accentText} transition-colors inline-flex items-center gap-1 group/link`}
+                    >
+                      <span>{activeCfg.rightLinkText}</span>
+                      <ArrowUpRight className="w-3.5 h-3.5 group-hover/link:translate-x-0.5 group-hover/link:-translate-y-0.5 transition-transform" />
+                    </Link>
+                  </div>
+                </div>
+              </>
+            );
+          })()}
+
+          {/* CARD 3: Patient Directory & Treatment Services (Commented out) */}
+          {/* <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-2xs hover:shadow-md hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between group">
             <div>
               <div className="flex items-center justify-between gap-2 mb-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  {/* 3D Emerald Stethoscope Icon */}
-                  <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-emerald-500 via-teal-500 to-cyan-500 text-white flex items-center justify-center icon-3d shadow-md shadow-emerald-500/25 group-hover:scale-110 group-hover:rotate-3 transition-all duration-300 shrink-0">
-                    <Stethoscope className="w-5 h-5 drop-shadow-sm" />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-sm font-bold text-slate-800 block truncate">Clinical Services Status</span>
-                    <span className="text-[11px] text-slate-400 font-medium block">OPD consultation tokens</span>
-                  </div>
-                </div>
-                <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-extrabold font-mono border border-slate-200/60 shadow-2xs shrink-0">
-                  <AnimatedCounter value={summary.total_appointment_sessions} /> Total
-                </span>
-              </div>
-
-              <p className="text-xs text-slate-500 mb-4 leading-relaxed">
-                Breakdown of active treatments and clinical services conducted by staff.
-              </p>
-
-              {/* Status Breakdown with 3D glowing status dots and hover states */}
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50/80 border border-slate-100/80 hover:bg-amber-50/50 hover:border-amber-200/70 hover:translate-x-1 transition-all duration-200 group/row">
-                  <span className="flex items-center gap-2.5 font-medium text-xs text-slate-700">
-                    <span className="w-3 h-3 rounded-full bg-amber-400 shadow-sm shadow-amber-400/50 group-hover/row:scale-125 transition-transform" />
-                    Pending Services
-                  </span>
-                  <strong className="font-mono text-xs font-bold text-slate-900 tabular-numbers">
-                    <AnimatedCounter value={modules.clinical?.sessions_pending || 0} />
-                  </strong>
-                </div>
-
-                <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50/80 border border-slate-100/80 hover:bg-blue-50/50 hover:border-blue-200/70 hover:translate-x-1 transition-all duration-200 group/row">
-                  <span className="flex items-center gap-2.5 font-medium text-xs text-slate-700">
-                    <span className="w-3 h-3 rounded-full bg-blue-500 shadow-sm shadow-blue-500/50 group-hover/row:scale-125 transition-transform" />
-                    In-Progress Treatments
-                  </span>
-                  <strong className="font-mono text-xs font-bold text-slate-900 tabular-numbers">
-                    <AnimatedCounter value={modules.clinical?.sessions_in_progress || 0} />
-                  </strong>
-                </div>
-
-                <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50/80 border border-slate-100/80 hover:bg-emerald-50/50 hover:border-emerald-200/70 hover:translate-x-1 transition-all duration-200 group/row">
-                  <span className="flex items-center gap-2.5 font-medium text-xs text-slate-700">
-                    <span className="w-3 h-3 rounded-full bg-emerald-500 shadow-sm shadow-emerald-500/50 group-hover/row:scale-125 transition-transform" />
-                    Completed Services
-                  </span>
-                  <strong className="font-mono text-xs font-bold text-slate-900 tabular-numbers">
-                    <AnimatedCounter value={modules.clinical?.sessions_completed || 0} />
-                  </strong>
-                </div>
-
-                <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50/80 border border-slate-100/80 hover:bg-rose-50/50 hover:border-rose-200/70 hover:translate-x-1 transition-all duration-200 group/row">
-                  <span className="flex items-center gap-2.5 font-medium text-xs text-slate-700">
-                    <span className="w-3 h-3 rounded-full bg-rose-500 shadow-sm shadow-rose-500/50 group-hover/row:scale-125 transition-transform" />
-                    Cancelled Services
-                  </span>
-                  <strong className="font-mono text-xs font-bold text-slate-900 tabular-numbers">
-                    <AnimatedCounter value={modules.clinical?.sessions_cancelled || 0} />
-                  </strong>
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-5 pt-3.5 border-t border-slate-100 flex items-center justify-between text-xs">
-              <span className="text-slate-400 font-medium">Auto-updated via staff desk</span>
-              <Link
-                to="/superadmin/reports/sessions"
-                className="text-xs font-bold text-emerald-600 hover:text-emerald-800 transition-colors inline-flex items-center gap-1 group/link"
-              >
-                <span>Service Analytics</span>
-                <ArrowUpRight className="w-3.5 h-3.5 group-hover/link:translate-x-0.5 group-hover/link:-translate-y-0.5 transition-transform" />
-              </Link>
-            </div>
-          </div>
-
-          {/* CARD 3: Patient Directory & Treatment Services (3D & Animated) */}
-          <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-2xs hover:shadow-md hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between group">
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  {/* 3D Blue Users Icon */}
                   <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-cyan-500 text-white flex items-center justify-center icon-3d shadow-md shadow-blue-500/25 group-hover:scale-110 group-hover:-rotate-3 transition-all duration-300 shrink-0">
                     <Users className="w-5 h-5 drop-shadow-sm" />
                   </div>
@@ -1347,7 +1349,6 @@ export default function SuperAdminDashboardPage() {
                 </span>
               </div>
 
-              {/* 3D Floating Interactive Metric Tiles */}
               <div className="grid grid-cols-2 gap-3.5 my-3.5">
                 <div className="p-4 rounded-2xl bg-gradient-to-br from-blue-50/80 to-sky-50/40 border border-blue-100/90 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 text-center relative overflow-hidden group/tile">
                   <div className="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-600 flex items-center justify-center mx-auto mb-1.5 icon-3d shadow-2xs">
@@ -1388,7 +1389,7 @@ export default function SuperAdminDashboardPage() {
                 <ArrowUpRight className="w-3.5 h-3.5 group-hover/link:translate-x-0.5 group-hover/link:-translate-y-0.5 transition-transform" />
               </Link>
             </div>
-          </div>
+          </div> */}
         </div>
       </div>
 
@@ -1665,20 +1666,18 @@ export default function SuperAdminDashboardPage() {
           </Link> */}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {/* Card 1: Staff Business Volume (Completed Slots Only) */}
-          <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-2xs hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 group flex flex-col justify-between relative overflow-hidden">
+        <div className="grid grid-cols-1 gap-4">
+          {/* Card 1: Staff Business Volume (Commented out) */}
+          {/* <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-2xs hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 group flex flex-col justify-between relative overflow-hidden">
             <div className="absolute -top-12 -right-12 w-36 h-36 bg-purple-500/5 rounded-full blur-2xl group-hover:bg-purple-500/10 transition-colors pointer-events-none" />
 
             <div className="relative z-10">
-              {/* Top Row: 3D Purple Receipt Icon */}
               <div className="flex items-center justify-between gap-2 mb-4">
                 <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-purple-600 via-fuchsia-600 to-pink-500 text-white flex items-center justify-center icon-3d shadow-md shadow-purple-500/30 group-hover:scale-110 group-hover:rotate-3 transition-all duration-300 shrink-0">
                   <Receipt className="w-6 h-6 drop-shadow-sm" />
                 </div>
               </div>
 
-              {/* Title & Subtitle */}
               <h3 className="text-base font-bold text-slate-900 group-hover:text-purple-600 transition-colors">
                 Staff Business Volume
               </h3>
@@ -1686,7 +1685,6 @@ export default function SuperAdminDashboardPage() {
                 Completed service slots revenue generated (excludes pending)
               </p>
 
-              {/* Primary Metric: Total Business Volume */}
               <div className="mt-5">
                 <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">
                   Total Business Volume
@@ -1697,7 +1695,6 @@ export default function SuperAdminDashboardPage() {
               </div>
             </div>
 
-            {/* Bottom Row: Today Business Volume on Left, Completed Slots Count on Right */}
             <div className="mt-6 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs relative z-10">
               <div className="flex items-center gap-1.5">
                 <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">Today:</span>
@@ -1709,50 +1706,46 @@ export default function SuperAdminDashboardPage() {
                 {summary.completed_staff_slots_count ?? modules.clinical?.completed_staff_slots_count ?? 0} Completed Slots
               </span>
             </div>
-          </div>
+          </div> */}
 
-          {/* Card 2: Vendor Supplier Payout */}
-          <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-2xs hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 group flex flex-col justify-between relative overflow-hidden">
-            <div className="absolute -top-12 -right-12 w-36 h-36 bg-indigo-500/5 rounded-full blur-2xl group-hover:bg-indigo-500/10 transition-colors pointer-events-none" />
-
-            <div className="relative z-10">
-              {/* Top Row: 3D Indigo Truck Icon */}
-              <div className="flex items-center justify-between gap-2 mb-4">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-600 via-blue-600 to-cyan-500 text-white flex items-center justify-center icon-3d shadow-md shadow-indigo-500/30 group-hover:scale-110 group-hover:-rotate-3 transition-all duration-300 shrink-0">
-                  <Truck className="w-6 h-6 drop-shadow-sm" />
-                </div>
+          {/* Card 2: Vendor Supplier Payout (Compact Modern Card) */}
+          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs hover:shadow-md transition-all duration-300 group flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 via-blue-600 to-cyan-500 text-white flex items-center justify-center icon-3d shadow-md shadow-indigo-500/25 shrink-0">
+                <Truck className="w-5 h-5 drop-shadow-sm" />
               </div>
-
-              {/* Title & Subtitle */}
-              <h3 className="text-base font-bold text-slate-900 group-hover:text-indigo-600 transition-colors">
-                Vendor Supplier Payout
-              </h3>
-              <p className="text-xs text-slate-500 mt-1">
-                Procurement, consumables &amp; clinic logistics
-              </p>
-
-              {/* Primary Metric: Total Disbursed */}
-              <div className="mt-5">
-                <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">
-                  Total Disbursed
-                </span>
-                <div className="text-2xl sm:text-3xl font-black text-slate-900 mt-1 tracking-tight tabular-numbers break-words leading-tight">
-                  {formatCurrency(modules.payouts?.vendor_disbursed || 0)}
-                </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-slate-900 group-hover:text-indigo-600 transition-colors truncate">
+                  Vendor Supplier Payout
+                </h3>
+                <p className="text-[11px] text-slate-500 truncate">
+                  Procurement, consumables &amp; clinic logistics
+                </p>
               </div>
             </div>
 
-            {/* Bottom Actions: Pending on Left, Button on Right */}
-            <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs relative z-10">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">Pending:</span>
-                <span className="text-sm font-bold text-amber-600 tabular-numbers">
+            <div className="flex flex-wrap items-center gap-3 sm:gap-5 shrink-0">
+              <div className="px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-100">
+                <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block leading-tight">
+                  Total Disbursed
+                </span>
+                <span className="text-base font-black text-slate-900 tabular-numbers">
+                  {formatCurrency(modules.payouts?.vendor_disbursed || 0)}
+                </span>
+              </div>
+
+              <div className="px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-100">
+                <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block leading-tight">
+                  Pending
+                </span>
+                <span className="text-base font-black text-amber-700 tabular-numbers">
                   {formatCurrency(modules.payouts?.vendor_pending ?? modules.payouts?.pending_liabilities ?? 0)}
                 </span>
               </div>
+
               <Link
                 to="/superadmin/payouts/vendors"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs transition-all hover:scale-105"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs transition-all shrink-0"
               >
                 <span>Vendor Payouts</span>
                 <ArrowUpRight className="w-3.5 h-3.5" />
@@ -1816,6 +1809,8 @@ export default function SuperAdminDashboardPage() {
       {/* ======================================================== */}
       {/* 9. Section D: Real Enterprise Audit & Activity Logs      */}
       {/* ======================================================== */}
+      {/* Real-Time Enterprise Audit Trail (Commented out) */}
+      {false && (
       <div className="bg-white rounded-3xl border border-slate-200/90 shadow-2xs overflow-hidden transition-all duration-300">
         {/* Dropdown Header Trigger */}
         <button
@@ -1909,6 +1904,7 @@ export default function SuperAdminDashboardPage() {
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }
