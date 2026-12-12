@@ -110,7 +110,7 @@ export function StaffBizCommissionView({
       }
     } catch (err) {
       console.error('Failed to load staff biz commission:', err);
-      toast.error('Failed to load Staff Biz Commission metrics. Please try again.');
+      toast.error('Failed to load Staff Biz Volume metrics. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -141,7 +141,7 @@ export function StaffBizCommissionView({
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-                Staff Biz Commission
+                Staff Biz Volume
               </h1>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200 font-mono">
                 Completed Slots &amp; Retail
@@ -359,7 +359,7 @@ export function StaffBizCommissionView({
                 <tr>
                   <td colSpan={4} className="py-12 text-center text-slate-400">
                     <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-purple-500" />
-                    Loading Staff Biz Commission metrics...
+                    Loading Staff Biz Volume metrics...
                   </td>
                 </tr>
               ) : staffRows.length === 0 ? (

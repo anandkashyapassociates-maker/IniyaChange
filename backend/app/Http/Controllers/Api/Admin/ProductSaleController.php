@@ -204,6 +204,8 @@ class ProductSaleController extends Controller
         $todaySales = (clone $metricsQuery)->whereDate('sale_date', $todayStr)->count();
         $totalRevenue = (float) (clone $metricsQuery)->sum('total_amount');
         $todayRevenue = (float) (clone $metricsQuery)->whereDate('sale_date', $todayStr)->sum('total_amount');
+        $totalPaid = round((float) (clone $metricsQuery)->sum('paid_amount'), 2);
+        $totalBalance = max(0.0, round($totalRevenue - $totalPaid, 2));
         $saleIds = (clone $metricsQuery)->pluck('id');
         $totalUnitsSold = $saleIds->isNotEmpty()
             ? (int) ProductSaleItem::whereIn('product_sale_id', $saleIds)->sum('quantity')
@@ -229,6 +231,8 @@ class ProductSaleController extends Controller
                 'total_units_sold' => $totalUnitsSold,
                 'total_revenue' => $totalRevenue,
                 'today_revenue' => $todayRevenue,
+                'total_paid' => $totalPaid,
+                'total_balance' => $totalBalance,
             ],
         ]);
     }
@@ -384,8 +388,9 @@ class ProductSaleController extends Controller
                         'name' => $sp['name'] ?? null,
                         'code' => $sp['code'] ?? null,
                         'product_percentage' => $productPct,
-                        'product_commission_amount' => $productCommAmt,
-                        'commission_amount' => $productCommAmt,
+                        'biz_volume' => $productCommAmt,
+                        'product_commission_amount' => 0,
+                        'commission_amount' => 0,
                     ];
                 })
                 ->values()
@@ -434,11 +439,21 @@ class ProductSaleController extends Controller
                 ]);
             }
 
-            $this->createPendingStaffPayouts(
-                $salesPartnerCommissions,
-                $saleDate,
-                "Product Commission for {$sale->receipt_number} ({$customer->name})"
-            );
+            // Credit Biz Volume directly to staff (same as appointment slot completion) instead of creating pending commission payouts
+            foreach ($salesPartnerCommissions as $sp) {
+                if (($sp['partner_type'] ?? 'staff') !== 'staff' || empty($sp['partner_id'])) {
+                    continue;
+                }
+                $bizAmt = (float) ($sp['biz_volume'] ?? 0);
+                if ($bizAmt > 0) {
+                    Staff::where('id', (int) $sp['partner_id'])->increment('biz_volume', $bizAmt);
+                }
+            }
+            // $this->createPendingStaffPayouts(
+            //     $salesPartnerCommissions,
+            //     $saleDate,
+            //     "Product Commission for {$sale->receipt_number} ({$customer->name})"
+            // );
 
             $now = Carbon::now();
             $logTimestamp = Carbon::parse($saleDate)->setTimeFrom($now);
@@ -657,11 +672,21 @@ class ProductSaleController extends Controller
                 'sales_partner_commissions' => ! empty($finalCommissions) ? $finalCommissions : null,
             ]);
 
-            $this->createPendingStaffPayouts(
-                $installmentCommissions,
-                $paymentDate,
-                "Product Commission for {$sale->receipt_number} (Installment {$receiptNumber})"
-            );
+            // Credit installment Biz Volume directly to staff instead of pending commission payouts
+            foreach ($installmentCommissions as $sp) {
+                if (($sp['partner_type'] ?? 'staff') !== 'staff' || empty($sp['partner_id'])) {
+                    continue;
+                }
+                $bizAmt = (float) ($sp['commission_amount'] ?? $sp['product_commission_amount'] ?? 0);
+                if ($bizAmt > 0) {
+                    Staff::where('id', (int) $sp['partner_id'])->increment('biz_volume', $bizAmt);
+                }
+            }
+            // $this->createPendingStaffPayouts(
+            //     $installmentCommissions,
+            //     $paymentDate,
+            //     "Product Commission for {$sale->receipt_number} (Installment {$receiptNumber})"
+            // );
 
             return [$payment, $sale];
         });

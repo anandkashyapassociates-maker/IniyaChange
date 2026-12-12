@@ -206,33 +206,33 @@ export default function SellingProductBillingHistoryPage() {
         </div>
       ),
     },
-    {
-      header: 'STAFF & COMM.',
-      className: 'w-[13%]',
-      render: (s) => {
-        const comms = Array.isArray(s.sales_partner_commissions) ? s.sales_partner_commissions : [];
-        if (comms.length > 0) {
-          return (
-            <div className="space-y-0.5">
-              {comms.map((c, idx) => (
-                <div key={idx} className="text-[10px] text-slate-600 leading-tight">
-                  <span className="font-semibold text-slate-800">{c.name || 'Partner'}:</span>{' '}
-                  <span className="font-mono font-bold text-emerald-700">
-                    ₹{Number(c.commission_amount || c.product_commission_amount || 0).toFixed(2)}
-                  </span>{' '}
-                  <span className="text-slate-400">({c.product_percentage ?? 0}%)</span>
-                </div>
-              ))}
-            </div>
-          );
-        }
-        if (s.sales_member || s.salesMember) {
-          const sm = s.sales_member || s.salesMember;
-          return <span className="text-[11px] font-medium text-slate-700">{sm.name}</span>;
-        }
-        return <span className="text-slate-400 text-xs">—</span>;
-      },
-    },
+    // {
+    //   header: 'STAFF & COMM.',
+    //   className: 'w-[13%]',
+    //   render: (s) => {
+    //     const comms = Array.isArray(s.sales_partner_commissions) ? s.sales_partner_commissions : [];
+    //     if (comms.length > 0) {
+    //       return (
+    //         <div className="space-y-0.5">
+    //           {comms.map((c, idx) => (
+    //             <div key={idx} className="text-[10px] text-slate-600 leading-tight">
+    //               <span className="font-semibold text-slate-800">{c.name || 'Partner'}:</span>{' '}
+    //               <span className="font-mono font-bold text-emerald-700">
+    //                 ₹{Number(c.commission_amount || c.product_commission_amount || 0).toFixed(2)}
+    //               </span>{' '}
+    //               <span className="text-slate-400">({c.product_percentage ?? 0}%)</span>
+    //             </div>
+    //           ))}
+    //         </div>
+    //       );
+    //     }
+    //     if (s.sales_member || s.salesMember) {
+    //       const sm = s.sales_member || s.salesMember;
+    //       return <span className="text-[11px] font-medium text-slate-700">{sm.name}</span>;
+    //     }
+    //     return <span className="text-slate-400 text-xs">—</span>;
+    //   },
+    // },
     {
       header: 'ACTION',
       className: 'w-[14%] text-right',
@@ -310,20 +310,28 @@ export default function SellingProductBillingHistoryPage() {
         <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs">
           <span className="text-[10px] font-bold uppercase text-slate-400">Total Receipts</span>
           <p className="text-xl font-black font-mono text-slate-900 mt-1">{metrics.total_sales}</p>
+          <p className="text-[11px] font-semibold text-blue-600 mt-0.5">Today: {metrics.today_sales}</p>
         </div>
         <div className="p-4 rounded-2xl bg-white border border-blue-200/80 shadow-2xs">
-          <span className="text-[10px] font-bold uppercase text-blue-600">Today&apos;s Sales</span>
-          <p className="text-xl font-black font-mono text-blue-700 mt-1">{metrics.today_sales}</p>
-        </div>
-        <div className="p-4 rounded-2xl bg-white border border-amber-200/80 shadow-2xs">
-          <span className="text-[10px] font-bold uppercase text-amber-600">Total Units Sold</span>
-          <p className="text-xl font-black font-mono text-amber-700 mt-1">{metrics.total_units_sold}</p>
-        </div>
-        <div className="p-4 rounded-2xl bg-white border border-emerald-200/80 shadow-2xs">
-          <span className="text-[10px] font-bold uppercase text-emerald-600">Total Sales Revenue</span>
-          <p className="text-xl font-black font-mono text-emerald-700 mt-1">
+          <span className="text-[10px] font-bold uppercase text-blue-600">Total Product Value</span>
+          <p className="text-xl font-black font-mono text-blue-700 mt-1">
             ₹{Number(metrics.total_revenue || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </p>
+          <p className="text-[11px] text-slate-500 mt-0.5">{metrics.total_units_sold} units sold</p>
+        </div>
+        <div className="p-4 rounded-2xl bg-white border border-emerald-200/80 shadow-2xs">
+          <span className="text-[10px] font-bold uppercase text-emerald-600">Total Paid</span>
+          <p className="text-xl font-black font-mono text-emerald-700 mt-1">
+            ₹{Number(metrics.total_paid || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+          </p>
+          <p className="text-[11px] text-slate-500 mt-0.5">Amount received</p>
+        </div>
+        <div className="p-4 rounded-2xl bg-white border border-rose-200/80 shadow-2xs">
+          <span className="text-[10px] font-bold uppercase text-rose-600">Total Balance</span>
+          <p className="text-xl font-black font-mono text-rose-700 mt-1">
+            ₹{Number(metrics.total_balance ?? Math.max(0, Number(metrics.total_revenue || 0) - Number(metrics.total_paid || 0))).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+          </p>
+          <p className="text-[11px] text-slate-500 mt-0.5">Pending due balance</p>
         </div>
       </div>
 

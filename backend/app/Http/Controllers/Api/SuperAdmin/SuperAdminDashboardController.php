@@ -138,8 +138,12 @@ class SuperAdminDashboardController extends Controller
         $totalBookedValue = (float) (MasterAppointment::sum('appointment_fees') ?? 0);
         $todayBookedValue = (float) (MasterAppointment::whereDate('appointment_date', $today)->sum('appointment_fees') ?? 0);
 
-        $totalCollectionsReceived = (float) (AppointmentSession::whereNotNull('payment_amount')->sum('payment_amount') ?? 0);
-        $todayCollectionsReceived = (float) (AppointmentSession::whereDate('payment_date', $today)->whereNotNull('payment_amount')->sum('payment_amount') ?? 0);
+        $aptPaymentsTotal = (float) (\App\Models\AppointmentPayment::sum('amount') ?? 0);
+        $aptPaymentsToday = (float) (\App\Models\AppointmentPayment::whereDate('payment_date', $today)->sum('amount') ?? 0);
+        $sessionPaidTotal = (float) (AppointmentSession::whereNotNull('payment_amount')->sum('payment_amount') ?? 0);
+        $sessionPaidToday = (float) (AppointmentSession::whereDate('payment_date', $today)->whereNotNull('payment_amount')->sum('payment_amount') ?? 0);
+        $totalCollectionsReceived = round($aptPaymentsTotal > 0 ? $aptPaymentsTotal : $sessionPaidTotal, 2);
+        $todayCollectionsReceived = round($aptPaymentsToday > 0 ? $aptPaymentsToday : $sessionPaidToday, 2);
 
         $totalStaffCommission = (float) (Payout::where('payout_type', Payout::TYPE_STAFF)->sum('total_amount') ?? 0);
         $todayStaffCommission = (float) (Payout::where('payout_type', Payout::TYPE_STAFF)->whereDate('payout_date', $today)->whereIn('status', [Payout::STATUS_COMPLETED, Payout::STATUS_PARTIAL])->sum('paid_amount') ?? 0);
@@ -173,15 +177,23 @@ class SuperAdminDashboardController extends Controller
 
         foreach ($completedStaffSessions as $cs) {
             $slotVolume = $this->resolveSessionBusinessVolume($cs);
+            $perSlot = $cs->packageService?->per_slot_fee !== null
+                ? (float) $cs->packageService->per_slot_fee
+                : ($cs->service?->per_slot_price !== null
+                    ? (float) $cs->service->per_slot_price
+                    : 0.0);
+            $slotsInSession = ($perSlot > 0 && (float) ($cs->consultation_fee ?? 0) > $perSlot)
+                ? max(1, (int) round((float) $cs->consultation_fee / $perSlot))
+                : 1;
             $totalStaffBusinessVolume += $slotVolume;
-            $completedStaffSlotsCount++;
+            $completedStaffSlotsCount += $slotsInSession;
 
             $effDate = $cs->session_date
                 ? Carbon::parse($cs->session_date)->toDateString()
                 : ($cs->updated_at ? $cs->updated_at->toDateString() : null);
             if ($effDate === $todayStr) {
                 $todayStaffBusinessVolume += $slotVolume;
-                $todayCompletedStaffSlotsCount++;
+                $todayCompletedStaffSlotsCount += $slotsInSession;
             }
         }
 

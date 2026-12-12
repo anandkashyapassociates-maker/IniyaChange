@@ -25,6 +25,16 @@ export const appointmentReportService = {
   },
 
   /**
+   * Fetch Package-Wise Report (Total Package Amount, Received, Pending).
+   */
+  async getPackagesReport(params = {}, role = 'admin') {
+    const client = role === 'superadmin' ? superAdminApi : adminApi;
+    const prefix = role === 'superadmin' ? '/superadmin' : '/admin';
+    const response = await client.get(`${prefix}/reports/packages`, { params });
+    return response.data;
+  },
+
+  /**
    * Fetch Dropdown filter options (Staff, Sales Members, Services, Customers, Statuses).
    */
   async getFilterOptions(role = 'admin') {

@@ -681,8 +681,8 @@ export default function AdminDashboardPage() {
             />
           </Link>
 
-          {/* ADMIN CARD 5: Staff Business Volume */}
-          <Link to="/admin/clinic-management/staff-biz-commission" className="block group">
+          {/* ADMIN ROW 2 - CARD 5: Staff Business Volume (Completed Slots Only) */}
+          <Link to="/admin/reports/staff-biz-volume" className="block group">
             <StatCard
               compact
               title="Staff Business Volume"
@@ -696,11 +696,25 @@ export default function AdminDashboardPage() {
               animateCount={false}
               trend={`${completedStaffSlotsCount} Slots`}
               trendColor={totalStaffBusinessVolume > 0 ? 'emerald' : 'slate'}
-              actionText="Biz Commission ↗"
+              actionText="Biz Volume ↗"
             />
           </Link>
 
-          {/* ADMIN CARD 6: Clinical Services Catalog */}
+          {/* ADMIN ROW 2 - CARD 6 & 7: Execution Success Rate & Clinical Services Catalog (Commented out)
+          <Link to="/admin/appointments" className="block group">
+            <StatCard
+              title="Execution Success Rate"
+              value={`${sessionCompletionRate}%`}
+              subtitle={`${completedCount} of ${nonCancelledCount} services closed`}
+              icon={CheckCircle2}
+              colorScheme="amber"
+              animateCount={false}
+              trend={completedCount > 0 ? `${completedCount} Closed` : '0 Closed'}
+              trendColor={completedCount > 0 ? 'emerald' : 'slate'}
+              actionText="Reports ↗"
+            />
+          </Link>
+
           <Link to="/admin/appointments/services" className="block group">
             <StatCard
               compact
@@ -714,6 +728,7 @@ export default function AdminDashboardPage() {
               actionText="Catalog ↗"
             />
           </Link>
+          */}
 
           {/* ADMIN CARD 7: Medical Inventory */}
           <Link to="/admin/inventory/stocks" className="block group">
@@ -763,7 +778,7 @@ export default function AdminDashboardPage() {
         {/* Left (Col 1-7): Interactive Revenue & Collections Spline Chart */}
         <div className="lg:col-span-7 xl:col-span-7 flex flex-col min-w-0">
           <SplineAreaChart
-            title={isStaff ? 'My Clinical Biz Volume Trend' : 'OPD Revenue & Collections Trend'}
+            title={isStaff ? 'My Clinical Biz Volume Trend' : 'OPD Revenue Trend'}
             subtitle="Monthly analytics trend & service execution telemetry"
             icon={TrendingUp}
             headline={`₹${(isStaff ? totalStaffCommission : totalRevenue || 0).toLocaleString('en-IN')}`}

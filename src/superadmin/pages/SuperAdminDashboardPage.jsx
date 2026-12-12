@@ -938,7 +938,7 @@ export default function SuperAdminDashboardPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
           {/* CARD 1: Total Booked Value */}
           <Link
-            to="/superadmin/reports/appointments"
+            to="/superadmin/reports/packages"
             className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-2xs hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 group flex flex-col justify-between relative overflow-hidden"
           >
             <div className="absolute -top-12 -right-12 w-32 h-32 bg-purple-500/5 rounded-full blur-2xl group-hover:bg-purple-500/10 transition-colors pointer-events-none" />
@@ -1044,6 +1044,47 @@ export default function SuperAdminDashboardPage() {
               </span>
             </div>
           </div>
+
+          {/* CARD 4: Medical Supplies Health */}
+          <Link
+            to="/superadmin/inventory/stocks"
+            className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-2xs hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 group flex flex-col justify-between relative overflow-hidden"
+          >
+            <div className="absolute -top-12 -right-12 w-32 h-32 bg-amber-500/5 rounded-full blur-2xl group-hover:bg-amber-500/10 transition-colors pointer-events-none" />
+
+            <div className="relative z-10">
+              <div className="flex items-center justify-between gap-3 mb-4">
+                <span className="text-xs font-bold text-slate-500 uppercase tracking-wider font-mono">
+                  Medical Supplies Health
+                </span>
+                <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 via-orange-500 to-yellow-500 text-white flex items-center justify-center icon-3d shadow-md shadow-amber-500/30 group-hover:scale-110 group-hover:rotate-3 transition-all duration-300 shrink-0">
+                  <Boxes className="w-6 h-6 drop-shadow-sm" />
+                </div>
+              </div>
+
+              <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight tabular-numbers break-words leading-tight group-hover:text-amber-600 transition-colors">
+                {summary.total_inventory_products ?? 0}
+              </div>
+
+              <p className="text-xs text-slate-500 mt-2 font-medium leading-relaxed">
+                {summary.low_stock_products_count > 0
+                  ? `${summary.low_stock_products_count} items depleted`
+                  : 'Optimal stock levels'}
+              </p>
+            </div>
+
+            <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs relative z-10">
+              <span className={`px-2.5 py-1 rounded-full font-bold font-mono text-[11px] border ${(summary.low_stock_products_count ?? 0) > 0 ? 'bg-amber-50 text-amber-700 border-amber-200/70' : 'bg-emerald-50 text-emerald-700 border-emerald-200/70'}`}>
+                {(summary.low_stock_products_count ?? 0) > 0
+                  ? `${summary.low_stock_products_count} Depleted`
+                  : 'Healthy Stock'}
+              </span>
+              <span className="text-slate-400 group-hover:text-amber-600 font-bold inline-flex items-center gap-1 group-hover:translate-x-0.5 transition-all">
+                <span>Supplies</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </span>
+            </div>
+          </Link>
         </div>
       </div>
 

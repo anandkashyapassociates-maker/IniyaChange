@@ -46,7 +46,7 @@ export default function Sidebar({
   const isSuperAdmin = role === 'superadmin';
   const location = useLocation();
 
-  const isInClinicManagement = location.pathname.startsWith('/admin/clinic-management');
+  const isInClinicManagement = location.pathname.startsWith('/admin/clinic-management') && !location.pathname.startsWith('/admin/clinic-management/staff-biz-commission');
   const [clinicManagementOpen, setClinicManagementOpen] = useState(isInClinicManagement);
 
   const isAppointmentsActive = location.pathname.startsWith('/admin/appointments');
@@ -55,7 +55,7 @@ export default function Sidebar({
   const isCounsellingActive = location.pathname.startsWith('/admin/counselling');
   const [counsellingOpen, setCounsellingOpen] = useState(isCounsellingActive);
 
-  const isInReports = location.pathname.startsWith('/admin/inventory/reports') || location.pathname.startsWith('/admin/reports');
+  const isInReports = location.pathname.startsWith('/admin/inventory/reports') || location.pathname.startsWith('/admin/reports') || location.pathname.startsWith('/admin/clinic-management/staff-biz-commission');
   const isInInventory = location.pathname.startsWith('/admin/inventory') && !isInReports;
   const isInSelling = location.pathname.startsWith('/admin/selling-products');
   const [inventoryOpen, setInventoryOpen] = useState(isInInventory);
@@ -179,11 +179,11 @@ export default function Sidebar({
                 label: 'Staff Details',
                 icon: UserCheck,
               },
-              {
-                to: '/admin/clinic-management/staff-biz-commission',
-                label: 'Staff Biz Commission',
-                icon: Wallet,
-              },
+              // {
+              //   to: '/admin/clinic-management/staff-biz-commission',
+              //   label: 'Staff Biz Commission',
+              //   icon: Wallet,
+              // },
               // {
               //   to: '/admin/clinic-management/sales',
               //   label: 'Sales Team Details',
@@ -203,8 +203,8 @@ export default function Sidebar({
             color: 'from-emerald-600 to-teal-600',
           },
           {
-            to: '/admin/my-biz-commission',
-            label: 'Staff Biz Commission',
+            to: '/admin/my-biz-volume',
+            label: 'Staff Biz Volume',
             icon: Wallet,
             color: 'from-purple-600 to-indigo-600',
           },
@@ -618,6 +618,36 @@ export default function Sidebar({
                       </NavLink>
 
                       <NavLink
+                        to="/admin/reports/packages"
+                        onClick={onClose}
+                        className={({ isActive }) =>
+                          `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
+                            isActive
+                              ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-xs font-semibold'
+                              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                          }`
+                        }
+                      >
+                        <Package className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">Package Reports</span>
+                      </NavLink>
+
+                      <NavLink
+                        to="/admin/reports/counselling"
+                        onClick={onClose}
+                        className={({ isActive }) =>
+                          `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
+                            isActive
+                              ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-xs font-semibold'
+                              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                          }`
+                        }
+                      >
+                        <Stethoscope className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">Counselling Reports</span>
+                      </NavLink>
+
+                      <NavLink
                         to="/admin/reports/retail"
                         end
                         onClick={onClose}
@@ -647,6 +677,21 @@ export default function Sidebar({
                       >
                         <FileText className="w-3.5 h-3.5 shrink-0" />
                         <span className="truncate">Inventory Reports</span>
+                      </NavLink>
+
+                      <NavLink
+                        to="/admin/reports/staff-biz-volume"
+                        onClick={onClose}
+                        className={({ isActive }) =>
+                          `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
+                            isActive
+                              ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-xs font-semibold'
+                              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                          }`
+                        }
+                      >
+                        <Wallet className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">Staff Biz Volume</span>
                       </NavLink>
 
                       {/* <NavLink

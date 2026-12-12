@@ -210,6 +210,7 @@ Route::prefix('superadmin')
             Route::get('/filter-options', [AppointmentReportController::class, 'filterOptions']);
         });
         Route::get('/reports/sessions', [AppointmentReportController::class, 'sessionsReport']);
+        Route::get('/reports/packages', [AppointmentReportController::class, 'packagesReport']);
 
         // Retail Product Sales Reports (SuperAdmin Oversight)
         Route::prefix('reports/retail')->group(function () {
@@ -495,6 +496,7 @@ Route::prefix('admin')
                 Route::get('/filter-options', [AppointmentReportController::class, 'filterOptions']);
             });
             Route::get('/reports/sessions', [AppointmentReportController::class, 'sessionsReport']);
+        Route::get('/reports/packages', [AppointmentReportController::class, 'packagesReport']);
 
             // ==========================================
             // RETAIL PRODUCT REPORTS (CLINIC-WIDE)
