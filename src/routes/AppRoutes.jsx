@@ -15,7 +15,7 @@ import AdminEditPage from '../superadmin/admin-management/AdminEditPage';
 import StaffCreationPage from '../superadmin/staff-management/StaffCreationPage';
 import StaffDetailsPage from '../superadmin/staff-management/StaffDetailsPage';
 import StaffEditPage from '../superadmin/staff-management/StaffEditPage';
-import SuperAdminStaffBizCommissionPage from '../superadmin/pages/SuperAdminStaffBizCommissionPage';
+import SuperAdminStaffBizCommissionPage, { SuperAdminStaffBizVolumeDetailPage } from '../superadmin/pages/SuperAdminStaffBizCommissionPage';
 import VendorCreationPage from '../superadmin/vendor-management/VendorCreationPage';
 import VendorDetailsPage from '../superadmin/vendor-management/VendorDetailsPage';
 import SalesMemberCreationPage from '../superadmin/sales-management/SalesMemberCreationPage';
@@ -91,7 +91,7 @@ import StaffMyBizCommissionPage from '../pages/admin/staff/StaffMyBizCommissionP
 
 // Admin Clinic Management Module (Branch Scoped Staff & Sales Team)
 import AdminClinicStaffPage from '../pages/admin/clinic/AdminClinicStaffPage';
-import AdminStaffBizCommissionPage from '../pages/admin/clinic/AdminStaffBizCommissionPage';
+import AdminStaffBizCommissionPage, { AdminStaffBizVolumeDetailPage } from '../pages/admin/clinic/AdminStaffBizCommissionPage';
 import AdminClinicSalesPage from '../pages/admin/clinic/AdminClinicSalesPage';
 
 // Admin Selling Product Module (Separate from Consumable Inventory)
@@ -163,7 +163,9 @@ export default function AppRoutes() {
           <Route path="/superadmin/staff-management/create" element={<StaffCreationPage />} />
           <Route path="/superadmin/staff-management/details" element={<StaffDetailsPage />} />
           <Route path="/superadmin/staff-management/biz-commission" element={<SuperAdminStaffBizCommissionPage />} />
+          <Route path="/superadmin/staff-management/biz-commission/:id" element={<SuperAdminStaffBizVolumeDetailPage />} />
           <Route path="/superadmin/staff-management/biz-volume" element={<SuperAdminStaffBizCommissionPage />} />
+          <Route path="/superadmin/staff-management/biz-volume/:id" element={<SuperAdminStaffBizVolumeDetailPage />} />
           <Route path="/superadmin/staff-management/:id/edit" element={<StaffEditPage />} />
 
           {/* Phase 4: Vendor Management Submodule Routes */}
@@ -202,6 +204,7 @@ export default function AppRoutes() {
           <Route path="/superadmin/reports/sessions" element={<AppointmentReportsPage role="superadmin" defaultTab="sessions" />} />
           <Route path="/superadmin/reports/packages" element={<PackageReportsPage role="superadmin" />} />
           <Route path="/superadmin/reports/staff-biz-volume" element={<SuperAdminStaffBizCommissionPage />} />
+          <Route path="/superadmin/reports/staff-biz-volume/:id" element={<SuperAdminStaffBizVolumeDetailPage />} />
           <Route path="/superadmin/reports/retail" element={<RetailReportsPage role="superadmin" />} />
           <Route path="/superadmin/reports" element={<Navigate to="/superadmin/reports/appointments" replace />} />
           <Route path="/superadmin/inventory/low-stock" element={<Navigate to="/superadmin/inventory/stocks" replace />} />
@@ -265,7 +268,9 @@ export default function AppRoutes() {
             <Route path="/admin/clinic-management" element={<Navigate to="/admin/clinic-management/staff" replace />} />
             <Route path="/admin/clinic-management/staff" element={<AdminClinicStaffPage />} />
             <Route path="/admin/clinic-management/staff-biz-commission" element={<AdminStaffBizCommissionPage />} />
+            <Route path="/admin/clinic-management/staff-biz-commission/:id" element={<AdminStaffBizVolumeDetailPage />} />
             <Route path="/admin/reports/staff-biz-volume" element={<AdminStaffBizCommissionPage />} />
+            <Route path="/admin/reports/staff-biz-volume/:id" element={<AdminStaffBizVolumeDetailPage />} />
             {/* <Route path="/admin/clinic-management/sales" element={<AdminClinicSalesPage />} /> */}
 
             {/* Appointments / Packages Management */}

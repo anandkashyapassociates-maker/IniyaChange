@@ -313,5 +313,27 @@ class StaffBizCommissionTest extends TestCase
         $saClinicBRes->assertStatus(200)
             ->assertJsonPath('summary.total_staff', 1)
             ->assertJsonPath('staff.data.0.id', $staffB->id);
+
+        // Verify SuperAdmin staff detail breakdown endpoint returns both service slots & retail product entries
+        $saDetailAll = $this->getJson("/api/superadmin/staff/biz-commission/{$staffA->id}");
+        $saDetailAll->assertStatus(200)
+            ->assertJsonPath('staff.id', $staffA->id)
+            ->assertJsonPath('staff.total_biz_volume', 4000)
+            ->assertJsonPath('staff.retail_product_volume', 3500)
+            ->assertJsonCount(3, 'records.data');
+
+        $saDetailTodayService = $this->getJson("/api/superadmin/staff/biz-commission/{$staffA->id}?preset=today&type=service");
+        $saDetailTodayService->assertStatus(200)
+            ->assertJsonPath('staff.total_biz_volume', 2000)
+            ->assertJsonCount(1, 'records.data')
+            ->assertJsonPath('records.data.0.record_type', 'service')
+            ->assertJsonPath('records.data.0.biz_volume', 2000);
+
+        $saDetailRetail = $this->getJson("/api/superadmin/staff/biz-commission/{$staffA->id}?preset=today&type=retail");
+        $saDetailRetail->assertStatus(200)
+            ->assertJsonPath('staff.retail_product_volume', 3500)
+            ->assertJsonCount(1, 'records.data')
+            ->assertJsonPath('records.data.0.record_type', 'retail')
+            ->assertJsonPath('records.data.0.biz_volume', 3500);
     }
 }

@@ -624,24 +624,16 @@ class StaffBizCommissionController extends Controller
     }
 
     /**
-     * Personal Staff Biz Commission breakdown for the currently logged-in Staff practitioner.
+     * Build unified completed service slots & retail product volume breakdown entries for a staff member.
      */
-    public function myBizCommission(Request $request): JsonResponse
-    {
-        $user = $request->user();
-        if (! ($user instanceof Staff)) {
-            return response()->json([
-                'message' => 'Access restricted to staff members only.',
-            ], 403);
-        }
-
-        $user->loadMissing('clinic:id,clinic_code,name,branch_name,location');
-        $clinicId = $user->clinic_id ? (int) $user->clinic_id : null;
-        [$startDate, $endDate] = $this->resolveDateRange($request);
-
-        $metricsMap = $this->computeStaffMetricsMap([(int) $user->id], $clinicId, $startDate, $endDate);
-        $metrics = $metricsMap[(int) $user->id] ?? [];
-
+    private function buildStaffBreakdownRecords(
+        int $staffId,
+        ?int $clinicId,
+        ?string $startDate,
+        ?string $endDate,
+        string $typeFilter = 'all',
+        string $search = ''
+    ): \Illuminate\Support\Collection {
         $records = collect();
 
         // 1. Completed Service Slots for this staff member (including commission shares via master sales_partners)
@@ -651,8 +643,8 @@ class StaffBizCommissionController extends Controller
             'service:id,name,price,slots,per_slot_price',
             'packageService:id,slots,service_fee,per_slot_fee',
         ])
-            ->where(function ($q) use ($user) {
-                $q->forStaff((int) $user->id)
+            ->where(function ($q) use ($staffId) {
+                $q->forStaff($staffId)
                     ->orWhereHas('masterAppointment', fn ($mq) => $mq->whereNotNull('sales_partners'));
             })
             ->where('status', AppointmentSession::STATUS_COMPLETED)
@@ -673,17 +665,23 @@ class StaffBizCommissionController extends Controller
             }
 
             $shares = $this->resolveSessionStaffShares($ses);
-            if (! isset($shares[(int) $user->id])) {
+            if (! isset($shares[$staffId])) {
                 continue;
             }
-            $myShare = $shares[(int) $user->id];
+            $myShare = $shares[$staffId];
+            $slotsCount = $this->resolveSessionSlotCount($ses);
             $slotLabel = $ses->slot_number ? "Slot #{$ses->slot_number}" : "Session #{$ses->session_number}";
+            if ($slotsCount > 1) {
+                $slotLabel .= " ({$slotsCount} slots)";
+            }
             if ($myShare['percentage'] !== null) {
                 $slotLabel .= " • {$myShare['percentage']}%";
             }
 
             $records->push([
                 'id' => "ses-{$ses->id}",
+                'session_id' => $ses->id,
+                'master_appointment_id' => $ses->master_appointment_id,
                 'record_type' => 'service',
                 'reference_number' => $ses->masterAppointment?->appointment_number ?: "APT-#{$ses->master_appointment_id}",
                 'title' => $ses->service?->name ?: ($ses->treatment_details ?: 'Clinical Service'),
@@ -691,6 +689,7 @@ class StaffBizCommissionController extends Controller
                 'patient_name' => $ses->masterAppointment?->customer?->name ?: 'Walk-in Patient',
                 'patient_mobile' => $ses->masterAppointment?->customer?->mobile,
                 'record_date' => $effDate,
+                'session_time' => $ses->session_time,
                 'biz_volume' => $myShare['biz_volume'],
             ]);
         }
@@ -715,11 +714,11 @@ class StaffBizCommissionController extends Controller
             if (! is_array($ps->sales_partner_commissions)) {
                 continue;
             }
-            $isForMe = collect($ps->sales_partner_commissions)->contains(
-                fn ($sp) => ($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === (int) $user->id
+            $isForStaff = collect($ps->sales_partner_commissions)->contains(
+                fn ($sp) => ($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === $staffId
             );
             $realized = (float) ($ps->paid_amount ?? 0);
-            if (! $isForMe || $realized <= 0) {
+            if (! $isForStaff || $realized <= 0) {
                 continue;
             }
 
@@ -761,8 +760,8 @@ class StaffBizCommissionController extends Controller
             if (! is_array($pmt->sales_partner_commissions)) {
                 continue;
             }
-            $matched = collect($pmt->sales_partner_commissions)->first(function ($sp) use ($user) {
-                if (($sp['partner_type'] ?? null) !== 'staff' || (int) ($sp['partner_id'] ?? 0) !== (int) $user->id) {
+            $matched = collect($pmt->sales_partner_commissions)->first(function ($sp) use ($staffId) {
+                if (($sp['partner_type'] ?? null) !== 'staff' || (int) ($sp['partner_id'] ?? 0) !== $staffId) {
                     return false;
                 }
 
@@ -774,6 +773,7 @@ class StaffBizCommissionController extends Controller
 
             $records->push([
                 'id' => "aptprod-{$pmt->id}",
+                'master_appointment_id' => $pmt->master_appointment_id,
                 'record_type' => 'retail',
                 'reference_number' => $pmt->receipt_number ?: ($pmt->masterAppointment?->appointment_number ?: "PMT-#{$pmt->id}"),
                 'title' => 'Appointment Retail Products',
@@ -785,22 +785,50 @@ class StaffBizCommissionController extends Controller
             ]);
         }
 
-        // Apply optional type & search filters
-        $typeFilter = $request->input('type', 'all');
         if (in_array($typeFilter, ['service', 'retail'], true)) {
             $records = $records->where('record_type', $typeFilter)->values();
         }
 
-        if ($search = strtolower(trim((string) $request->input('search', '')))) {
-            $records = $records->filter(function (array $row) use ($search) {
-                return str_contains(strtolower((string) ($row['reference_number'] ?? '')), $search)
-                    || str_contains(strtolower((string) ($row['title'] ?? '')), $search)
-                    || str_contains(strtolower((string) ($row['patient_name'] ?? '')), $search)
-                    || str_contains(strtolower((string) ($row['patient_mobile'] ?? '')), $search);
+        $needle = strtolower(trim($search));
+        if ($needle !== '') {
+            $records = $records->filter(function (array $row) use ($needle) {
+                return str_contains(strtolower((string) ($row['reference_number'] ?? '')), $needle)
+                    || str_contains(strtolower((string) ($row['title'] ?? '')), $needle)
+                    || str_contains(strtolower((string) ($row['patient_name'] ?? '')), $needle)
+                    || str_contains(strtolower((string) ($row['patient_mobile'] ?? '')), $needle);
             })->values();
         }
 
-        $records = $records->sortByDesc('record_date')->values();
+        return $records->sortByDesc('record_date')->values();
+    }
+
+    /**
+     * Personal Staff Biz Commission breakdown for the currently logged-in Staff practitioner.
+     */
+    public function myBizCommission(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (! ($user instanceof Staff)) {
+            return response()->json([
+                'message' => 'Access restricted to staff members only.',
+            ], 403);
+        }
+
+        $user->loadMissing('clinic:id,clinic_code,name,branch_name,location');
+        $clinicId = $user->clinic_id ? (int) $user->clinic_id : null;
+        [$startDate, $endDate] = $this->resolveDateRange($request);
+
+        $metricsMap = $this->computeStaffMetricsMap([(int) $user->id], $clinicId, $startDate, $endDate);
+        $metrics = $metricsMap[(int) $user->id] ?? [];
+
+        $records = $this->buildStaffBreakdownRecords(
+            (int) $user->id,
+            $clinicId,
+            $startDate,
+            $endDate,
+            (string) $request->input('type', 'all'),
+            (string) $request->input('search', '')
+        );
 
         $perPage = max(1, min((int) $request->input('per_page', 15), 100));
         $page = max(1, (int) $request->input('page', 1));
@@ -893,6 +921,25 @@ class StaffBizCommissionController extends Controller
             ];
         });
 
+        $records = $this->buildStaffBreakdownRecords(
+            (int) $staff->id,
+            $clinicId,
+            $startDate,
+            $endDate,
+            (string) $request->input('type', 'all'),
+            (string) $request->input('search', '')
+        );
+
+        $perPage = max(1, min((int) $request->input('per_page', 15), 100));
+        $page = max(1, (int) $request->input('page', 1));
+        $paginatedRecords = new LengthAwarePaginator(
+            $records->forPage($page, $perPage)->values(),
+            $records->count(),
+            $perPage,
+            $page,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
+
         $payoutQuery = Payout::where('payout_type', Payout::TYPE_STAFF)
             ->where('staff_id', $staff->id)
             ->orderByDesc('payout_date')
@@ -919,6 +966,7 @@ class StaffBizCommissionController extends Controller
         return response()->json([
             'success' => true,
             'staff' => array_merge($staff->toArray(), $metrics),
+            'records' => $paginatedRecords,
             'completed_sessions' => $completedSessions,
             'payouts' => $payouts,
         ]);
