@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   Award,
   Building2,
@@ -12,11 +13,13 @@ import {
   Users,
   AlertCircle,
   Calendar,
+  Eye,
 } from 'lucide-react';
 import adminClinicManagementService from '../../../services/adminClinicManagementService';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 import StaffAvatar from '../../../components/StaffAvatar';
 import { useToast } from '../../../context/ToastContext';
+import { StaffBizVolumeDetailView } from '../staff/StaffMyBizCommissionPage';
 
 const DATE_PRESETS = [
   { key: 'today', label: 'Today' },
@@ -40,8 +43,12 @@ export function StaffBizCommissionView({
   fetchBizCommission,
   clinicInfo = null,
   isSuperAdmin = false,
+  detailBasePath = null,
 }) {
   const toast = useToast();
+  const resolvedDetailBase =
+    detailBasePath ||
+    (isSuperAdmin ? '/superadmin/reports/staff-biz-volume' : '/admin/reports/staff-biz-volume');
 
   const [staffRows, setStaffRows] = useState([]);
   const [clinics, setClinics] = useState([]);
@@ -66,7 +73,7 @@ export function StaffBizCommissionView({
   // Filters
   const [search, setSearch] = useState('');
   const [clinicFilter, setClinicFilter] = useState('all');
-  const [datePreset, setDatePreset] = useState('all_time');
+  const [datePreset, setDatePreset] = useState('today');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [sortBy, setSortBy] = useState('total_biz_volume');
@@ -123,11 +130,25 @@ export function StaffBizCommissionView({
   const handleResetFilters = () => {
     setSearch('');
     setClinicFilter('all');
-    setDatePreset('all_time');
+    setDatePreset('today');
     setFromDate('');
     setToDate('');
     setSortBy('total_biz_volume');
     setPage(1);
+  };
+
+  const buildDetailUrl = (staffId, volumeType) => {
+    const query = new URLSearchParams();
+    query.set('type', volumeType);
+    query.set('preset', datePreset);
+    if (datePreset === 'custom') {
+      if (fromDate) query.set('from_date', fromDate);
+      if (toDate) query.set('to_date', toDate);
+    }
+    if (isSuperAdmin && clinicFilter !== 'all') {
+      query.set('clinic_id', clinicFilter);
+    }
+    return `${resolvedDetailBase}/${staffId}?${query.toString()}`;
   };
 
   return (
@@ -416,20 +437,32 @@ export function StaffBizCommissionView({
                       </td>
 
                       <td className="py-3.5 px-4 text-right whitespace-nowrap tabular-numbers">
-                        <div className="font-mono font-black text-emerald-700 text-sm">
-                          {formatCurrency(row.total_biz_volume)}
-                        </div>
-                        <div className="text-[10px] text-slate-400">
-                          {row.completed_slots_count || 0} completed slot{(row.completed_slots_count || 0) === 1 ? '' : 's'}
+                        <div className="flex flex-col items-end gap-1.5">
+                          <div className="font-mono font-black text-emerald-700 text-sm">
+                            {formatCurrency(row.total_biz_volume)}
+                          </div>
+                          <Link
+                            to={buildDetailUrl(row.id, 'service')}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition-colors"
+                          >
+                            <Eye className="w-3 h-3" />
+                            <span>Detailed View</span>
+                          </Link>
                         </div>
                       </td>
 
                       <td className="py-3.5 px-4 text-right whitespace-nowrap tabular-numbers">
-                        <div className="font-mono font-black text-indigo-700 text-sm">
-                          {formatCurrency(row.retail_product_volume)}
-                        </div>
-                        <div className="text-[10px] text-slate-400">
-                          {row.retail_sales_count || 0} retail sale{(row.retail_sales_count || 0) === 1 ? '' : 's'}
+                        <div className="flex flex-col items-end gap-1.5">
+                          <div className="font-mono font-black text-indigo-700 text-sm">
+                            {formatCurrency(row.retail_product_volume)}
+                          </div>
+                          <Link
+                            to={buildDetailUrl(row.id, 'retail')}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition-colors"
+                          >
+                            <Eye className="w-3 h-3" />
+                            <span>Detailed View</span>
+                          </Link>
                         </div>
                       </td>
                     </tr>
@@ -472,6 +505,28 @@ export function StaffBizCommissionView({
   );
 }
 
+export function AdminStaffBizVolumeDetailPage() {
+  const { id } = useParams();
+  const [searchParams] = useSearchParams();
+
+  const fetchDetails = useCallback(
+    (params = {}) => adminClinicManagementService.getStaffBizCommissionDetails(id, params),
+    [id]
+  );
+
+  return (
+    <StaffBizVolumeDetailView
+      fetchDetails={fetchDetails}
+      isSelfView={false}
+      backTo="/admin/reports/staff-biz-volume"
+      initialType={searchParams.get('type') || 'all'}
+      initialPreset={searchParams.get('preset') || 'today'}
+      initialFromDate={searchParams.get('from_date') || ''}
+      initialToDate={searchParams.get('to_date') || ''}
+    />
+  );
+}
+
 export default function AdminStaffBizCommissionPage() {
   const { user } = useAdminAuth();
 
@@ -480,6 +535,7 @@ export default function AdminStaffBizCommissionPage() {
       fetchBizCommission={adminClinicManagementService.getStaffBizCommission}
       clinicInfo={user?.clinic || null}
       isSuperAdmin={false}
+      detailBasePath="/admin/reports/staff-biz-volume"
     />
   );
 }

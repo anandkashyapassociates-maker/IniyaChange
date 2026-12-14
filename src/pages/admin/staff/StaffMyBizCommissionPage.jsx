@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Award,
   Building2,
@@ -12,6 +13,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Calendar,
+  ArrowLeft,
 } from 'lucide-react';
 import adminClinicManagementService from '../../../services/adminClinicManagementService';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
@@ -43,7 +45,15 @@ const formatDate = (dateStr) => {
   return parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 };
 
-export default function StaffMyBizCommissionPage() {
+export function StaffBizVolumeDetailView({
+  fetchDetails,
+  isSelfView = false,
+  backTo = null,
+  initialType = 'all',
+  initialPreset = 'today',
+  initialFromDate = '',
+  initialToDate = '',
+}) {
   const { user } = useAdminAuth();
   const toast = useToast();
 
@@ -59,16 +69,24 @@ export default function StaffMyBizCommissionPage() {
 
   // Filters
   const [search, setSearch] = useState('');
-  const [typeFilter, setTypeFilter] = useState('all'); // all | service | retail
-  const [datePreset, setDatePreset] = useState('all_time');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
+  const [typeFilter, setTypeFilter] = useState(initialType || 'all'); // all | service | retail
+  const [datePreset, setDatePreset] = useState(initialPreset || 'today');
+  const [fromDate, setFromDate] = useState(initialFromDate || '');
+  const [toDate, setToDate] = useState(initialToDate || '');
   const [page, setPage] = useState(1);
 
-  const loadMyBizCommission = useCallback(async () => {
+  useEffect(() => {
+    setTypeFilter(initialType || 'all');
+    setDatePreset(initialPreset || 'today');
+    setFromDate(initialFromDate || '');
+    setToDate(initialToDate || '');
+    setPage(1);
+  }, [initialType, initialPreset, initialFromDate, initialToDate]);
+
+  const loadBizDetails = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await adminClinicManagementService.getMyBizCommission({
+      const res = await fetchDetails({
         search: search.trim() || undefined,
         type: typeFilter,
         preset: datePreset,
@@ -88,28 +106,32 @@ export default function StaffMyBizCommissionPage() {
         per_page: res?.records?.per_page || 15,
       });
     } catch (err) {
-      console.error('Failed to load personal biz commission:', err);
-      toast.error('Failed to load your Staff Biz Volume details.');
+      console.error('Failed to load staff biz volume details:', err);
+      toast.error(
+        isSelfView
+          ? 'Failed to load your Staff Biz Volume details.'
+          : 'Failed to load Staff Biz Volume breakdown.'
+      );
     } finally {
       setIsLoading(false);
     }
-  }, [search, typeFilter, datePreset, fromDate, toDate, page, toast]);
+  }, [fetchDetails, search, typeFilter, datePreset, fromDate, toDate, page, isSelfView, toast]);
 
   useEffect(() => {
-    loadMyBizCommission();
-  }, [loadMyBizCommission]);
+    loadBizDetails();
+  }, [loadBizDetails]);
 
   const handleResetFilters = () => {
     setSearch('');
     setTypeFilter('all');
-    setDatePreset('all_time');
+    setDatePreset(isSelfView ? 'all_time' : 'today');
     setFromDate('');
     setToDate('');
     setPage(1);
   };
 
-  const displayStaff = staffData || user || {};
-  const clinicInfo = staffData?.clinic || user?.clinic || null;
+  const displayStaff = staffData || (isSelfView ? user : null) || {};
+  const clinicInfo = staffData?.clinic || (isSelfView ? user?.clinic : null) || null;
 
   return (
     <div className="space-y-6">
@@ -120,7 +142,7 @@ export default function StaffMyBizCommissionPage() {
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-                My Biz Volume
+                {isSelfView ? 'My Biz Volume' : 'Staff Biz Volume Breakdown'}
               </h1>
               {displayStaff.staff_code && (
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200 font-mono">
@@ -136,20 +158,33 @@ export default function StaffMyBizCommissionPage() {
                   &bull; {clinicInfo.name} {clinicInfo.clinic_code ? `(${clinicInfo.clinic_code})` : ''}
                 </span>
               )}
-              <span>&bull; Personal Completed Slots &amp; Retail Volume</span>
+              <span>
+                &bull; {isSelfView ? 'Personal Completed Slots & Retail Volume' : 'Entry-by-Entry Completed Slots & Retail Volume'}
+              </span>
             </p>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => loadMyBizCommission()}
-          disabled={isLoading}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl shadow-xs transition-all cursor-pointer self-start sm:self-auto"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-          <span>Refresh</span>
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          {backTo && (
+            <Link
+              to={backTo}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-300 rounded-xl shadow-xs transition-all"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back to Staff Biz Volume</span>
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={() => loadBizDetails()}
+            disabled={isLoading}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl shadow-xs transition-all cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+            <span>Refresh</span>
+          </button>
+        </div>
       </div>
 
       {/* 3-Card Single-Row KPI Grid */}
@@ -157,7 +192,7 @@ export default function StaffMyBizCommissionPage() {
         <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs min-w-0">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              My Completed Slots
+              {isSelfView ? 'My Completed Slots' : 'Completed Slots'}
             </span>
             <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
           </div>
@@ -172,7 +207,7 @@ export default function StaffMyBizCommissionPage() {
         <div className="bg-white rounded-2xl border border-emerald-200/80 p-5 shadow-xs min-w-0">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
-              My Total Biz Volume
+              {isSelfView ? 'My Total Biz Volume' : 'Total Biz Volume'}
             </span>
             <TrendingUp className="w-4 h-4 text-emerald-600 shrink-0" />
           </div>
@@ -187,7 +222,7 @@ export default function StaffMyBizCommissionPage() {
         <div className="bg-white rounded-2xl border border-indigo-200/80 p-5 shadow-xs min-w-0">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
-              My Retail Product Volume Biz
+              {isSelfView ? 'My Retail Product Volume Biz' : 'Retail Product Volume Biz'}
             </span>
             <ShoppingBag className="w-4 h-4 text-indigo-600 shrink-0" />
           </div>
@@ -321,7 +356,7 @@ export default function StaffMyBizCommissionPage() {
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-slate-400">
                     <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-purple-500" />
-                    Loading your Biz Volume breakdown...
+                    Loading Biz Volume breakdown...
                   </td>
                 </tr>
               ) : records.length === 0 ? (
@@ -369,7 +404,10 @@ export default function StaffMyBizCommissionPage() {
                       </td>
 
                       <td className="py-3.5 px-4 font-mono text-slate-600 whitespace-nowrap">
-                        {formatDate(item.record_date)}
+                        <div>{formatDate(item.record_date)}</div>
+                        {item.session_time && (
+                          <div className="text-[10px] text-slate-400">{item.session_time}</div>
+                        )}
                       </td>
 
                       <td className="py-3.5 px-4 text-right whitespace-nowrap tabular-numbers">
@@ -418,5 +456,16 @@ export default function StaffMyBizCommissionPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function StaffMyBizCommissionPage() {
+  return (
+    <StaffBizVolumeDetailView
+      fetchDetails={adminClinicManagementService.getMyBizCommission}
+      isSelfView
+      initialType="all"
+      initialPreset="all_time"
+    />
   );
 }

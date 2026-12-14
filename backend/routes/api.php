@@ -123,6 +123,7 @@ Route::prefix('superadmin')
         Route::get('/staff/preview-code', [StaffManagementController::class, 'previewCode']);
         Route::get('/staff/departments', [StaffManagementController::class, 'departments']);
         Route::get('/staff/biz-commission', [StaffBizCommissionController::class, 'index']);
+        Route::get('/staff/biz-commission/{id}', [StaffBizCommissionController::class, 'show']);
         Route::get('/staff', [StaffManagementController::class, 'index']);
         Route::post('/staff', [StaffManagementController::class, 'store']);
         Route::get('/staff/{id}', [StaffManagementController::class, 'show']);
