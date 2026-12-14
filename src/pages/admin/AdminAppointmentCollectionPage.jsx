@@ -406,7 +406,7 @@ export default function AdminAppointmentCollectionPage() {
       const res = await adminMasterAppointmentService.collectPayment(id, payload);
       if (res?.success) {
         toast.success(res.message || 'Payment recorded successfully!');
-        navigate('/admin/appointments');
+        navigate(basePath);
       }
     } catch (err) {
       console.error('Failed to collect payment:', err);
