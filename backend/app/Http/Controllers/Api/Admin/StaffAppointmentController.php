@@ -333,15 +333,12 @@ class StaffAppointmentController extends Controller
         if ($isAdmin && $validated['status'] === AppointmentSession::STATUS_COMPLETED) {
             $master = $session->masterAppointment;
             $counsellingFee = (float) ($session->consultation_fee ?? $master?->appointment_fees ?? 0);
-            $requiresCommission = $master && ($master->booking_type !== 'counselling' || $counsellingFee > 0);
-            if ($requiresCommission) {
+            if ($master && $master->booking_type === 'counselling' && $counsellingFee > 0) {
                 $partners = is_array($master->sales_partners) ? $master->sales_partners : [];
                 $hasSessionPartner = collect($partners)->contains(fn ($sp) => (int) ($sp['session_id'] ?? 0) === (int) $session->id);
                 if (! $hasSessionPartner && ! $request->boolean('no_commission')) {
-                    $entityLabel = $master->booking_type === 'counselling' ? 'counselling' : 'service';
-
                     return response()->json([
-                        'message' => "Please click \"Add Commission\" for this {$entityLabel} to select Give Staff's Commission or No Staff's Commission.",
+                        'message' => 'Please click "Add Commission" for this counselling to select Give Staff\'s Commission or No Staff\'s Commission.',
                     ], 422);
                 }
             }
@@ -419,10 +416,18 @@ class StaffAppointmentController extends Controller
             $master = $session->masterAppointment;
 
             $partners = is_array($master?->sales_partners) ? $master->sales_partners : [];
+            $sessionSpecificPartners = array_values(array_filter(
+                $partners,
+                fn ($sp) => (int) ($sp['session_id'] ?? 0) === (int) $session->id
+            ));
+            $effectiveBizPartners = ! empty($sessionSpecificPartners)
+                ? $sessionSpecificPartners
+                : array_values(array_filter($partners, fn ($sp) => ($sp['session_id'] ?? null) === null));
+
             $totalSessionBiz = 0.0;
 
-            foreach ($partners as $sp) {
-                if ((int) ($sp['session_id'] ?? 0) !== (int) $session->id) {
+            foreach ($effectiveBizPartners as $sp) {
+                if (($sp['partner_type'] ?? null) === 'none' || ! empty($sp['no_commission'])) {
                     continue;
                 }
                 $pct = (float) ($sp['service_percentage'] ?? $sp['percentage'] ?? 0);

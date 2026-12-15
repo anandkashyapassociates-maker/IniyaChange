@@ -50,10 +50,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
     user?.role === 'Staff Practitioner' ||
     Boolean(user?.staff_code);
 
-  // If logged-in user is not staff, redirect to admin appointments
-  if (user && !isStaff && !hideTopStatusButton) {
-    return <Navigate to="/admin/appointments" replace />;
-  }
+  const shouldRedirectAdmin = Boolean(user && !isStaff && !hideTopStatusButton);
 
   const [sessionData, setSessionData] = useState(null);
   const [appointmentData, setAppointmentData] = useState(null);
@@ -68,10 +65,10 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
   const [usedQty, setUsedQty] = useState('1');
   const [isAddingProduct, setIsAddingProduct] = useState(false);
 
-  // Staff Commission Modal states (Admin View)
+  // Counselling Commission Modal states (Counselling View only; Package commission moved to Collect Payment)
   const [commissionModalSession, setCommissionModalSession] = useState(null);
   const [staffOptions, setStaffOptions] = useState([]);
-  const [commissionMode, setCommissionMode] = useState('give'); // 'give' | 'none'
+  const [commissionMode, setCommissionMode] = useState('give');
   const [selectedCommStaffId, setSelectedCommStaffId] = useState('');
   const [commissionPct, setCommissionPct] = useState('');
   const [isSavingCommission, setIsSavingCommission] = useState(false);
@@ -91,8 +88,8 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
             : [];
         setStaffOptions(list);
       })
-      .catch(() => { });
-  }, [hideTopStatusButton]);
+      .catch(() => {});
+  }, [hideTopStatusButton, isStaff]);
 
   // Status & Payment Modal state
   const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
@@ -133,19 +130,17 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
 
   // Open the Status Popup Modal (Only allowed for pending or in_progress sessions)
   const handleOpenStatusModal = () => {
-    const counsellingFee = Number(session?.consultation_fee ?? master?.appointment_fees ?? 0);
-    const requiresCommissionChoice =
-      hideTopStatusButton && !isStaff && (!isCounselling || counsellingFee > 0) && Boolean(session?.id);
-    if (requiresCommissionChoice) {
+    const counsellingFee = Number(sessionData?.consultation_fee ?? appointmentData?.appointment_fees ?? 0);
+    const isCounsellingBooking =
+      appointmentData?.booking_type === 'counselling' ||
+      String(appointmentData?.appointment_number || '').startsWith('CNS-') ||
+      String(sessionData?.treatment_details || '').trim().toLowerCase() === 'counselling consultation';
+    if (hideTopStatusButton && !isStaff && isCounsellingBooking && counsellingFee > 0 && sessionData?.id) {
       const hasPartners = (Array.isArray(appointmentData?.sales_partners) ? appointmentData.sales_partners : []).some(
-        (sp) => Number(sp.session_id) === Number(session.id)
+        (sp) => Number(sp.session_id) === Number(sessionData.id)
       );
-      if (!hasPartners && !noCommissionSessions[session.id]) {
-        toast.error(
-          isCounselling
-            ? 'Please click "Add Commission" for this counselling to select Give Staff\'s Commission or No Staff\'s Commission.'
-            : 'Please click "Add Commission" for this service to select Give Staff\'s Commission or No Staff\'s Commission.'
-        );
+      if (!hasPartners && !noCommissionSessions[sessionData.id]) {
+        toast.error('Please click "Add Commission" for this counselling to select Give Staff\'s Commission or No Staff\'s Commission.');
         return;
       }
     }
@@ -246,6 +241,10 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
     }
     return timeStr;
   };
+
+  if (shouldRedirectAdmin) {
+    return <Navigate to="/admin/appointments" replace />;
+  }
 
   if (isLoading) {
     return (
@@ -864,9 +863,10 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
         )}
       </div>
 
-      {/* Services & Session Fee Allocation (Admin View) */}
+      {/* Paid Counselling Fee Allocation (Package Service Fee Allocation lives on Collect Payment) */}
       {hideTopStatusButton &&
-        (!isCounselling || Number(session.consultation_fee ?? master.appointment_fees ?? 0) > 0) &&
+        isCounselling &&
+        Number(session.consultation_fee ?? master.appointment_fees ?? 0) > 0 &&
         appointmentData &&
         Array.isArray(appointmentData.sessions) &&
         appointmentData.sessions.length > 0 && (
@@ -878,12 +878,10 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
               </div>
               <div>
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                  {isCounselling ? 'Counselling Fee Allocation' : 'Service Fee Allocation'}
+                  Counselling Fee Allocation
                 </h3>
                 <p className="text-[11px] text-slate-500">
-                  {isCounselling
-                    ? 'Counselling fee and staff commission allocation.'
-                    : 'Slot-wise service fee breakdown and payment status.'}
+                  Counselling fee and staff commission allocation.
                 </p>
               </div>
             </div>
@@ -893,12 +891,9 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-50/80 text-slate-500 border-b border-slate-200/80 uppercase font-semibold text-[10px] tracking-wider">
-                  <th className="py-2.5 px-3">{isCounselling ? 'Counselling #' : 'Slot #'}</th>
-                  <th className="py-2.5 px-3">{isCounselling ? 'Counselling / Topic' : 'Treatment / Procedure'}</th>
+                  <th className="py-2.5 px-3">Counselling #</th>
+                  <th className="py-2.5 px-3">Counselling / Topic</th>
                   <th className="py-2.5 px-3 text-right">Fee (₹)</th>
-                  {/* <th className="py-2.5 px-3 text-right">Already Paid</th>
-                  <th className="py-2.5 px-3 text-right">Balance</th>
-                  <th className="py-2.5 px-3 text-center">Status</th> */}
                   {!isStaff && <th className="py-2.5 px-3 text-center">Commission</th>}
                 </tr>
               </thead>
@@ -906,59 +901,22 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                 {appointmentData.sessions
                   .filter((s) => Number(s.id) === Number(session.id))
                   .map((s) => {
-                    const { pkgSvc, totalSlots, bookedSlot, perSlotFee, completedFeeByOthers } = getSessionSlotContext(s, appointmentData);
-                    const activeSlots = isStatusLocked
-                      ? Number(s.slot_number || bookedSlot)
-                      : Math.min(totalSlots, Math.max(bookedSlot, Number(slotNumber || bookedSlot)));
-                    const slotsCovered = Math.max(1, activeSlots - bookedSlot + 1);
-                    const fee = isCounselling
-                      ? Number(s.consultation_fee ?? master.appointment_fees ?? 0)
-                      : s.status === 'completed'
-                        ? Number(s.consultation_fee ?? perSlotFee)
-                        : pkgSvc && activeSlots >= totalSlots && pkgSvc.service_fee !== null && pkgSvc.service_fee !== undefined
-                          ? Math.max(0, Number(pkgSvc.service_fee) - completedFeeByOthers)
-                          : perSlotFee * slotsCovered;
-                    const paid = Number(s.payment_amount ?? 0);
-                    const bal = Math.max(0, fee - paid);
-                    const payStatus = bal <= 0 && fee > 0 ? 'PAID' : paid > 0 ? 'PARTIAL' : 'UNPAID';
+                    const fee = Number(s.consultation_fee ?? master.appointment_fees ?? 0);
                     const rowPartners = (Array.isArray(appointmentData?.sales_partners) ? appointmentData.sales_partners : []).filter(
-                      (sp) => Number(sp.session_id) === Number(s.id)
+                      (sp) => Number(sp.session_id) === Number(s.id) && sp.partner_type !== 'none' && !sp.no_commission
                     );
                     const isNoComm = rowPartners.length === 0 && Boolean(noCommissionSessions[s.id]);
                     return (
                       <tr key={s.id} className="hover:bg-slate-50/60">
                         <td className="py-2.5 px-3 font-mono font-bold text-slate-700">
-                          {isCounselling
-                            ? `Counselling #${s.session_number}`
-                            : slotsCovered > 1
-                              ? `Slots ${bookedSlot} - ${activeSlots}`
-                              : `Slot ${activeSlots}`}
+                          Counselling #{s.session_number}
                         </td>
                         <td className="py-2.5 px-3 font-semibold text-slate-900">
-                          {s.treatment_details || s.service?.name || 'Clinical Procedure'}
+                          {s.treatment_details || s.service?.name || 'Counselling Consultation'}
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900">
                           ₹{fee.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
-                        {/* <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-600">
-                        ₹{paid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono font-bold text-rose-600">
-                        ₹{bal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                      </td>
-                      <td className="py-2.5 px-3 text-center">
-                        <span
-                          className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            payStatus === 'PAID'
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                              : payStatus === 'PARTIAL'
-                                ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                                : 'bg-slate-100 text-slate-600 border border-slate-200'
-                          }`}
-                        >
-                          {payStatus}
-                        </span>
-                      </td> */}
                         {!isStaff && (
                           <td className="py-2.5 px-3 text-center">
                             <button
@@ -997,12 +955,12 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
             .filter((s) => Number(s.id) === Number(session.id))
             .every((s) => {
               const rp = (Array.isArray(appointmentData?.sales_partners) ? appointmentData.sales_partners : []).filter(
-                (sp) => Number(sp.session_id) === Number(s.id)
+                (sp) => Number(sp.session_id) === Number(s.id) && sp.partner_type !== 'none' && !sp.no_commission
               );
               return rp.length > 0 || Boolean(noCommissionSessions[s.id]);
             }) && (
               <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-200/80 text-rose-700 text-xs font-medium">
-                Please click &ldquo;Add Commission&rdquo; for this {isCounselling ? 'counselling' : 'service'} to select Give Staff&apos;s Commission or No Staff&apos;s Commission.
+                Please click &ldquo;Add Commission&rdquo; for this counselling to select Give Staff&apos;s Commission or No Staff&apos;s Commission.
               </div>
             )}
         </div>
@@ -1352,33 +1310,21 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
         </div>
       )}
 
-      {/* Staff Commission Modal (Admin View) */}
+      {/* Paid Counselling Commission Modal */}
       {commissionModalSession && (() => {
         const sessId = commissionModalSession.id;
-        const sessFee = Number(commissionModalSession.consultation_fee ?? commissionModalSession.service?.price ?? 0);
         const allPartners = Array.isArray(appointmentData?.sales_partners) ? appointmentData.sales_partners : [];
         const sessPartners = allPartners
           .map((sp, idx) => ({ ...sp, _idx: idx }))
-          .filter((sp) => Number(sp.session_id) === Number(sessId));
-        const commRupees = (sessFee * (parseFloat(commissionPct) || 0)) / 100;
+          .filter((sp) => Number(sp.session_id) === Number(sessId) && sp.partner_type !== 'none' && !sp.no_commission);
 
         return (
           <div className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
             <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-200">
               <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wide">
-                    Staff&apos;s Commission &mdash;{' '}
-                    {isCounselling
-                      ? `Counselling #${commissionModalSession.session_number}`
-                      : `Slot #${commissionModalSession.status === 'completed'
-                          ? (commissionModalSession.slot_number || commissionModalSession.session_number)
-                          : getSessionSlotContext(commissionModalSession, appointmentData).bookedSlot}`}
-                  </h3>
-                  {/* <p className="text-xs text-slate-500 mt-0.5">
-                    {commissionModalSession.treatment_details || commissionModalSession.service?.name} (₹{sessFee.toLocaleString('en-IN', { minimumFractionDigits: 2 })})
-                  </p> */}
-                </div>
+                <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wide">
+                  Staff&apos;s Commission &mdash; Counselling #{commissionModalSession.session_number}
+                </h3>
                 <button
                   type="button"
                   onClick={() => setCommissionModalSession(null)}
@@ -1434,9 +1380,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                           .filter(
                             (st) =>
                               !sessPartners.some(
-                                (sp) =>
-                                  Number(sp.partner_id || sp.staff_id || 0) === Number(st.id) ||
-                                  (sp.name && st.name && sp.name.trim().toLowerCase() === st.name.trim().toLowerCase())
+                                (sp) => Number(sp.partner_id || sp.staff_id || 0) === Number(st.id)
                               )
                           )
                           .map((st) => (
@@ -1464,12 +1408,8 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                         disabled={isSavingCommission || !selectedCommStaffId}
                         onClick={async () => {
                           const pct = parseFloat(commissionPct) || 0;
-                          if (pct < 1) {
-                            setCommissionError('Please enter at least 1% commission.');
-                            return;
-                          }
-                          if (pct > 100) {
-                            setCommissionError('Commission percentage cannot exceed 100%.');
+                          if (pct < 1 || pct > 100) {
+                            setCommissionError('Commission percentage must be between 1 and 100.');
                             return;
                           }
                           setCommissionError('');

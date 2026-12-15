@@ -51,9 +51,13 @@ class StaffBizCommissionController extends Controller
             fn ($sp) => (int) ($sp['session_id'] ?? 0) === (int) $ses->id
         ));
 
-        if (! empty($sessionPartners)) {
+        $effectivePartners = ! empty($sessionPartners)
+            ? $sessionPartners
+            : array_values(array_filter($partners, fn ($sp) => ($sp['session_id'] ?? null) === null));
+
+        if (! empty($effectivePartners)) {
             $shares = [];
-            foreach ($sessionPartners as $sp) {
+            foreach ($effectivePartners as $sp) {
                 if (($sp['partner_type'] ?? 'staff') !== 'staff' || empty($sp['partner_id'])) {
                     continue;
                 }

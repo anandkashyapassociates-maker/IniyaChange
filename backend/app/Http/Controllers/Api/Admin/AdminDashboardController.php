@@ -526,12 +526,15 @@ class AdminDashboardController extends Controller
                     $partners,
                     fn ($sp) => (int) ($sp['session_id'] ?? 0) === (int) $cs->id
                 ));
+                $effectivePartners = ! empty($sessionPartners)
+                    ? $sessionPartners
+                    : array_values(array_filter($partners, fn ($sp) => ($sp['session_id'] ?? null) === null));
 
                 $myVol = 0.0;
                 $countsForMe = false;
-                if (! empty($sessionPartners)) {
-                    foreach ($sessionPartners as $sp) {
-                        if (($sp['partner_type'] ?? 'staff') !== 'staff' || (int) ($sp['partner_id'] ?? 0) !== (int) $adminId) {
+                if (! empty($effectivePartners)) {
+                    foreach ($effectivePartners as $sp) {
+                        if (($sp['partner_type'] ?? 'staff') !== 'staff' || ! empty($sp['no_commission']) || (int) ($sp['partner_id'] ?? 0) !== (int) $adminId) {
                             continue;
                         }
                         $pct = (float) ($sp['service_percentage'] ?? $sp['percentage'] ?? 0);
@@ -1057,11 +1060,12 @@ class AdminDashboardController extends Controller
                         ? $spSes->masterAppointment->sales_partners
                         : [];
                     $slotVol = $this->resolveSessionBusinessVolume($spSes);
-                    foreach ($spList as $sp) {
-                        if ((int) ($sp['session_id'] ?? 0) !== (int) $spSes->id) {
-                            continue;
-                        }
-                        if (($sp['partner_type'] ?? 'staff') !== 'staff' || (int) ($sp['partner_id'] ?? 0) !== (int) $staffId) {
+                    $sessSpecific = array_values(array_filter($spList, fn ($sp) => (int) ($sp['session_id'] ?? 0) === (int) $spSes->id));
+                    $effectiveSp = ! empty($sessSpecific)
+                        ? $sessSpecific
+                        : array_values(array_filter($spList, fn ($sp) => ($sp['session_id'] ?? null) === null));
+                    foreach ($effectiveSp as $sp) {
+                        if (($sp['partner_type'] ?? 'staff') !== 'staff' || ! empty($sp['no_commission']) || (int) ($sp['partner_id'] ?? 0) !== (int) $staffId) {
                             continue;
                         }
                         $pct = (float) ($sp['service_percentage'] ?? $sp['percentage'] ?? 0);

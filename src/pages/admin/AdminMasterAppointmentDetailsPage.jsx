@@ -795,12 +795,7 @@ export default function AdminMasterAppointmentDetailsPage() {
 
         const getSessionLabelById = (sid) => {
           if (!sid) {
-            if (sessions.length > 0) {
-              const latest = [...sessions].sort((a, b) => Number(b.session_number || 0) - Number(a.session_number || 0))[0];
-              const latestName = latest.service?.name || latest.treatment_details || `Session #${latest.session_number}`;
-              return `#${latest.session_number} — ${latestName}`;
-            }
-            return 'All Services';
+            return 'Package-Wide (All Services)';
           }
           const sess = sessions.find((s) => Number(s.id) === Number(sid));
           if (!sess) return `Session #${sid}`;
@@ -811,6 +806,20 @@ export default function AdminMasterAppointmentDetailsPage() {
         const partnerMap = new Map();
         savedPartners.forEach((sp) => {
           const sid = sp.session_id ? Number(sp.session_id) : 0;
+          if (sp.partner_type === 'none' || sp.no_commission) {
+            partnerMap.set(`none:${sid}`, {
+              key: `none:${sid}`,
+              sessionId: sid,
+              staffKey: null,
+              serviceLabel: getSessionLabelById(sp.session_id),
+              name: 'No Staff Commission',
+              code: '',
+              pct: 0,
+              totalComm: 0,
+              paidComm: 0,
+            });
+            return;
+          }
           const key = `${sid}:${sp.partner_type || 'staff'}:${sp.partner_id}`;
           const pct = Number(sp.service_percentage ?? sp.percentage ?? 0);
           const baseFee = getSessionFeeById(sp.session_id);
@@ -857,9 +866,6 @@ export default function AdminMasterAppointmentDetailsPage() {
             }
             const entry = partnerMap.get(key);
             entry.paidComm = Number((entry.paidComm + Number(c.commission_amount || 0)).toFixed(2));
-            if (entry.sessionId === 0 && entry.paidComm > 0) {
-              entry.totalComm = entry.paidComm;
-            }
           });
         });
 
@@ -867,7 +873,7 @@ export default function AdminMasterAppointmentDetailsPage() {
         sessions.forEach((s) => {
           if (s.status !== 'completed') return;
           const hasEntry = Array.from(partnerMap.values()).some((r) => {
-            if (Number(r.sessionId) === Number(s.id)) return true;
+            if (Number(r.sessionId) === 0 || Number(r.sessionId) === Number(s.id)) return true;
             const rSess = sessions.find((xs) => Number(xs.id) === Number(r.sessionId));
             if (!rSess) return false;
             if (s.master_appointment_service_id && rSess.master_appointment_service_id) {

@@ -924,8 +924,16 @@ class MasterAppointmentController extends Controller
     {
         $masterAppointment = MasterAppointment::findOrFail($id);
 
+        if ($masterAppointment->payments()->exists()) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Commission configuration is locked once the first payment has been recorded.',
+            ], 422);
+        }
+
         $validated = $request->validate([
             'session_id' => ['nullable', 'integer'],
+            'apply_to_all' => ['nullable', 'boolean'],
             'partner_type' => ['required', 'string', 'in:sales_team,staff'],
             'partner_id' => ['required', 'integer', 'min:1'],
             'name' => ['nullable', 'string', 'max:255'],
@@ -935,44 +943,103 @@ class MasterAppointmentController extends Controller
         ]);
 
         $partners = is_array($masterAppointment->sales_partners) ? $masterAppointment->sales_partners : [];
+        $applyToAll = $request->boolean('apply_to_all');
         $reqSessionId = isset($validated['session_id']) ? (int) $validated['session_id'] : null;
 
-        // Prevent duplicate partner (per session)
-        foreach ($partners as $existing) {
-            $existingSessionId = isset($existing['session_id']) ? (int) $existing['session_id'] : null;
-            if (
-                $existingSessionId === $reqSessionId
-                && ($existing['partner_type'] ?? null) === $validated['partner_type']
-                && (int) ($existing['partner_id'] ?? 0) === (int) $validated['partner_id']
-            ) {
-                return response()->json([
-                    'status' => false,
-                    'message' => 'This partner is already added for this service.',
-                ], 422);
+        if ($applyToAll) {
+            $targetSessionIds = $masterAppointment->sessions()
+                ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
+                ->pluck('id')
+                ->map(fn ($sid) => (int) $sid)
+                ->values()
+                ->all();
+            if (empty($targetSessionIds)) {
+                $targetSessionIds = [$reqSessionId];
             }
+        } else {
+            $targetSessionIds = [$reqSessionId];
         }
 
-        // Prevent total commission > 100% (per session)
         $newPct = round((float) ($validated['service_percentage'] ?? 0), 2);
-        $existingPctSum = collect($partners)
-            ->filter(fn ($p) => (isset($p['session_id']) ? (int) $p['session_id'] : null) === $reqSessionId)
-            ->sum(fn ($p) => (float) ($p['service_percentage'] ?? 0));
-        if ($existingPctSum + $newPct > 100) {
+        $newProdPct = round((float) ($validated['product_percentage'] ?? 0), 2);
+
+        // Validate across all target sessions before mutating
+        $sessionsAdded = 0;
+        foreach ($targetSessionIds as $targetSid) {
+            $alreadyExists = collect($partners)->contains(function ($existing) use ($targetSid, $validated) {
+                $existingSid = isset($existing['session_id']) ? (int) $existing['session_id'] : null;
+
+                return $existingSid === $targetSid
+                    && ($existing['partner_type'] ?? null) === $validated['partner_type']
+                    && (int) ($existing['partner_id'] ?? 0) === (int) $validated['partner_id'];
+            });
+
+            if ($alreadyExists) {
+                if (! $applyToAll) {
+                    return response()->json([
+                        'status' => false,
+                        'message' => 'This partner is already added for this service.',
+                    ], 422);
+                }
+                continue;
+            }
+
+            $existingPctSum = collect($partners)
+                ->filter(function ($p) use ($targetSid) {
+                    $sid = isset($p['session_id']) ? (int) $p['session_id'] : null;
+
+                    return $sid === $targetSid
+                        && ($p['partner_type'] ?? null) !== 'none'
+                        && empty($p['no_commission']);
+                })
+                ->sum(fn ($p) => (float) ($p['service_percentage'] ?? 0));
+
+            if ($existingPctSum + $newPct > 100) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Total commission cannot exceed 100% for this service.',
+                ], 422);
+            }
+            $sessionsAdded++;
+        }
+
+        if ($applyToAll && $sessionsAdded === 0) {
             return response()->json([
                 'status' => false,
-                'message' => 'Total commission cannot exceed 100% for this service.',
+                'message' => 'This partner is already added for all services in this package.',
             ], 422);
         }
 
-        $partners[] = [
-            'session_id' => $reqSessionId,
-            'partner_type' => $validated['partner_type'],
-            'partner_id' => (int) $validated['partner_id'],
-            'name' => $validated['name'] ?? null,
-            'code' => $validated['code'] ?? null,
-            'service_percentage' => $newPct,
-            'product_percentage' => round((float) ($validated['product_percentage'] ?? 0), 2),
-        ];
+        // Remove any "no_commission" / "none" placeholder for target sessions, then append partner
+        $partners = array_values(array_filter($partners, function ($existing) use ($targetSessionIds) {
+            $existingSid = isset($existing['session_id']) ? (int) $existing['session_id'] : null;
+            $isNoneMarker = ($existing['partner_type'] ?? null) === 'none' || ! empty($existing['no_commission']);
+
+            return ! ($isNoneMarker && in_array($existingSid, $targetSessionIds, true));
+        }));
+
+        foreach ($targetSessionIds as $targetSid) {
+            $alreadyExists = collect($partners)->contains(function ($existing) use ($targetSid, $validated) {
+                $existingSid = isset($existing['session_id']) ? (int) $existing['session_id'] : null;
+
+                return $existingSid === $targetSid
+                    && ($existing['partner_type'] ?? null) === $validated['partner_type']
+                    && (int) ($existing['partner_id'] ?? 0) === (int) $validated['partner_id'];
+            });
+            if ($alreadyExists) {
+                continue;
+            }
+
+            $partners[] = [
+                'session_id' => $targetSid,
+                'partner_type' => $validated['partner_type'],
+                'partner_id' => (int) $validated['partner_id'],
+                'name' => $validated['name'] ?? null,
+                'code' => $validated['code'] ?? null,
+                'service_percentage' => $newPct,
+                'product_percentage' => $newProdPct,
+            ];
+        }
 
         $masterAppointment->sales_partners = array_values($partners);
         $masterAppointment->save();
@@ -984,9 +1051,79 @@ class MasterAppointmentController extends Controller
         ]);
     }
 
+    public function setNoCommission(Request $request, int $id): JsonResponse
+    {
+        $masterAppointment = MasterAppointment::findOrFail($id);
+
+        if ($masterAppointment->payments()->exists()) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Commission configuration is locked once the first payment has been recorded.',
+            ], 422);
+        }
+
+        $validated = $request->validate([
+            'session_id' => ['nullable', 'integer'],
+            'apply_to_all' => ['nullable', 'boolean'],
+        ]);
+
+        $applyToAll = $request->boolean('apply_to_all');
+        $reqSessionId = isset($validated['session_id']) ? (int) $validated['session_id'] : null;
+
+        if ($applyToAll) {
+            $targetSessionIds = $masterAppointment->sessions()
+                ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
+                ->pluck('id')
+                ->map(fn ($sid) => (int) $sid)
+                ->values()
+                ->all();
+            if (empty($targetSessionIds)) {
+                $targetSessionIds = [$reqSessionId];
+            }
+        } else {
+            $targetSessionIds = [$reqSessionId];
+        }
+
+        $partners = is_array($masterAppointment->sales_partners) ? $masterAppointment->sales_partners : [];
+        $partners = array_values(array_filter($partners, function ($existing) use ($targetSessionIds) {
+            $existingSid = isset($existing['session_id']) ? (int) $existing['session_id'] : null;
+
+            return ! in_array($existingSid, $targetSessionIds, true);
+        }));
+
+        foreach ($targetSessionIds as $targetSid) {
+            $partners[] = [
+                'session_id' => $targetSid,
+                'partner_type' => 'none',
+                'partner_id' => 0,
+                'no_commission' => true,
+                'name' => "No Staff's Commission",
+                'code' => null,
+                'service_percentage' => 0,
+                'product_percentage' => 0,
+            ];
+        }
+
+        $masterAppointment->sales_partners = array_values($partners);
+        $masterAppointment->save();
+
+        return response()->json([
+            'status' => true,
+            'message' => 'No commission saved successfully.',
+            'data' => $masterAppointment->sales_partners,
+        ]);
+    }
+
     public function removeSalesPartner(Request $request, int $id, int $index): JsonResponse
     {
         $masterAppointment = MasterAppointment::findOrFail($id);
+
+        if ($masterAppointment->payments()->exists()) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Commission configuration is locked once the first payment has been recorded.',
+            ], 422);
+        }
 
         $partners = is_array($masterAppointment->sales_partners) ? $masterAppointment->sales_partners : [];
         if (array_key_exists($index, $partners)) {
@@ -1095,6 +1232,12 @@ class MasterAppointmentController extends Controller
         $hasSplitFields = $request->hasAny(['service_amount', 'product_amount', 'service_discount', 'product_discount']);
         if (! $hasSplitFields && isset($validated['amount'])) {
             $legacyAmt = round((float) $validated['amount'], 2);
+            $totalBalanceBefore = round($serviceBalanceBefore + $productBalanceBefore, 2);
+            if ($legacyAmt > ($totalBalanceBefore + 0.01)) {
+                return response()->json([
+                    'message' => 'Payment amount (₹' . number_format($legacyAmt, 2) . ') exceeds the remaining balance of ₹' . number_format($totalBalanceBefore, 2) . '.',
+                ], 422);
+            }
             $serviceAmount = min($legacyAmt, $serviceBalanceBefore);
             $productAmount = round(max(0.0, $legacyAmt - $serviceAmount), 2);
             $serviceDiscount = 0.0;
@@ -1174,7 +1317,7 @@ class MasterAppointmentController extends Controller
             $allocations = [];
             $sessionThisPaymentMap = [];
 
-            foreach ($sessions->where('status', 'completed') as $session) {
+            foreach ($sessions->where('status', '!=', AppointmentSession::STATUS_CANCELLED) as $session) {
                 $fee = (float) ($session->consultation_fee ?? $session->service?->price ?? 0.0);
                 $prevSessPaid = (float) ($session->payment_amount ?? 0.0);
                 $allocatedForThisSession = min($unallocatedService, $fee);
@@ -1219,15 +1362,26 @@ class MasterAppointmentController extends Controller
                 $ap->saveQuietly();
             }
 
-            // Commission distribution on payment collection disabled (Biz Volume is credited on slot completion)
-            $salesPartnerCommissions = [];
+            // Lock & apply the first-time commission ratio across all remaining installment payments
+            $hasPreviousPayments = $master->payments()->exists();
+            $storedPartners = is_array($master->sales_partners) ? $master->sales_partners : [];
 
-            if (false) {
-            $effectivePartners = ! empty($validated['sales_partners'])
-                ? $validated['sales_partners']
-                : ($masterAppointment->sales_partners ?? []);
+            if ($hasPreviousPayments) {
+                $effectivePartners = $storedPartners;
+            } elseif (! empty($storedPartners)) {
+                $effectivePartners = $storedPartners;
+            } elseif (! empty($validated['sales_partners'])) {
+                $effectivePartners = array_values($validated['sales_partners']);
+                $master->sales_partners = $effectivePartners;
+                $master->saveQuietly();
+            } else {
+                $effectivePartners = [];
+            }
 
             $salesPartnerCommissions = collect($effectivePartners)
+                ->filter(fn (array $sp) => ($sp['partner_type'] ?? null) !== 'none'
+                    && empty($sp['no_commission'])
+                    && ! empty($sp['partner_id']))
                 ->map(function (array $sp) use ($serviceAmount, $productAmount, $sessionThisPaymentMap) {
                     $servicePct = round((float) ($sp['service_percentage'] ?? $sp['percentage'] ?? 0), 2);
                     $productPct = round((float) ($sp['product_percentage'] ?? 0), 2);
@@ -1253,7 +1407,6 @@ class MasterAppointmentController extends Controller
                 })
                 ->values()
                 ->all();
-            }
 
             $receiptNumber = AppointmentPayment::generateReceiptNumber($paymentDate);
 

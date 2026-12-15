@@ -237,4 +237,148 @@ class AppointmentPaymentTest extends TestCase
         $res->assertStatus(422)
             ->assertJsonPath('message', 'Payment amount (₹2,500.00) exceeds the remaining balance of ₹2,000.00.');
     }
+
+    /**
+     * Test that configuring commission on Collect Payment locks on 1st payment
+     * and automatically applies the same ratio to remaining installment payments.
+     */
+    public function test_first_payment_commission_ratio_locks_and_reapplies_to_remaining_installments(): void
+    {
+        $mapt = MasterAppointment::create([
+            'appointment_number' => 'MAPT-20261215-0010',
+            'customer_id' => $this->customer->id,
+            'sales_team_id' => $this->salesMember->id,
+            'appointment_date' => now()->toDateString(),
+            'appointment_fees' => 10000.00,
+            'admin_id' => $this->admin->id,
+        ]);
+
+        $session1 = AppointmentSession::create([
+            'master_appointment_id' => $mapt->id,
+            'session_number' => 1,
+            'treatment_details' => 'Laser Peel',
+            'consultation_fee' => 6000.00,
+            'staff_id' => $this->staff->id,
+            'session_date' => now()->toDateString(),
+            'session_time' => '10:00 AM',
+            'status' => AppointmentSession::STATUS_PENDING,
+        ]);
+
+        $session2 = AppointmentSession::create([
+            'master_appointment_id' => $mapt->id,
+            'session_number' => 2,
+            'treatment_details' => 'PRP Booster',
+            'consultation_fee' => 4000.00,
+            'staff_id' => $this->staff->id,
+            'session_date' => now()->addDays(7)->toDateString(),
+            'session_time' => '11:00 AM',
+            'status' => AppointmentSession::STATUS_PENDING,
+        ]);
+
+        // Set 20% overall package-wide staff commission (session_id = null) before 1st payment
+        // Package total = ₹10,000; 1st payment = ₹2,000; remaining balance = ₹8,000
+        $this->withHeader('Authorization', 'Bearer ' . $this->adminToken)
+            ->postJson("/api/admin/master-appointments/{$mapt->id}/sales-partners", [
+                'session_id' => null,
+                'partner_type' => 'staff',
+                'partner_id' => $this->staff->id,
+                'name' => $this->staff->name,
+                'code' => $this->staff->staff_code,
+                'service_percentage' => 20,
+                'product_percentage' => 0,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('status', true);
+
+        // 1st partial payment: ₹2,000 at 20% package commission = ₹400
+        $pay1 = $this->withHeader('Authorization', 'Bearer ' . $this->adminToken)
+            ->postJson("/api/admin/master-appointments/{$mapt->id}/payments", [
+                'service_amount' => 2000.00,
+                'product_amount' => 0,
+                'service_discount' => 0,
+                'product_discount' => 0,
+                'payment_mode' => 'cash',
+            ]);
+
+        $pay1->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('payment.balance_remaining', '8000.00')
+            ->assertJsonCount(1, 'payment.sales_partner_commissions')
+            ->assertJsonPath('payment.sales_partner_commissions.0.session_id', null)
+            ->assertJsonPath('payment.sales_partner_commissions.0.service_percentage', 20)
+            ->assertJsonPath('payment.sales_partner_commissions.0.commission_amount', 400);
+
+        // Mutating commission after 1st payment must be locked
+        $this->withHeader('Authorization', 'Bearer ' . $this->adminToken)
+            ->postJson("/api/admin/master-appointments/{$mapt->id}/sales-partners", [
+                'session_id' => null,
+                'partner_type' => 'staff',
+                'partner_id' => $this->staff->id,
+                'service_percentage' => 50,
+            ])
+            ->assertStatus(422);
+
+        $this->withHeader('Authorization', 'Bearer ' . $this->adminToken)
+            ->postJson("/api/admin/master-appointments/{$mapt->id}/no-commission", [
+                'session_id' => null,
+            ])
+            ->assertStatus(422);
+
+        $this->withHeader('Authorization', 'Bearer ' . $this->adminToken)
+            ->deleteJson("/api/admin/master-appointments/{$mapt->id}/sales-partners/0")
+            ->assertStatus(422);
+
+        // Remaining installment payment: ₹8,000 automatically uses the locked 20% = ₹1,600
+        $pay2 = $this->withHeader('Authorization', 'Bearer ' . $this->adminToken)
+            ->postJson("/api/admin/master-appointments/{$mapt->id}/payments", [
+                'service_amount' => 8000.00,
+                'product_amount' => 0,
+                'service_discount' => 0,
+                'product_discount' => 0,
+                'payment_mode' => 'upi',
+            ]);
+
+        $pay2->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('payment.balance_remaining', '0.00')
+            ->assertJsonCount(1, 'payment.sales_partner_commissions')
+            ->assertJsonPath('payment.sales_partner_commissions.0.session_id', null)
+            ->assertJsonPath('payment.sales_partner_commissions.0.service_percentage', 20)
+            ->assertJsonPath('payment.sales_partner_commissions.0.commission_amount', 1600);
+    }
+
+    /**
+     * Test that Admin can update session status on Appointment Details without prior commission setup.
+     */
+    public function test_admin_can_complete_session_status_without_appointment_details_commission_gate(): void
+    {
+        $mapt = MasterAppointment::create([
+            'appointment_number' => 'MAPT-20261215-0011',
+            'customer_id' => $this->customer->id,
+            'sales_team_id' => $this->salesMember->id,
+            'appointment_date' => now()->toDateString(),
+            'appointment_fees' => 1500.00,
+            'admin_id' => $this->admin->id,
+        ]);
+
+        $session = AppointmentSession::create([
+            'master_appointment_id' => $mapt->id,
+            'session_number' => 1,
+            'treatment_details' => 'Follow Up',
+            'consultation_fee' => 1500.00,
+            'staff_id' => $this->staff->id,
+            'session_date' => now()->toDateString(),
+            'session_time' => '12:00 PM',
+            'status' => AppointmentSession::STATUS_PENDING,
+        ]);
+
+        $res = $this->withHeader('Authorization', 'Bearer ' . $this->adminToken)
+            ->patchJson("/api/admin/my-appointments/{$session->id}/status", [
+                'status' => AppointmentSession::STATUS_COMPLETED,
+                'slot_number' => 1,
+            ]);
+
+        $res->assertStatus(200)
+            ->assertJsonPath('success', true);
+    }
 }
