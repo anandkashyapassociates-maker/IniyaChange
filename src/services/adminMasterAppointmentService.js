@@ -107,6 +107,10 @@ export const adminMasterAppointmentService = {
     return adminApi.post(`/admin/master-appointments/${masterId}/sales-partners`, data).then(r => r.data);
   },
 
+  setNoCommission(masterId, data) {
+    return adminApi.post(`/admin/master-appointments/${masterId}/no-commission`, data).then(r => r.data);
+  },
+
   removeSalesPartner(masterId, index) {
     return adminApi.delete(`/admin/master-appointments/${masterId}/sales-partners/${index}`).then(r => r.data);
   },
