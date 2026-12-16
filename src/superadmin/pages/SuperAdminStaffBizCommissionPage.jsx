@@ -22,13 +22,24 @@ export function SuperAdminStaffBizVolumeDetailPage() {
     [id, clinicId]
   );
 
+  const fetchPackageReceipt = useCallback(
+    async (masterId, paymentId = null) => {
+      const response = await superAdminApiClient.get(`/superadmin/reports/packages/${masterId}/receipt`, {
+        params: paymentId ? { payment_id: paymentId } : undefined,
+      });
+      return response.data;
+    },
+    []
+  );
+
   return (
     <StaffBizVolumeDetailView
       fetchDetails={fetchDetails}
+      fetchPackageReceipt={fetchPackageReceipt}
       isSelfView={false}
       backTo="/superadmin/reports/staff-biz-volume"
       initialType={searchParams.get('type') || 'all'}
-      initialPreset={searchParams.get('preset') || 'today'}
+      initialPreset={searchParams.get('preset') || 'all_time'}
       initialFromDate={searchParams.get('from_date') || ''}
       initialToDate={searchParams.get('to_date') || ''}
     />

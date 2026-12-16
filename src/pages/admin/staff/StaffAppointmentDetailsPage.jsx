@@ -28,10 +28,12 @@ import {
   Building2,
   Lock,
   Eye,
+  Printer,
 } from 'lucide-react';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 import staffAppointmentService from '../../../services/staffAppointmentService';
 import adminMasterAppointmentService from '../../../services/adminMasterAppointmentService';
+import AppointmentReceiptModal from '../../../components/admin/AppointmentReceiptModal';
 import { useToast } from '../../../context/ToastContext';
 import { getImageUrl } from '../../../utils/imageUrl';
 import { getSessionSlotContext } from '../../../utils/appointmentSlots';
@@ -94,6 +96,8 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
   // Status & Payment Modal state
   const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+  const [receiptModal, setReceiptModal] = useState({ isOpen: false, appointment: null });
+  const [isLoadingReceipt, setIsLoadingReceipt] = useState(false);
 
   // Form State inside Modal
   const [modalStatus, setModalStatus] = useState('completed');
@@ -344,6 +348,35 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
               <span>Status Finalized ({session.status === 'completed' ? 'Completed' : 'Cancelled'})</span>
             </div>
           ) : null}
+
+          {master?.id && (
+            <button
+              type="button"
+              disabled={isLoadingReceipt}
+              onClick={async () => {
+                setIsLoadingReceipt(true);
+                try {
+                  const res = isStaff
+                    ? await staffAppointmentService.getReceipt(master.id)
+                    : await adminMasterAppointmentService.getReceipt(master.id);
+                  const appt = res?.data?.appointment || null;
+                  if (appt) {
+                    setReceiptModal({ isOpen: true, appointment: appt });
+                  } else {
+                    toast.error('Invoice details could not be loaded.');
+                  }
+                } catch (err) {
+                  toast.error(err.response?.data?.message || 'Failed to load package invoice.');
+                } finally {
+                  setIsLoadingReceipt(false);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>{isLoadingReceipt ? 'Loading...' : isCounselling ? 'Invoice' : 'Package Invoice'}</span>
+            </button>
+          )}
 
           <button
             onClick={fetchDetails}
@@ -1494,6 +1527,14 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
           </div>
         );
       })()}
+
+      {/* Package / Appointment Invoice Modal */}
+      <AppointmentReceiptModal
+        isOpen={receiptModal.isOpen}
+        onClose={() => setReceiptModal({ isOpen: false, appointment: null })}
+        appointment={receiptModal.appointment}
+        type="master"
+      />
     </div>
   );
 }

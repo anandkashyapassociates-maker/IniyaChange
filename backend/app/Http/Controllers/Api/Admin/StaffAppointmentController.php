@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AppointmentSession;
+use App\Models\MasterAppointment;
 use App\Models\Staff;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -760,6 +761,83 @@ class StaffAppointmentController extends Controller
             'success' => true,
             'message' => 'Product removed and stock restored to inventory.',
             'used_products' => $session->used_products,
+        ]);
+    }
+
+    /**
+     * Get package / master appointment invoice payload for assigned/attributed Staff or Admin.
+     */
+    public function receipt(Request $request, string|int $id): JsonResponse
+    {
+        $user = $request->user();
+        $isAdmin = $user instanceof \App\Models\Admin;
+        if (! ($user instanceof Staff) && ! $isAdmin) {
+            return response()->json([
+                'message' => 'Access restricted to staff or admin members only.',
+            ], 403);
+        }
+
+        $master = MasterAppointment::with(MasterAppointment::receiptRelations())->find($id);
+        if (! $master) {
+            $sessionLookup = AppointmentSession::find($id);
+            if ($sessionLookup) {
+                $master = MasterAppointment::with(MasterAppointment::receiptRelations())
+                    ->find($sessionLookup->master_appointment_id);
+            }
+        }
+
+        if (! $master) {
+            return response()->json([
+                'message' => 'Package or appointment record not found.',
+            ], 404);
+        }
+
+        if ($isAdmin) {
+            if (! empty($user->clinic_id) && (int) $master->clinic_id !== (int) $user->clinic_id) {
+                return response()->json([
+                    'message' => 'Unauthorized: This package belongs to a different clinic branch.',
+                ], 403);
+            }
+        } else {
+            $staffId = (int) $user->id;
+            $hasSessionAccess = $master->sessions->contains(function ($s) use ($staffId) {
+                return (int) ($s->executed_by_staff_id ?: 0) === $staffId || (int) ($s->staff_id ?: 0) === $staffId;
+            });
+            $hasPackagePartnerAccess = collect($master->sales_partners ?? [])->contains(
+                fn ($sp) => ($sp['partner_type'] ?? null) === 'staff' && ! empty($sp['partner_id']) && (int) $sp['partner_id'] === $staffId && empty($sp['no_commission'])
+            );
+            $hasPaymentPartnerAccess = $master->payments->contains(function ($pmt) use ($staffId) {
+                return collect($pmt->sales_partner_commissions ?? [])->contains(
+                    fn ($sp) => ($sp['partner_type'] ?? null) === 'staff' && ! empty($sp['partner_id']) && (int) $sp['partner_id'] === $staffId
+                );
+            });
+
+            if (! $hasSessionAccess && ! $hasPackagePartnerAccess && ! $hasPaymentPartnerAccess) {
+                return response()->json([
+                    'message' => 'Unauthorized: You do not have access to this package invoice.',
+                ], 403);
+            }
+        }
+
+        if ($master->packageServices->isNotEmpty() || $master->sessions->isNotEmpty() || $master->products->isNotEmpty()) {
+            $master->recalculateFees();
+        }
+
+        $payment = null;
+        if ($paymentId = $request->input('payment_id')) {
+            $payment = \App\Models\AppointmentPayment::with('admin:id,name,email')
+                ->where('master_appointment_id', $master->id)
+                ->find($paymentId);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'receipt_number' => $payment?->receipt_number ?: ('RCP-M'.str_pad((string) $master->id, 5, '0', STR_PAD_LEFT)),
+                'receipt_date' => Carbon::now()->toIso8601String(),
+                'appointment' => $master,
+                'payment' => $payment,
+            ],
         ]);
     }
 }

@@ -859,23 +859,7 @@ class MasterAppointmentController extends Controller
      */
     public function receipt(Request $request, int $id): JsonResponse
     {
-        $master = MasterAppointment::with([
-            'clinic',
-            'customer',
-            'salesTeam',
-            'admin:id,name,email',
-            'payments.admin:id,name,email',
-            'sessions' => function ($q) {
-                $q->with([
-                    'staff',
-                    'executedBy',
-                    'inventoryProduct',
-                    'service.category.parent',
-                    'rescheduleHistories.oldStaff',
-                    'rescheduleHistories.newStaff',
-                ])->orderBy('session_number');
-            },
-        ])->findOrFail($id);
+        $master = MasterAppointment::with(MasterAppointment::receiptRelations())->findOrFail($id);
 
         $user = $request->user();
         if ($user && ! empty($user->clinic_id) && (int) $master->clinic_id !== (int) $user->clinic_id) {
@@ -884,15 +868,8 @@ class MasterAppointmentController extends Controller
             ], 403);
         }
 
-        if ($master->sessions->isNotEmpty()) {
-            $computedFee = $master->sessions->reduce(function ($sum, $s) {
-                $price = $s->consultation_fee ?? $s->service?->price ?? $s->payment_amount ?? 0;
-                return $sum + (float) $price;
-            }, 0.0);
-            if ($computedFee > 0 && abs((float) $master->appointment_fees - $computedFee) > 0.001) {
-                $master->appointment_fees = $computedFee;
-                $master->saveQuietly();
-            }
+        if ($master->packageServices->isNotEmpty() || $master->sessions->isNotEmpty() || $master->products->isNotEmpty()) {
+            $master->recalculateFees();
         }
 
         $admin = $request->user();
@@ -906,12 +883,20 @@ class MasterAppointmentController extends Controller
             );
         }
 
+        $payment = null;
+        if ($paymentId = $request->input('payment_id')) {
+            $payment = AppointmentPayment::with('admin:id,name,email')
+                ->where('master_appointment_id', $master->id)
+                ->find($paymentId);
+        }
+
         return response()->json([
             'success' => true,
             'data' => [
-                'receipt_number' => 'RCP-M'.str_pad((string) $master->id, 5, '0', STR_PAD_LEFT),
+                'receipt_number' => $payment?->receipt_number ?: ('RCP-M'.str_pad((string) $master->id, 5, '0', STR_PAD_LEFT)),
                 'receipt_date' => Carbon::now()->toIso8601String(),
                 'appointment' => $master,
+                'payment' => $payment,
             ],
         ]);
     }
@@ -1463,23 +1448,7 @@ class MasterAppointmentController extends Controller
             );
         }
 
-        $freshMaster = $master->fresh([
-            'clinic',
-            'customer',
-            'salesTeam',
-            'admin:id,name,email',
-            'payments.admin:id,name,email',
-            'products.product.category:id,name,slug',
-            'products.product.brand:id,name',
-            'sessions' => function ($q) {
-                $q->with([
-                    'staff',
-                    'executedBy',
-                    'inventoryProduct',
-                    'service.category.parent',
-                ])->orderBy('session_number');
-            },
-        ]);
+        $freshMaster = $master->fresh(MasterAppointment::receiptRelations());
 
         return response()->json([
             'success' => true,
@@ -1522,22 +1491,7 @@ class MasterAppointmentController extends Controller
      */
     public function getPaymentReceipt(Request $request, int $id, int $paymentId): JsonResponse
     {
-        $master = MasterAppointment::with([
-            'clinic',
-            'customer',
-            'salesTeam',
-            'admin:id,name,email',
-            'payments.admin:id,name,email',
-            'products.product.category:id,name,slug',
-            'products.product.brand:id,name',
-            'sessions' => function ($q) {
-                $q->with([
-                    'staff',
-                    'executedBy',
-                    'service.category.parent',
-                ])->orderBy('session_number');
-            },
-        ])->findOrFail($id);
+        $master = MasterAppointment::with(MasterAppointment::receiptRelations())->findOrFail($id);
 
         $payment = AppointmentPayment::with('admin:id,name,email')
             ->where('master_appointment_id', $master->id)
@@ -1683,23 +1637,7 @@ class MasterAppointmentController extends Controller
             ]);
         });
 
-        $freshMaster = $master->fresh([
-            'clinic',
-            'customer',
-            'salesTeam',
-            'admin:id,name,email',
-            'payments.admin:id,name,email',
-            'products.product.category:id,name,slug',
-            'products.product.brand:id,name',
-            'sessions' => function ($q) {
-                $q->with([
-                    'staff',
-                    'executedBy',
-                    'inventoryProduct',
-                    'service.category.parent',
-                ])->orderBy('session_number');
-            },
-        ]);
+        $freshMaster = $master->fresh(MasterAppointment::receiptRelations());
 
         return response()->json([
             'success' => true,
@@ -1752,23 +1690,7 @@ class MasterAppointmentController extends Controller
             $item->delete();
         });
 
-        $freshMaster = $master->fresh([
-            'clinic',
-            'customer',
-            'salesTeam',
-            'admin:id,name,email',
-            'payments.admin:id,name,email',
-            'products.product.category:id,name,slug',
-            'products.product.brand:id,name',
-            'sessions' => function ($q) {
-                $q->with([
-                    'staff',
-                    'executedBy',
-                    'inventoryProduct',
-                    'service.category.parent',
-                ])->orderBy('session_number');
-            },
-        ]);
+        $freshMaster = $master->fresh(MasterAppointment::receiptRelations());
 
         return response()->json([
             'success' => true,

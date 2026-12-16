@@ -176,18 +176,41 @@ class StaffBizCommissionTest extends TestCase
             'status' => AppointmentSession::STATUS_PENDING,
         ]);
 
-        // Upfront package payment (amount = 10000) with 10% partner commission = 1000.
-        // Because only 2 of 5 slots (4000) are completed, only 40% share (400) counts toward completed commission!
-        AppointmentPayment::create([
+        // Installment package payments: ₹3,000 yesterday (10% = ₹300) + ₹7,000 today (10% = ₹700)
+        // Total Biz Volume = ₹1,000 across 2 per-payment rows; Today Biz Volume = ₹700
+        $pmt1 = AppointmentPayment::create([
             'receipt_number' => 'RCP-BC-0001',
             'master_appointment_id' => $master->id,
             'admin_id' => $adminA->id,
-            'amount' => 10000.00,
-            'service_amount' => 10000.00,
+            'amount' => 3000.00,
+            'service_amount' => 3000.00,
+            'payment_date' => $yesterdayStr,
+            'payment_mode' => 'cash',
+            'total_appointment_fees' => 10000.00,
+            'previous_paid_amount' => 0.00,
+            'current_paid_amount' => 3000.00,
+            'balance_remaining' => 7000.00,
+            'sales_partner_commissions' => [
+                [
+                    'partner_type' => 'staff',
+                    'partner_id' => $staffA->id,
+                    'service_percentage' => 10,
+                    'service_commission_amount' => 300.00,
+                    'commission_amount' => 300.00,
+                ],
+            ],
+        ]);
+
+        $pmt2 = AppointmentPayment::create([
+            'receipt_number' => 'RCP-BC-0002',
+            'master_appointment_id' => $master->id,
+            'admin_id' => $adminA->id,
+            'amount' => 7000.00,
+            'service_amount' => 7000.00,
             'payment_date' => $todayStr,
             'payment_mode' => 'upi',
             'total_appointment_fees' => 10000.00,
-            'previous_paid_amount' => 0.00,
+            'previous_paid_amount' => 3000.00,
             'current_paid_amount' => 10000.00,
             'balance_remaining' => 0.00,
             'sales_partner_commissions' => [
@@ -195,8 +218,8 @@ class StaffBizCommissionTest extends TestCase
                     'partner_type' => 'staff',
                     'partner_id' => $staffA->id,
                     'service_percentage' => 10,
-                    'service_commission_amount' => 1000.00,
-                    'commission_amount' => 1000.00,
+                    'service_commission_amount' => 700.00,
+                    'commission_amount' => 700.00,
                 ],
             ],
         ]);
@@ -228,14 +251,14 @@ class StaffBizCommissionTest extends TestCase
             ],
         ]);
 
-        // Paid payout = 200 (due commission = (500 + 400) - 200 = 700, commission_percentage = 900/4000 = 22.5%)
+        // Paid payout = 200 (earned package payment commission = 1000, paid = 200, due = 800)
         Payout::create([
             'payout_number' => 'PAY-BC-0001',
             'payout_type' => Payout::TYPE_STAFF,
             'staff_id' => $staffA->id,
-            'total_amount' => 900.00,
+            'total_amount' => 1000.00,
             'paid_amount' => 200.00,
-            'balance_amount' => 700.00,
+            'balance_amount' => 800.00,
             'amount' => 200.00,
             'payout_date' => $todayStr,
             'account_type' => Payout::ACCOUNT_BANK,
@@ -246,52 +269,71 @@ class StaffBizCommissionTest extends TestCase
         Sanctum::actingAs($staffA, ['role:staff']);
         $this->getJson('/api/admin/clinic-management/staff-biz-commission')->assertStatus(403);
 
-        // Verify admin sees only their clinic's staff & accurate biz volume / completed commission / due
+        // Verify admin sees only their clinic's staff & package-payment-wise biz volume / commission
         Sanctum::actingAs($adminA, ['role:admin']);
         $res = $this->getJson('/api/admin/clinic-management/staff-biz-commission');
 
         $res->assertStatus(200)
             ->assertJsonPath('summary.total_staff', 1)
-            ->assertJsonPath('summary.total_biz_volume', 4000)
-            ->assertJsonPath('summary.today_biz_volume', 2000)
+            ->assertJsonPath('summary.total_paid_packages', 1)
+            ->assertJsonPath('summary.total_biz_volume', 1000)
+            ->assertJsonPath('summary.today_biz_volume', 700)
             ->assertJsonPath('summary.total_retail_volume', 3500)
             ->assertJsonPath('summary.today_retail_volume', 3500)
             ->assertJsonPath('summary.total_retail_sales', 1)
-            ->assertJsonPath('summary.total_commission', 900)
+            ->assertJsonPath('summary.total_commission', 1000)
             ->assertJsonPath('summary.paid_commission', 200)
-            ->assertJsonPath('summary.due_commission', 700)
+            ->assertJsonPath('summary.due_commission', 800)
             ->assertJsonPath('staff.data.0.id', $staffA->id)
-            ->assertJsonPath('staff.data.0.completed_slots_count', 2)
+            ->assertJsonPath('staff.data.0.paid_packages_count', 1)
             ->assertJsonPath('staff.data.0.pending_slots_count', 1)
-            ->assertJsonPath('staff.data.0.total_biz_volume', 4000)
+            ->assertJsonPath('staff.data.0.total_biz_volume', 1000)
+            ->assertJsonPath('staff.data.0.today_biz_volume', 700)
             ->assertJsonPath('staff.data.0.retail_product_volume', 3500)
             ->assertJsonPath('staff.data.0.retail_sales_count', 1)
-            ->assertJsonPath('staff.data.0.commission_percentage', 22.5)
-            ->assertJsonPath('staff.data.0.due_commission', 700);
+            ->assertJsonPath('staff.data.0.due_commission', 800);
 
-        // Verify detail endpoint works for own clinic staff and forbids other clinic staff
+        // Verify detail endpoint returns 2 package payment rows + 1 retail row = 3 rows
         $detailRes = $this->getJson("/api/admin/clinic-management/staff-biz-commission/{$staffA->id}");
         $detailRes->assertStatus(200)
-            ->assertJsonPath('staff.total_biz_volume', 4000)
-            ->assertJsonPath('staff.due_commission', 700)
-            ->assertJsonCount(2, 'completed_sessions');
+            ->assertJsonPath('staff.total_biz_volume', 1000)
+            ->assertJsonPath('staff.due_commission', 800)
+            ->assertJsonCount(3, 'records.data');
 
         $this->getJson("/api/admin/clinic-management/staff-biz-commission/{$staffB->id}")
             ->assertStatus(403);
 
-        // Verify Staff personal endpoint returns logged-in staff's completed service + retail records and forbids Admin
+        // Verify Admin invoice endpoint preserves full package fee (₹10,000) & supports ?payment_id=
+        $this->getJson("/api/admin/master-appointments/{$master->id}/receipt?payment_id={$pmt1->id}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.appointment.appointment_fees', '10000.00')
+            ->assertJsonPath('data.payment.receipt_number', 'RCP-BC-0001')
+            ->assertJsonPath('data.payment.amount', '3000.00');
+
+        // Verify Staff personal endpoint returns logged-in staff's payment-wise package + retail records and forbids Admin
         $this->getJson('/api/admin/my-biz-commission')->assertStatus(403);
 
         Sanctum::actingAs($staffA, ['role:staff']);
         $myRes = $this->getJson('/api/admin/my-biz-commission');
         $myRes->assertStatus(200)
             ->assertJsonPath('staff.id', $staffA->id)
-            ->assertJsonPath('staff.total_biz_volume', 4000)
-            ->assertJsonPath('staff.today_biz_volume', 2000)
-            ->assertJsonPath('staff.completed_slots_count', 2)
+            ->assertJsonPath('staff.total_biz_volume', 1000)
+            ->assertJsonPath('staff.today_biz_volume', 700)
+            ->assertJsonPath('staff.paid_packages_count', 1)
             ->assertJsonPath('staff.retail_product_volume', 3500)
             ->assertJsonPath('staff.retail_sales_count', 1)
             ->assertJsonCount(3, 'records.data');
+
+        // Verify Staff invoice endpoint works for specific payment & attributed package and forbids unassigned staff
+        $this->getJson("/api/admin/my-appointments/{$master->id}/receipt?payment_id={$pmt2->id}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.appointment.appointment_fees', '10000.00')
+            ->assertJsonPath('data.payment.receipt_number', 'RCP-BC-0002')
+            ->assertJsonPath('data.payment.amount', '7000.00');
+
+        Sanctum::actingAs($staffB, ['role:staff']);
+        $this->getJson("/api/admin/my-appointments/{$master->id}/receipt")
+            ->assertStatus(403);
 
         // Verify SuperAdmin sees all clinics by default and can filter by clinic_id
         $superAdmin = \App\Models\SuperAdmin::create([
@@ -305,7 +347,8 @@ class StaffBizCommissionTest extends TestCase
         $saAllRes = $this->getJson('/api/superadmin/staff/biz-commission');
         $saAllRes->assertStatus(200)
             ->assertJsonPath('summary.total_staff', 2)
-            ->assertJsonPath('summary.total_biz_volume', 4000)
+            ->assertJsonPath('summary.total_biz_volume', 1000)
+            ->assertJsonPath('summary.today_biz_volume', 700)
             ->assertJsonPath('summary.total_retail_volume', 3500)
             ->assertJsonCount(2, 'clinics');
 
@@ -314,20 +357,22 @@ class StaffBizCommissionTest extends TestCase
             ->assertJsonPath('summary.total_staff', 1)
             ->assertJsonPath('staff.data.0.id', $staffB->id);
 
-        // Verify SuperAdmin staff detail breakdown endpoint returns both service slots & retail product entries
+        // Verify SuperAdmin staff detail breakdown returns payment-wise rows + retail product entries
         $saDetailAll = $this->getJson("/api/superadmin/staff/biz-commission/{$staffA->id}");
         $saDetailAll->assertStatus(200)
             ->assertJsonPath('staff.id', $staffA->id)
-            ->assertJsonPath('staff.total_biz_volume', 4000)
+            ->assertJsonPath('staff.total_biz_volume', 1000)
             ->assertJsonPath('staff.retail_product_volume', 3500)
             ->assertJsonCount(3, 'records.data');
 
-        $saDetailTodayService = $this->getJson("/api/superadmin/staff/biz-commission/{$staffA->id}?preset=today&type=service");
-        $saDetailTodayService->assertStatus(200)
-            ->assertJsonPath('staff.total_biz_volume', 2000)
+        $saDetailTodayPackage = $this->getJson("/api/superadmin/staff/biz-commission/{$staffA->id}?preset=today&type=package");
+        $saDetailTodayPackage->assertStatus(200)
+            ->assertJsonPath('staff.total_biz_volume', 700)
             ->assertJsonCount(1, 'records.data')
-            ->assertJsonPath('records.data.0.record_type', 'service')
-            ->assertJsonPath('records.data.0.biz_volume', 2000);
+            ->assertJsonPath('records.data.0.record_type', 'package')
+            ->assertJsonPath('records.data.0.reference_number', 'MAPT-BC-0001')
+            ->assertJsonPath('records.data.0.receipt_number', 'RCP-BC-0002')
+            ->assertJsonPath('records.data.0.biz_volume', 700);
 
         $saDetailRetail = $this->getJson("/api/superadmin/staff/biz-commission/{$staffA->id}?preset=today&type=retail");
         $saDetailRetail->assertStatus(200)
@@ -335,5 +380,11 @@ class StaffBizCommissionTest extends TestCase
             ->assertJsonCount(1, 'records.data')
             ->assertJsonPath('records.data.0.record_type', 'retail')
             ->assertJsonPath('records.data.0.biz_volume', 3500);
+
+        // Verify SuperAdmin package invoice endpoint returns full package fee & specific payment
+        $this->getJson("/api/superadmin/reports/packages/{$master->id}/receipt?payment_id={$pmt1->id}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.appointment.appointment_fees', '10000.00')
+            ->assertJsonPath('data.payment.receipt_number', 'RCP-BC-0001');
     }
 }

@@ -117,6 +117,41 @@ class MasterAppointment extends Model
     }
 
     /**
+     * Eager-load relations required to render a full package/appointment invoice/receipt.
+     *
+     * @return array<int|string, mixed>
+     */
+    public static function receiptRelations(): array
+    {
+        return [
+            'clinic',
+            'customer',
+            'salesTeam',
+            'admin:id,name,email',
+            'payments.admin:id,name,email',
+            'products.product.category:id,name,slug',
+            'products.product.brand:id,name',
+            'packageServices' => function ($pq) {
+                $pq->with([
+                    'staff:id,staff_code,name,department,designation',
+                    'service.category.parent',
+                ])->orderBy('id');
+            },
+            'sessions' => function ($q) {
+                $q->with([
+                    'staff',
+                    'executedBy',
+                    'inventoryProduct',
+                    'service.category.parent',
+                    'packageService',
+                    'rescheduleHistories.oldStaff',
+                    'rescheduleHistories.newStaff',
+                ])->orderBy('session_number');
+            },
+        ];
+    }
+
+    /**
      * Accessor for full image URL.
      */
     public function getImageUrlAttribute(): ?string

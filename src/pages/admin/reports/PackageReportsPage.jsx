@@ -15,8 +15,10 @@ import {
   ChevronLeft,
   ChevronRight,
   RotateCcw,
+  Printer,
 } from 'lucide-react';
 import appointmentReportService from '../../../services/appointmentReportService';
+import AppointmentReceiptModal from '../../../components/admin/AppointmentReceiptModal';
 import { useToast } from '../../../context/ToastContext';
 
 const DATE_PRESETS = [
@@ -68,6 +70,26 @@ export default function PackageReportsPage({ role = 'admin', reportMode = 'packa
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(20);
   const [pagination, setPagination] = useState({ current_page: 1, last_page: 1, total: 0 });
+  const [receiptModal, setReceiptModal] = useState({ isOpen: false, appointment: null });
+  const [loadingReceiptId, setLoadingReceiptId] = useState(null);
+
+  const handleOpenInvoice = async (masterId) => {
+    if (!masterId || loadingReceiptId) return;
+    setLoadingReceiptId(masterId);
+    try {
+      const res = await appointmentReportService.getPackageReceipt(masterId, role);
+      const appt = res?.data?.appointment || null;
+      if (appt) {
+        setReceiptModal({ isOpen: true, appointment: appt });
+      } else {
+        toast.error('Invoice details could not be loaded.');
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to load package invoice.');
+    } finally {
+      setLoadingReceiptId(null);
+    }
+  };
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -411,19 +433,19 @@ export default function PackageReportsPage({ role = 'admin', reportMode = 'packa
                 <th className="py-3.5 px-4 text-right whitespace-nowrap">Pending</th>
                 <th className="py-3.5 px-4 text-center whitespace-nowrap">Payment Status</th>
                 <th className="py-3.5 px-4 text-center whitespace-nowrap">Status</th>
-                {!isSuperAdmin && <th className="py-3.5 px-4 text-center whitespace-nowrap">Action</th>}
+                <th className="py-3.5 px-4 text-center whitespace-nowrap">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {isLoading ? (
                 <tr>
-                  <td colSpan={isSuperAdmin ? 9 : 10} className="py-12 text-center text-slate-500">
+                  <td colSpan={10} className="py-12 text-center text-slate-500">
                     Loading package reports...
                   </td>
                 </tr>
               ) : rows.length === 0 ? (
                 <tr>
-                  <td colSpan={isSuperAdmin ? 9 : 10} className="py-12 text-center text-slate-400">
+                  <td colSpan={10} className="py-12 text-center text-slate-400">
                     No packages found matching the selected filters.
                   </td>
                 </tr>
@@ -518,17 +540,29 @@ export default function PackageReportsPage({ role = 'admin', reportMode = 'packa
                         {String(r.package_status || 'pending').replace(/_/g, ' ')}
                       </span>
                     </td>
-                    {!isSuperAdmin && (
-                      <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                        <Link
-                          to={`${detailBasePath}/${r.id}`}
-                          className="inline-flex items-center justify-center p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
-                          title={`View ${entityLabel} Details`}
+                    <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                      <div className="inline-flex items-center justify-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={loadingReceiptId === r.id}
+                          onClick={() => handleOpenInvoice(r.id)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors cursor-pointer disabled:opacity-50"
+                          title={`View / Print ${entityLabel} Invoice`}
                         >
-                          <Eye className="w-4 h-4" />
-                        </Link>
-                      </td>
-                    )}
+                          <Printer className="w-3 h-3" />
+                          <span>{loadingReceiptId === r.id ? '...' : 'Invoice'}</span>
+                        </button>
+                        {!isSuperAdmin && (
+                          <Link
+                            to={`${detailBasePath}/${r.id}`}
+                            className="inline-flex items-center justify-center p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
+                            title={`View ${entityLabel} Details`}
+                          >
+                            <Eye className="w-4 h-4" />
+                          </Link>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))
               )}
@@ -577,6 +611,13 @@ export default function PackageReportsPage({ role = 'admin', reportMode = 'packa
           </div>
         </div>
       </div>
+      {/* Package Invoice / Receipt Modal */}
+      <AppointmentReceiptModal
+        isOpen={receiptModal.isOpen}
+        onClose={() => setReceiptModal({ isOpen: false, appointment: null })}
+        appointment={receiptModal.appointment}
+        type="master"
+      />
     </div>
   );
 }

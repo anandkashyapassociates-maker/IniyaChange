@@ -18,6 +18,16 @@ export const staffAppointmentService = {
   },
 
   /**
+   * Fetch package / appointment invoice payload for an assigned/attributed Staff or Admin.
+   */
+  async getReceipt(id, paymentId = null) {
+    const response = await adminApi.get(`/admin/my-appointments/${id}/receipt`, {
+      params: paymentId ? { payment_id: paymentId } : undefined,
+    });
+    return response.data;
+  },
+
+  /**
    * Update session status & optional patient payment (pending, in_progress, completed, cancelled).
    */
   async updateSessionStatus(id, payload) {

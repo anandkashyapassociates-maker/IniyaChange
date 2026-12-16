@@ -123,9 +123,17 @@ export const adminMasterAppointmentService = {
     return adminApi.get(`/admin/master-appointments/${masterId}/payments/${paymentId}/receipt`).then(r => r.data);
   },
 
-  // Payment Receipts (Master Appointment & Session-Wise)
-  getMasterReceipt(id) {
-    return adminApi.get(`/admin/master-appointments/${id}/receipt`).then(r => r.data);
+  // Payment Receipts (Master Appointment, Payment-Wise & Session-Wise)
+  getMasterReceipt(id, paymentId = null) {
+    return adminApi
+      .get(`/admin/master-appointments/${id}/receipt`, {
+        params: paymentId ? { payment_id: paymentId } : undefined,
+      })
+      .then(r => r.data);
+  },
+
+  getReceipt(id, paymentId = null) {
+    return this.getMasterReceipt(id, paymentId);
   },
 
   getSessionReceipt(sessionId) {
