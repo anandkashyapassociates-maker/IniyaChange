@@ -22,6 +22,7 @@ import {
 import StatCard from '../../components/StatCard';
 import superAdminInventoryService from '../services/superAdminInventoryService';
 import LoadingState from '../../components/LoadingState';
+import { TableFetchOverlay } from '../../components/TableLoader';
 import { useToast } from '../../context/ToastContext';
 
 export default function SuperAdminInventoryOverviewPage() {
@@ -293,7 +294,8 @@ export default function SuperAdminInventoryOverviewPage() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
+          <TableFetchOverlay isLoading={isLoading} message="Updating clinic inventory audit..." accent="blue" compact />
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-slate-100 text-slate-400 font-bold text-[10px] uppercase tracking-wider micro-label">
@@ -391,7 +393,8 @@ export default function SuperAdminInventoryOverviewPage() {
           </Link>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
+          <TableFetchOverlay isLoading={isLoading} message="Updating recent products..." accent="blue" compact />
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-slate-100 text-slate-400 font-bold text-[10px] uppercase tracking-wider micro-label">

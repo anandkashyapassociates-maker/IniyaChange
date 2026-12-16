@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 import staffAppointmentService from '../../../services/staffAppointmentService';
+import { TableLoadingRows, TableFetchOverlay } from '../../../components/TableLoader';
 import { useToast } from '../../../context/ToastContext';
 import { getImageUrl } from '../../../utils/imageUrl';
 
@@ -402,7 +403,12 @@ export default function StaffMyAppointmentsPage() {
         </div>
 
         {/* Table / List */}
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
+          <TableFetchOverlay
+            isLoading={isLoading && sessions.length > 0}
+            message="Fetching your assigned services..."
+            accent="emerald"
+          />
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-50/80 text-slate-600 border-b border-slate-200/80 uppercase font-semibold text-[10px] tracking-wider">
@@ -420,15 +426,13 @@ export default function StaffMyAppointmentsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {isLoading ? (
-                <tr>
-                  <td colSpan="12" className="py-12 text-center text-slate-500">
-                    <div className="flex flex-col items-center justify-center gap-2">
-                      <RefreshCw className="w-6 h-6 animate-spin text-emerald-600" />
-                      <p className="text-xs font-medium">Loading your assigned services...</p>
-                    </div>
-                  </td>
-                </tr>
+              {isLoading && sessions.length === 0 ? (
+                <TableLoadingRows
+                  colSpan={10}
+                  message="Fetching your assigned services..."
+                  rows={5}
+                  accent="emerald"
+                />
               ) : sessions.length === 0 ? (
                 <tr>
                   <td colSpan="12" className="py-12 text-center text-slate-500">

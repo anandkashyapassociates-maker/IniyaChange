@@ -21,6 +21,7 @@ import {
 import VendorStatusBadge from './VendorStatusBadge';
 import VendorEditModal from './VendorEditModal';
 import vendorManagementService from '../services/vendorManagementService';
+import { TableLoadingRows, TableFetchOverlay } from '../../components/TableLoader';
 import { useToast } from '../../context/ToastContext';
 
 export default function VendorDetailsPage() {
@@ -289,7 +290,8 @@ export default function VendorDetailsPage() {
           </div>
         )}
 
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
+          <TableFetchOverlay isLoading={isLoading && vendorList.length > 0} message="Fetching vendor accounts..." accent="blue" />
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-50/80 border-b border-slate-200/90 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
@@ -307,17 +309,8 @@ export default function VendorDetailsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-normal">
-              {isLoading ? (
-                <tr>
-                  <td colSpan="11" className="py-12 text-center text-slate-400">
-                    <div className="flex flex-col items-center justify-center gap-2">
-                      <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
-                      <span className="text-xs font-semibold text-slate-500">
-                        Loading vendor accounts...
-                      </span>
-                    </div>
-                  </td>
-                </tr>
+              {isLoading && vendorList.length === 0 ? (
+                <TableLoadingRows colSpan={11} message="Fetching vendor accounts..." rows={5} accent="blue" />
               ) : vendorList.length === 0 ? (
                 <tr>
                   <td colSpan="11" className="py-12 text-center text-slate-400">

@@ -23,6 +23,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { payoutService } from '../services/payoutService';
+import { TableLoadingRows, TableFetchOverlay } from '../../components/TableLoader';
 import { useToast } from '../../context/ToastContext';
 
 export default function VendorPayoutsPage() {
@@ -552,7 +553,8 @@ export default function VendorPayoutsPage() {
               </span>
             </div>
           </div>
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
+            <TableFetchOverlay isLoading={isLoading && vendorOptions.length > 0} message="Fetching vendor payout summary..." accent="amber" />
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-50/80 text-slate-600 border-b border-slate-200/80 uppercase font-semibold text-[10px] tracking-wider">
@@ -566,7 +568,9 @@ export default function VendorPayoutsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {vendorOptions.length === 0 ? (
+                {isLoading && vendorOptions.length === 0 ? (
+                  <TableLoadingRows colSpan={7} message="Fetching vendor payout summary..." rows={5} accent="amber" />
+                ) : vendorOptions.length === 0 ? (
                   <tr>
                     <td colSpan="7" className="py-10 text-center text-slate-400">
                       No vendors found.
@@ -664,7 +668,8 @@ export default function VendorPayoutsPage() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
+          <TableFetchOverlay isLoading={isLoading && payouts.length > 0} message="Fetching vendor payouts..." accent="amber" />
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-50/80 text-slate-600 border-b border-slate-200/80 uppercase font-semibold text-[10px] tracking-wider">
@@ -684,15 +689,8 @@ export default function VendorPayoutsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {isLoading ? (
-                <tr>
-                  <td colSpan="13" className="py-12 text-center text-slate-500">
-                    <div className="flex flex-col items-center justify-center gap-2">
-                      <RefreshCw className="w-6 h-6 animate-spin text-amber-600" />
-                      <p className="text-xs font-medium">Loading vendor payouts...</p>
-                    </div>
-                  </td>
-                </tr>
+              {isLoading && payouts.length === 0 ? (
+                <TableLoadingRows colSpan={13} message="Fetching vendor payouts..." rows={5} accent="amber" />
               ) : payouts.length === 0 ? (
                 <tr>
                   <td colSpan="13" className="py-12 text-center text-slate-500">

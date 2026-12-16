@@ -18,6 +18,7 @@ import {
 import adminClinicManagementService from '../../../services/adminClinicManagementService';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 import StaffAvatar from '../../../components/StaffAvatar';
+import { TableLoadingRows, TableFetchOverlay } from '../../../components/TableLoader';
 import { useToast } from '../../../context/ToastContext';
 import { StaffBizVolumeDetailView } from '../staff/StaffMyBizCommissionPage';
 
@@ -365,7 +366,8 @@ export function StaffBizCommissionView({
 
       {/* Main Table */}
       <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
+          <TableFetchOverlay isLoading={isLoading && staffRows.length > 0} message="Fetching Staff Biz Volume metrics..." accent="purple" />
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50/80 border-b border-slate-200 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
@@ -376,13 +378,8 @@ export function StaffBizCommissionView({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
-              {isLoading ? (
-                <tr>
-                  <td colSpan={4} className="py-12 text-center text-slate-400">
-                    <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-purple-500" />
-                    Loading Staff Biz Volume metrics...
-                  </td>
-                </tr>
+              {isLoading && staffRows.length === 0 ? (
+                <TableLoadingRows colSpan={4} message="Fetching Staff Biz Volume metrics..." rows={5} accent="purple" />
               ) : staffRows.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="py-12 text-center text-slate-400">

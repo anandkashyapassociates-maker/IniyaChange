@@ -29,6 +29,7 @@ import adminMasterAppointmentService from '../../services/adminMasterAppointment
 import adminClinicManagementService from '../../services/adminClinicManagementService';
 import AppointmentReceiptModal from '../../components/admin/AppointmentReceiptModal';
 import LoadingState from '../../components/LoadingState';
+import TableLoader, { TableFetchOverlay } from '../../components/TableLoader';
 import { useToast } from '../../context/ToastContext';
 
 export default function AdminAppointmentCollectionPage() {
@@ -1110,14 +1111,17 @@ export default function AdminAppointmentCollectionPage() {
           </div>
         </div>
 
-        {isLoadingHistory ? (
-          <p className="text-[11px] text-slate-400 italic">Loading transaction history...</p>
+        {isLoadingHistory && paymentsHistory.length === 0 ? (
+          <div className="border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
+            <TableLoader message="Fetching transaction history..." rows={3} accent="blue" compact />
+          </div>
         ) : paymentsHistory.length === 0 ? (
           <p className="text-[11px] text-slate-400 italic bg-slate-50 p-3.5 rounded-xl border border-slate-200">
             No payment transactions recorded yet. Use the New Payment Transaction card above to record collection.
           </p>
         ) : (
-          <div className="border border-slate-200 rounded-2xl overflow-x-auto shadow-2xs">
+          <div className="relative border border-slate-200 rounded-2xl overflow-x-auto shadow-2xs">
+            <TableFetchOverlay isLoading={isLoadingHistory} message="Updating transaction history..." accent="blue" compact />
             <table className="w-full text-left border-collapse min-w-[680px]">
               <thead>
                 <tr className="bg-slate-100/80 text-[10px] font-bold uppercase tracking-wider text-slate-600 border-b border-slate-200">
