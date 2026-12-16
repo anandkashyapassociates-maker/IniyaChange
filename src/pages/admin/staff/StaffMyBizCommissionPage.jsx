@@ -57,7 +57,7 @@ export function StaffBizVolumeDetailView({
   isSelfView = false,
   backTo = null,
   initialType = 'all',
-  initialPreset = 'today',
+  initialPreset = 'this_month',
   initialFromDate = '',
   initialToDate = '',
 }) {
@@ -80,14 +80,14 @@ export function StaffBizVolumeDetailView({
   // Filters
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState(normalizeType(initialType)); // all | package | retail
-  const [datePreset, setDatePreset] = useState(initialPreset || 'all_time');
+  const [datePreset, setDatePreset] = useState(initialPreset || 'this_month');
   const [fromDate, setFromDate] = useState(initialFromDate || '');
   const [toDate, setToDate] = useState(initialToDate || '');
   const [page, setPage] = useState(1);
 
   useEffect(() => {
     setTypeFilter(normalizeType(initialType));
-    setDatePreset(initialPreset || 'all_time');
+    setDatePreset(initialPreset || 'this_month');
     setFromDate(initialFromDate || '');
     setToDate(initialToDate || '');
     setPage(1);
@@ -134,7 +134,7 @@ export function StaffBizVolumeDetailView({
   const handleResetFilters = () => {
     setSearch('');
     setTypeFilter('all');
-    setDatePreset('all_time');
+    setDatePreset('this_month');
     setFromDate('');
     setToDate('');
     setPage(1);
@@ -540,7 +540,7 @@ export default function StaffMyBizCommissionPage() {
       fetchDetails={adminClinicManagementService.getMyBizCommission}
       isSelfView
       initialType="all"
-      initialPreset="all_time"
+      initialPreset="this_month"
     />
   );
 }
