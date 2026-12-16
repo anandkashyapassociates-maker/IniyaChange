@@ -14,10 +14,15 @@ import {
   AlertCircle,
   Calendar,
   ArrowLeft,
+  Printer,
+  Package,
 } from 'lucide-react';
 import adminClinicManagementService from '../../../services/adminClinicManagementService';
+import adminMasterAppointmentService from '../../../services/adminMasterAppointmentService';
+import staffAppointmentService from '../../../services/staffAppointmentService';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 import StaffAvatar from '../../../components/StaffAvatar';
+import AppointmentReceiptModal from '../../../components/admin/AppointmentReceiptModal';
 import { useToast } from '../../../context/ToastContext';
 
 const DATE_PRESETS = [
@@ -47,6 +52,7 @@ const formatDate = (dateStr) => {
 
 export function StaffBizVolumeDetailView({
   fetchDetails,
+  fetchPackageReceipt = null,
   isSelfView = false,
   backTo = null,
   initialType = 'all',
@@ -56,6 +62,7 @@ export function StaffBizVolumeDetailView({
 }) {
   const { user } = useAdminAuth();
   const toast = useToast();
+  const normalizeType = (t) => (t === 'service' ? 'package' : (t || 'all'));
 
   const [staffData, setStaffData] = useState(null);
   const [records, setRecords] = useState([]);
@@ -66,18 +73,20 @@ export function StaffBizVolumeDetailView({
     per_page: 15,
   });
   const [isLoading, setIsLoading] = useState(true);
+  const [receiptModal, setReceiptModal] = useState({ isOpen: false, appointment: null, payment: null });
+  const [loadingReceiptKey, setLoadingReceiptKey] = useState(null);
 
   // Filters
   const [search, setSearch] = useState('');
-  const [typeFilter, setTypeFilter] = useState(initialType || 'all'); // all | service | retail
-  const [datePreset, setDatePreset] = useState(initialPreset || 'today');
+  const [typeFilter, setTypeFilter] = useState(normalizeType(initialType)); // all | package | retail
+  const [datePreset, setDatePreset] = useState(initialPreset || 'all_time');
   const [fromDate, setFromDate] = useState(initialFromDate || '');
   const [toDate, setToDate] = useState(initialToDate || '');
   const [page, setPage] = useState(1);
 
   useEffect(() => {
-    setTypeFilter(initialType || 'all');
-    setDatePreset(initialPreset || 'today');
+    setTypeFilter(normalizeType(initialType));
+    setDatePreset(initialPreset || 'all_time');
     setFromDate(initialFromDate || '');
     setToDate(initialToDate || '');
     setPage(1);
@@ -124,10 +133,34 @@ export function StaffBizVolumeDetailView({
   const handleResetFilters = () => {
     setSearch('');
     setTypeFilter('all');
-    setDatePreset(isSelfView ? 'all_time' : 'today');
+    setDatePreset('all_time');
     setFromDate('');
     setToDate('');
     setPage(1);
+  };
+
+  const handleOpenInvoice = async (masterId, paymentId = null, rowId = null) => {
+    const busyKey = rowId || paymentId || masterId;
+    if (!masterId || loadingReceiptKey) return;
+    setLoadingReceiptKey(busyKey);
+    try {
+      const res = fetchPackageReceipt
+        ? await fetchPackageReceipt(masterId, paymentId)
+        : isSelfView
+          ? await staffAppointmentService.getReceipt(masterId, paymentId)
+          : await adminMasterAppointmentService.getMasterReceipt(masterId, paymentId);
+      const appt = res?.data?.appointment || res?.appointment || null;
+      const pmt = res?.data?.payment || res?.payment || null;
+      if (appt) {
+        setReceiptModal({ isOpen: true, appointment: appt, payment: pmt });
+      } else {
+        toast.error('Invoice details could not be loaded.');
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to load package invoice.');
+    } finally {
+      setLoadingReceiptKey(null);
+    }
   };
 
   const displayStaff = staffData || (isSelfView ? user : null) || {};
@@ -159,7 +192,7 @@ export function StaffBizVolumeDetailView({
                 </span>
               )}
               <span>
-                &bull; {isSelfView ? 'Personal Completed Slots & Retail Volume' : 'Entry-by-Entry Completed Slots & Retail Volume'}
+                &bull; {isSelfView ? 'Personal Package Payments & Retail Volume' : 'Package-Wise Paid Biz Volume & Retail Volume'}
               </span>
             </p>
           </div>
@@ -192,15 +225,15 @@ export function StaffBizVolumeDetailView({
         <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs min-w-0">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              {isSelfView ? 'My Completed Slots' : 'Completed Slots'}
+              {isSelfView ? 'My Paid Packages' : 'Paid Packages'}
             </span>
             <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
           </div>
           <p className="text-2xl sm:text-3xl font-black text-slate-900 mt-1.5 tabular-numbers">
-            {staffData?.completed_slots_count ?? 0}
+            {staffData?.paid_packages_count ?? staffData?.completed_slots_count ?? 0}
           </p>
           <p className="text-xs text-slate-500 mt-1">
-            {displayStaff.department || 'Clinical Desk'} &bull; {staffData?.pending_slots_count ?? 0} pending
+            {displayStaff.department || 'Clinical Desk'} &bull; {staffData?.pending_slots_count ?? 0} pending slots
           </p>
         </div>
 
@@ -215,7 +248,7 @@ export function StaffBizVolumeDetailView({
             {formatCurrency(staffData?.total_biz_volume ?? 0)}
           </p>
           <p className="text-xs text-emerald-600 mt-1 font-medium">
-            {formatCurrency(staffData?.today_biz_volume ?? 0)} generated today (completed only)
+            {formatCurrency(staffData?.today_biz_volume ?? 0)} generated today (package payments)
           </p>
         </div>
 
@@ -262,7 +295,7 @@ export function StaffBizVolumeDetailView({
               className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 font-medium"
             >
               <option value="all">All Volume Types</option>
-              <option value="service">Completed Service Slots</option>
+              <option value="package">Package Payments</option>
               <option value="retail">Retail Products</option>
             </select>
 
@@ -345,31 +378,33 @@ export function StaffBizVolumeDetailView({
               <tr className="bg-slate-50/80 border-b border-slate-200 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
                 <th className="py-3.5 px-4">#</th>
                 <th className="py-3.5 px-4">Reference &amp; Type</th>
-                <th className="py-3.5 px-4">Service / Retail Product</th>
+                <th className="py-3.5 px-4">Package / Retail Product</th>
                 <th className="py-3.5 px-4">Patient</th>
                 <th className="py-3.5 px-4">Date</th>
-                <th className="py-3.5 px-4 text-right">Biz Volume</th>
+                <th className="py-3.5 px-4 text-right">Staff Commission / Biz Vol</th>
+                <th className="py-3.5 px-4 text-center">Invoice</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
               {isLoading ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-400">
+                  <td colSpan={7} className="py-12 text-center text-slate-400">
                     <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-purple-500" />
                     Loading Biz Volume breakdown...
                   </td>
                 </tr>
               ) : records.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-400">
+                  <td colSpan={7} className="py-12 text-center text-slate-400">
                     <AlertCircle className="w-7 h-7 mx-auto mb-2 text-slate-300" />
-                    No completed service slots or retail product sales found for this period.
+                    No paid packages or retail product sales found for this period.
                   </td>
                 </tr>
               ) : (
                 records.map((item, idx) => {
                   const rowNum = (pagination.current_page - 1) * pagination.per_page + idx + 1;
                   const isRetail = item.record_type === 'retail';
+                  const isCounsellingRow = item.booking_type === 'counselling' || String(item.reference_number || '').startsWith('CNS-');
 
                   return (
                     <tr key={item.id} className="hover:bg-purple-50/30 transition-colors">
@@ -381,11 +416,19 @@ export function StaffBizVolumeDetailView({
                           className={`inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
                             isRetail
                               ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
-                              : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : isCounsellingRow
+                                ? 'bg-sky-50 text-sky-700 border border-sky-200'
+                                : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                           }`}
                         >
-                          {isRetail ? <ShoppingBag className="w-3 h-3" /> : <Award className="w-3 h-3" />}
-                          <span>{isRetail ? 'Retail Product' : 'Service Slot'}</span>
+                          {isRetail ? (
+                            <ShoppingBag className="w-3 h-3" />
+                          ) : isCounsellingRow ? (
+                            <Award className="w-3 h-3" />
+                          ) : (
+                            <Package className="w-3 h-3" />
+                          )}
+                          <span>{isRetail ? 'Retail Product' : isCounsellingRow ? 'Counselling Payment' : 'Package Payment'}</span>
                         </span>
                       </td>
 
@@ -418,6 +461,23 @@ export function StaffBizVolumeDetailView({
                         >
                           {formatCurrency(item.biz_volume)}
                         </span>
+                      </td>
+
+                      <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                        {item.master_appointment_id ? (
+                          <button
+                            type="button"
+                            disabled={loadingReceiptKey === item.id}
+                            onClick={() => handleOpenInvoice(item.master_appointment_id, item.payment_id, item.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors cursor-pointer disabled:opacity-50"
+                            title="View / Print Payment Invoice"
+                          >
+                            <Printer className="w-3 h-3" />
+                            <span>{loadingReceiptKey === item.id ? 'Loading...' : 'Invoice'}</span>
+                          </button>
+                        ) : (
+                          <span className="text-slate-300">—</span>
+                        )}
                       </td>
                     </tr>
                   );
@@ -455,6 +515,15 @@ export function StaffBizVolumeDetailView({
           </div>
         )}
       </div>
+
+      {/* Package Invoice / Receipt Modal */}
+      <AppointmentReceiptModal
+        isOpen={receiptModal.isOpen}
+        onClose={() => setReceiptModal({ isOpen: false, appointment: null, payment: null })}
+        appointment={receiptModal.appointment}
+        payment={receiptModal.payment}
+        type={receiptModal.payment ? 'payment' : 'master'}
+      />
     </div>
   );
 }

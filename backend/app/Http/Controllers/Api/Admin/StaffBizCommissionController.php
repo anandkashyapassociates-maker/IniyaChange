@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AppointmentPayment;
 use App\Models\AppointmentSession;
 use App\Models\Clinic;
+use App\Models\MasterAppointment;
 use App\Models\Payout;
 use App\Models\ProductSale;
 use App\Models\Staff;
@@ -33,9 +34,117 @@ class StaffBizCommissionController extends Controller
     }
 
     /**
+     * Resolve per-staff package biz volume & commission shares for a single collected payment.
+     * Uses collected service cash × staff package percentage (frozen at 1st payment).
+     *
+     * @param  array<int, int>  $onlyStaffIds
+     * @return array<int, array{biz_volume: float, commission: float, percentage: float|null}>
+     */
+    private function resolvePaymentStaffServiceShares(AppointmentPayment $pmt, array $onlyStaffIds = []): array
+    {
+        $master = $pmt->masterAppointment;
+        $serviceCash = (float) ($pmt->service_amount > 0
+            ? $pmt->service_amount
+            : ($pmt->product_amount > 0 ? 0.0 : ($pmt->amount ?? 0.0)));
+
+        $shares = [];
+        $commEntries = is_array($pmt->sales_partner_commissions) ? $pmt->sales_partner_commissions : [];
+
+        if (! empty($commEntries)) {
+            foreach ($commEntries as $sp) {
+                if (($sp['partner_type'] ?? null) !== 'staff' || ! empty($sp['no_commission']) || empty($sp['partner_id'])) {
+                    continue;
+                }
+                $sid = (int) $sp['partner_id'];
+                if (! empty($onlyStaffIds) && ! in_array($sid, $onlyStaffIds, true)) {
+                    continue;
+                }
+                $pct = (float) ($sp['service_percentage'] ?? $sp['percentage'] ?? 0);
+                $commAmt = array_key_exists('service_commission_amount', $sp)
+                    ? (float) $sp['service_commission_amount']
+                    : (float) ($sp['commission_amount'] ?? 0);
+                $bizVol = $commAmt > 0
+                    ? round($commAmt, 2)
+                    : ($pct > 0 && $serviceCash > 0 ? round(($serviceCash * $pct) / 100, 2) : 0.0);
+
+                if ($bizVol <= 0 && $pct <= 0) {
+                    continue;
+                }
+
+                if (! isset($shares[$sid])) {
+                    $shares[$sid] = ['biz_volume' => 0.0, 'commission' => 0.0, 'percentage' => $pct];
+                }
+                $shares[$sid]['biz_volume'] = round($shares[$sid]['biz_volume'] + $bizVol, 2);
+                $shares[$sid]['commission'] = round($shares[$sid]['commission'] + ($commAmt > 0 ? $commAmt : $bizVol), 2);
+            }
+
+            return $shares;
+        }
+
+        // Legacy fallback when payment has no embedded snapshot: derive from master package-level sales_partners
+        $masterPartners = is_array($master?->sales_partners) ? $master->sales_partners : [];
+        if ($serviceCash > 0 && ! empty($masterPartners)) {
+            $pkgPartners = array_values(array_filter(
+                $masterPartners,
+                fn ($sp) => ($sp['session_id'] ?? null) === null
+            ));
+            $effective = ! empty($pkgPartners) ? $pkgPartners : $masterPartners;
+
+            foreach ($effective as $sp) {
+                if (($sp['partner_type'] ?? null) !== 'staff' || ! empty($sp['no_commission']) || empty($sp['partner_id'])) {
+                    continue;
+                }
+                $sid = (int) $sp['partner_id'];
+                if (! empty($onlyStaffIds) && ! in_array($sid, $onlyStaffIds, true)) {
+                    continue;
+                }
+                $pct = (float) ($sp['service_percentage'] ?? $sp['percentage'] ?? 0);
+                $bizVol = $pct > 0 ? round(($serviceCash * $pct) / 100, 2) : 0.0;
+                if ($bizVol <= 0) {
+                    continue;
+                }
+                if (! isset($shares[$sid])) {
+                    $shares[$sid] = ['biz_volume' => 0.0, 'commission' => 0.0, 'percentage' => $pct];
+                }
+                $shares[$sid]['biz_volume'] = round($shares[$sid]['biz_volume'] + $bizVol, 2);
+                $shares[$sid]['commission'] = round($shares[$sid]['commission'] + $bizVol, 2);
+            }
+        }
+
+        return $shares;
+    }
+
+    private function resolveMasterPackageTitle(?MasterAppointment $master): string
+    {
+        if (! $master) {
+            return 'Package Services';
+        }
+        if ($master->booking_type === 'counselling') {
+            return $master->sessions?->first()?->treatment_details ?: 'Counselling Consultation';
+        }
+        $pkgNames = collect($master->packageServices ?? [])
+            ->map(fn ($ps) => $ps->service?->name)
+            ->filter()
+            ->unique()
+            ->values();
+        if ($pkgNames->isNotEmpty()) {
+            return $pkgNames->implode(', ');
+        }
+        $sesNames = collect($master->sessions ?? [])
+            ->map(fn ($s) => $s->service?->name ?: $s->treatment_details)
+            ->filter()
+            ->unique()
+            ->values();
+        if ($sesNames->isNotEmpty()) {
+            return $sesNames->implode(', ');
+        }
+
+        return 'Package Services';
+    }
+
+    /**
      * Resolve per-staff biz volume shares for a completed session.
-     * Uses masterAppointment.sales_partners when commission is assigned for this session,
-     * otherwise falls back to the session's assigned/executing staff.
+     * Kept for legacy completed-session compatibility.
      *
      * @return array<int, array{biz_volume: float, percentage: float|null}>
      */
@@ -146,9 +255,12 @@ class StaffBizCommissionController extends Controller
     private function computeStaffMetricsMap(array $staffIds, ?int $clinicId, ?string $startDate, ?string $endDate): array
     {
         $metrics = [];
+        $paidPackagesByStaff = [];
+        $todayPackagesByStaff = [];
         foreach ($staffIds as $sid) {
             $metrics[$sid] = [
                 'completed_slots_count' => 0,
+                'paid_packages_count' => 0,
                 'today_completed_slots_count' => 0,
                 'pending_slots_count' => 0,
                 'total_biz_volume' => 0.0,
@@ -162,6 +274,8 @@ class StaffBizCommissionController extends Controller
                 'due_commission' => 0.0,
                 'commission_percentage' => 0.0,
             ];
+            $paidPackagesByStaff[$sid] = [];
+            $todayPackagesByStaff[$sid] = [];
         }
 
         if (empty($staffIds)) {
@@ -170,164 +284,74 @@ class StaffBizCommissionController extends Controller
 
         $todayStr = Carbon::today()->toDateString();
 
-        // 1. Sessions assigned/executed by matching staff or credited via master sales_partners
-        $sessionsQuery = AppointmentSession::with([
-            'masterAppointment:id,clinic_id,sales_partners',
-            'packageService:id,slots,service_fee,per_slot_fee',
-            'service:id,price,slots,per_slot_price',
-        ])
-            ->where(function ($q) use ($staffIds) {
-                $q->whereIn('executed_by_staff_id', $staffIds)
-                    ->orWhere(function ($sq) use ($staffIds) {
-                        $sq->whereIn('staff_id', $staffIds)
-                            ->whereNull('executed_by_staff_id');
-                    })
-                    ->orWhere(function ($cq) {
-                        $cq->where('status', AppointmentSession::STATUS_COMPLETED)
-                            ->whereHas('masterAppointment', fn ($mq) => $mq->whereNotNull('sales_partners'));
-                    });
-            });
-
-        if ($clinicId) {
-            $sessionsQuery->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
-        }
-
-        $sessions = $sessionsQuery->get([
-            'id',
-            'master_appointment_id',
-            'master_appointment_service_id',
-            'service_id',
-            'staff_id',
-            'executed_by_staff_id',
-            'consultation_fee',
-            'staff_commission',
-            'session_date',
-            'status',
-            'updated_at',
-        ]);
-
-        foreach ($sessions as $ses) {
-            $assignedSid = (int) ($ses->executed_by_staff_id ?: $ses->staff_id);
-
-            if ($ses->status === AppointmentSession::STATUS_COMPLETED) {
-                $effDate = $ses->session_date
-                    ? Carbon::parse($ses->session_date)->toDateString()
-                    : ($ses->updated_at ? $ses->updated_at->toDateString() : null);
-
-                if (! $this->isWithinDateRange($effDate, $startDate, $endDate)) {
-                    continue;
-                }
-
-                if (isset($metrics[$assignedSid])) {
-                    $metrics[$assignedSid]['session_commission'] += (float) ($ses->staff_commission ?? 0);
-                }
-
-                $slotsInSession = $this->resolveSessionSlotCount($ses);
-                $shares = $this->resolveSessionStaffShares($ses);
-                foreach ($shares as $sid => $shareInfo) {
-                    if (! isset($metrics[$sid])) {
-                        continue;
-                    }
-                    $metrics[$sid]['completed_slots_count'] += $slotsInSession;
-                    $metrics[$sid]['total_biz_volume'] += $shareInfo['biz_volume'];
-                    if ($effDate === $todayStr) {
-                        $metrics[$sid]['today_completed_slots_count'] += $slotsInSession;
-                        $metrics[$sid]['today_biz_volume'] += $shareInfo['biz_volume'];
-                    }
-                }
-            } elseif (in_array($ses->status, [AppointmentSession::STATUS_PENDING, AppointmentSession::STATUS_IN_PROGRESS], true)) {
-                if (isset($metrics[$assignedSid])) {
-                    $metrics[$assignedSid]['pending_slots_count']++;
-                }
-            }
-        }
-
-        // 2. Partner commissions from AppointmentPayments (strictly proportional / scoped to completed slots only)
+        // 1. Collected Package Payments (Package-Wise Biz Volume = collected cash × package %)
         $aptPayQuery = AppointmentPayment::with([
-            'masterAppointment.sessions.packageService:id,slots,service_fee,per_slot_fee',
-            'masterAppointment.sessions.service:id,price,slots,per_slot_price',
-            'masterAppointment.payments:id,master_appointment_id,service_amount,amount',
-        ])->whereNotNull('sales_partner_commissions');
+            'masterAppointment:id,clinic_id,appointment_number,booking_type,appointment_fees,sales_partners',
+        ]);
 
         if ($clinicId) {
             $aptPayQuery->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
         }
 
-        foreach ($aptPayQuery->get(['id', 'master_appointment_id', 'payment_date', 'service_amount', 'product_amount', 'amount', 'sales_partner_commissions']) as $pmt) {
-            if (! is_array($pmt->sales_partner_commissions)) {
+        foreach ($aptPayQuery->get(['id', 'master_appointment_id', 'payment_date', 'service_amount', 'product_amount', 'amount', 'sales_partner_commissions', 'created_at']) as $pmt) {
+            $pmtDateStr = $pmt->payment_date
+                ? Carbon::parse($pmt->payment_date)->toDateString()
+                : ($pmt->created_at ? $pmt->created_at->toDateString() : null);
+
+            if (! $this->isWithinDateRange($pmtDateStr, $startDate, $endDate)) {
                 continue;
             }
 
-            $master = $pmt->masterAppointment;
-            $masterSessions = $master?->sessions ?? collect();
-            $sessionsById = $masterSessions->keyBy('id');
+            // Package service biz volume & commission per staff member
+            $shares = $this->resolvePaymentStaffServiceShares($pmt, $staffIds);
+            foreach ($shares as $sid => $shareInfo) {
+                $metrics[$sid]['total_biz_volume'] += $shareInfo['biz_volume'];
+                $metrics[$sid]['partner_commission'] += $shareInfo['commission'];
+                $paidPackagesByStaff[$sid][(int) $pmt->master_appointment_id] = true;
 
-            $masterCompletedValue = 0.0;
-            foreach ($masterSessions as $ms) {
-                if ($ms->status !== AppointmentSession::STATUS_COMPLETED) {
-                    continue;
+                if ($pmtDateStr === $todayStr) {
+                    $metrics[$sid]['today_biz_volume'] += $shareInfo['biz_volume'];
+                    $todayPackagesByStaff[$sid][(int) $pmt->master_appointment_id] = true;
                 }
-                $msEffDate = $ms->session_date
-                    ? Carbon::parse($ms->session_date)->toDateString()
-                    : ($ms->updated_at ? $ms->updated_at->toDateString() : null);
-                if (! $this->isWithinDateRange($msEffDate, $startDate, $endDate)) {
-                    continue;
-                }
-                $masterCompletedValue += $ms->resolveSlotBusinessVolume();
             }
 
-            $masterPayments = $master?->payments ?? collect();
-            $masterServicePaid = (float) $masterPayments->sum(fn ($mp) => (float) ($mp->service_amount ?? $mp->amount ?? 0));
-            $pmtDateStr = $pmt->payment_date ? Carbon::parse($pmt->payment_date)->toDateString() : null;
-            $countedAptRetailStaff = [];
-
-            foreach ($pmt->sales_partner_commissions as $sp) {
-                if (($sp['partner_type'] ?? null) !== 'staff') {
-                    continue;
-                }
-                $sid = (int) ($sp['partner_id'] ?? 0);
-                if (! isset($metrics[$sid])) {
-                    continue;
-                }
-
-                // Track retail product volume attributed via appointment product billing
-                $prodAmt = (float) ($pmt->product_amount ?? 0);
-                $hasProdShare = ((float) ($sp['product_percentage'] ?? 0) > 0) || ((float) ($sp['product_commission_amount'] ?? 0) > 0);
-                if ($prodAmt > 0 && $hasProdShare && ! isset($countedAptRetailStaff[$sid]) && $this->isWithinDateRange($pmtDateStr, $startDate, $endDate)) {
-                    $metrics[$sid]['retail_product_volume'] += $prodAmt;
-                    $metrics[$sid]['retail_sales_count']++;
-                    $countedAptRetailStaff[$sid] = true;
-                }
-
-                $baseServiceComm = array_key_exists('service_commission_amount', $sp)
-                    ? (float) $sp['service_commission_amount']
-                    : (float) ($sp['commission_amount'] ?? 0);
-
-                if ($baseServiceComm <= 0) {
-                    continue;
-                }
-
-                if (! empty($sp['session_id'])) {
-                    $targetSes = $sessionsById->get((int) $sp['session_id']);
-                    if (! $targetSes || $targetSes->status !== AppointmentSession::STATUS_COMPLETED) {
+            // Track retail product volume attributed via appointment product billing
+            $prodAmt = (float) ($pmt->product_amount ?? 0);
+            if ($prodAmt > 0 && is_array($pmt->sales_partner_commissions)) {
+                $countedAptRetailStaff = [];
+                foreach ($pmt->sales_partner_commissions as $sp) {
+                    if (($sp['partner_type'] ?? null) !== 'staff' || empty($sp['partner_id'])) {
                         continue;
                     }
-                    $sesEffDate = $targetSes->session_date
-                        ? Carbon::parse($targetSes->session_date)->toDateString()
-                        : ($targetSes->updated_at ? $targetSes->updated_at->toDateString() : null);
-                    if (! $this->isWithinDateRange($sesEffDate, $startDate, $endDate)) {
+                    $sid = (int) $sp['partner_id'];
+                    if (! isset($metrics[$sid]) || isset($countedAptRetailStaff[$sid])) {
                         continue;
                     }
-                    $metrics[$sid]['partner_commission'] += $baseServiceComm;
-                } else {
-                    if ($masterCompletedValue <= 0) {
-                        continue;
+                    $hasProdShare = ((float) ($sp['product_percentage'] ?? 0) > 0) || ((float) ($sp['product_commission_amount'] ?? 0) > 0);
+                    if ($hasProdShare) {
+                        $metrics[$sid]['retail_product_volume'] += $prodAmt;
+                        $metrics[$sid]['retail_sales_count']++;
+                        $countedAptRetailStaff[$sid] = true;
                     }
-                    $completedRatio = $masterServicePaid > 0
-                        ? min(1.0, $masterCompletedValue / $masterServicePaid)
-                        : 1.0;
-                    $metrics[$sid]['partner_commission'] += round($baseServiceComm * $completedRatio, 2);
                 }
+            }
+        }
+
+        // Count unique paid packages & pending sessions per staff member
+        foreach ($staffIds as $sid) {
+            $metrics[$sid]['paid_packages_count'] = count($paidPackagesByStaff[$sid]);
+            $metrics[$sid]['completed_slots_count'] = count($paidPackagesByStaff[$sid]);
+            $metrics[$sid]['today_completed_slots_count'] = count($todayPackagesByStaff[$sid]);
+        }
+
+        $pendingQuery = AppointmentSession::whereIn('status', [AppointmentSession::STATUS_PENDING, AppointmentSession::STATUS_IN_PROGRESS]);
+        if ($clinicId) {
+            $pendingQuery->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
+        }
+        foreach ($pendingQuery->get(['id', 'staff_id', 'executed_by_staff_id']) as $pses) {
+            $assignedSid = (int) ($pses->executed_by_staff_id ?: $pses->staff_id);
+            if (isset($metrics[$assignedSid])) {
+                $metrics[$assignedSid]['pending_slots_count']++;
             }
         }
 
@@ -476,6 +500,7 @@ class StaffBizCommissionController extends Controller
 
             return array_merge($staff->toArray(), [
                 'completed_slots_count' => (int) ($m['completed_slots_count'] ?? 0),
+                'paid_packages_count' => (int) ($m['paid_packages_count'] ?? 0),
                 'today_completed_slots_count' => (int) ($m['today_completed_slots_count'] ?? 0),
                 'pending_slots_count' => (int) ($m['pending_slots_count'] ?? 0),
                 'total_biz_volume' => (float) ($m['total_biz_volume'] ?? 0),
@@ -554,40 +579,34 @@ class StaffBizCommissionController extends Controller
             }
         }
 
-        $uniqueCompletedSlots = 0;
+        $uniquePaidPackages = [];
         $allStaffIdSet = array_flip($staffIds);
         if (! empty($allStaffIdSet)) {
-            $uniqueCompletedQuery = AppointmentSession::with([
-                'masterAppointment:id,clinic_id,sales_partners',
-                'packageService:id,slots,service_fee,per_slot_fee',
-                'service:id,price,slots,per_slot_price',
-            ])->where('status', AppointmentSession::STATUS_COMPLETED);
-
+            $uniquePkgQuery = AppointmentPayment::with(['masterAppointment:id,clinic_id,sales_partners']);
             if ($clinicId) {
-                $uniqueCompletedQuery->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
+                $uniquePkgQuery->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
             }
-
-            foreach ($uniqueCompletedQuery->get(['id', 'master_appointment_id', 'master_appointment_service_id', 'service_id', 'staff_id', 'executed_by_staff_id', 'consultation_fee', 'session_date', 'updated_at']) as $uSes) {
-                $effDate = $uSes->session_date
-                    ? Carbon::parse($uSes->session_date)->toDateString()
-                    : ($uSes->updated_at ? $uSes->updated_at->toDateString() : null);
+            foreach ($uniquePkgQuery->get(['id', 'master_appointment_id', 'payment_date', 'service_amount', 'product_amount', 'amount', 'sales_partner_commissions', 'created_at']) as $uPmt) {
+                $effDate = $uPmt->payment_date
+                    ? Carbon::parse($uPmt->payment_date)->toDateString()
+                    : ($uPmt->created_at ? $uPmt->created_at->toDateString() : null);
                 if (! $this->isWithinDateRange($effDate, $startDate, $endDate)) {
                     continue;
                 }
-                $shares = $this->resolveSessionStaffShares($uSes);
-                foreach ($shares as $pid => $_) {
-                    if (isset($allStaffIdSet[$pid])) {
-                        $uniqueCompletedSlots += $this->resolveSessionSlotCount($uSes);
-                        break;
-                    }
+                $shares = $this->resolvePaymentStaffServiceShares($uPmt, $staffIds);
+                if (! empty($shares)) {
+                    $uniquePaidPackages[(int) $uPmt->master_appointment_id] = true;
                 }
             }
         }
+
+        $uniqueCompletedSlots = count($uniquePaidPackages);
 
         $summary = [
             'total_staff' => $enriched->count(),
             'active_staff' => $enriched->filter(fn ($r) => ($r['status'] ?? '') === Staff::STATUS_ACTIVE || ! empty($r['is_active']))->count(),
             'total_completed_slots' => $uniqueCompletedSlots,
+            'total_paid_packages' => $uniqueCompletedSlots,
             'total_biz_volume' => round((float) $enriched->sum('total_biz_volume'), 2),
             'today_biz_volume' => round((float) $enriched->sum('today_biz_volume'), 2),
             'total_retail_volume' => round($clinicRetailVolume, 2),
@@ -628,7 +647,7 @@ class StaffBizCommissionController extends Controller
     }
 
     /**
-     * Build unified completed service slots & retail product volume breakdown entries for a staff member.
+     * Build unified package-wise payment volume & retail product volume breakdown entries for a staff member.
      */
     private function buildStaffBreakdownRecords(
         int $staffId,
@@ -640,61 +659,75 @@ class StaffBizCommissionController extends Controller
     ): \Illuminate\Support\Collection {
         $records = collect();
 
-        // 1. Completed Service Slots for this staff member (including commission shares via master sales_partners)
-        $serviceQuery = AppointmentSession::with([
-            'masterAppointment:id,appointment_number,customer_id,clinic_id,sales_partners',
+        // 1. Package Payment-Wise Business Volume (1 row per collected package payment)
+        $pkgPayQuery = AppointmentPayment::with([
+            'masterAppointment:id,appointment_number,booking_type,customer_id,clinic_id,appointment_fees,sales_partners',
             'masterAppointment.customer:id,name,mobile',
-            'service:id,name,price,slots,per_slot_price',
-            'packageService:id,slots,service_fee,per_slot_fee',
+            'masterAppointment.packageServices.service:id,name',
+            'masterAppointment.sessions.service:id,name',
         ])
-            ->where(function ($q) use ($staffId) {
-                $q->forStaff($staffId)
-                    ->orWhereHas('masterAppointment', fn ($mq) => $mq->whereNotNull('sales_partners'));
-            })
-            ->where('status', AppointmentSession::STATUS_COMPLETED)
-            ->orderByDesc('session_date')
+            ->orderByDesc('payment_date')
             ->orderByDesc('id');
 
         if ($clinicId) {
-            $serviceQuery->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
+            $pkgPayQuery->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
         }
 
-        foreach ($serviceQuery->get() as $ses) {
-            $effDate = $ses->session_date
-                ? Carbon::parse($ses->session_date)->toDateString()
-                : ($ses->updated_at ? $ses->updated_at->toDateString() : null);
+        foreach ($pkgPayQuery->get() as $pmt) {
+            $effDate = $pmt->payment_date
+                ? Carbon::parse($pmt->payment_date)->toDateString()
+                : ($pmt->created_at ? $pmt->created_at->toDateString() : null);
 
             if (! $this->isWithinDateRange($effDate, $startDate, $endDate)) {
                 continue;
             }
 
-            $shares = $this->resolveSessionStaffShares($ses);
+            $shares = $this->resolvePaymentStaffServiceShares($pmt, [$staffId]);
             if (! isset($shares[$staffId])) {
                 continue;
             }
-            $myShare = $shares[$staffId];
-            $slotsCount = $this->resolveSessionSlotCount($ses);
-            $slotLabel = $ses->slot_number ? "Slot #{$ses->slot_number}" : "Session #{$ses->session_number}";
-            if ($slotsCount > 1) {
-                $slotLabel .= " ({$slotsCount} slots)";
+
+            $master = $pmt->masterAppointment;
+            if (! $master) {
+                continue;
             }
-            if ($myShare['percentage'] !== null) {
-                $slotLabel .= " • {$myShare['percentage']}%";
+
+            $mid = (int) $master->id;
+            $serviceCash = (float) ($pmt->service_amount > 0
+                ? $pmt->service_amount
+                : ($pmt->product_amount > 0 ? 0.0 : ($pmt->amount ?? 0.0)));
+            $myShare = $shares[$staffId];
+            $pkgFee = (float) ($master->appointment_fees ?? 0);
+            $pct = $myShare['percentage'];
+
+            $subtitleParts = [];
+            if ($pmt->receipt_number) {
+                $subtitleParts[] = "Receipt: {$pmt->receipt_number}";
+            }
+            $subtitleParts[] = 'Paid: ₹'.number_format($serviceCash, 0).' / ₹'.number_format($pkgFee > 0 ? $pkgFee : $serviceCash, 0);
+            if ($pct !== null && $pct > 0) {
+                $subtitleParts[] = "Ratio: {$pct}%";
             }
 
             $records->push([
-                'id' => "ses-{$ses->id}",
-                'session_id' => $ses->id,
-                'master_appointment_id' => $ses->master_appointment_id,
-                'record_type' => 'service',
-                'reference_number' => $ses->masterAppointment?->appointment_number ?: "APT-#{$ses->master_appointment_id}",
-                'title' => $ses->service?->name ?: ($ses->treatment_details ?: 'Clinical Service'),
-                'subtitle' => $slotLabel,
-                'patient_name' => $ses->masterAppointment?->customer?->name ?: 'Walk-in Patient',
-                'patient_mobile' => $ses->masterAppointment?->customer?->mobile,
+                'id' => "pmt-{$pmt->id}",
+                'payment_id' => $pmt->id,
+                'master_appointment_id' => $mid,
+                'latest_payment_id' => $pmt->id,
+                'record_type' => 'package',
+                'booking_type' => $master->booking_type ?: 'appointment',
+                'reference_number' => $master->appointment_number ?: "MAPT-#{$mid}",
+                'receipt_number' => $pmt->receipt_number,
+                'title' => $this->resolveMasterPackageTitle($master),
+                'subtitle' => implode(' • ', $subtitleParts),
+                'package_total_fee' => round($pkgFee, 2),
+                'package_paid_amount' => round($serviceCash, 2),
+                'commission_percentage' => $pct !== null ? (float) $pct : null,
+                'patient_name' => $master->customer?->name ?: 'Walk-in Patient',
+                'patient_mobile' => $master->customer?->mobile,
                 'record_date' => $effDate,
-                'session_time' => $ses->session_time,
-                'biz_volume' => $myShare['biz_volume'],
+                'session_time' => null,
+                'biz_volume' => round($myShare['biz_volume'], 2),
             ]);
         }
 
@@ -789,14 +822,17 @@ class StaffBizCommissionController extends Controller
             ]);
         }
 
-        if (in_array($typeFilter, ['service', 'retail'], true)) {
-            $records = $records->where('record_type', $typeFilter)->values();
+        if (in_array($typeFilter, ['service', 'package'], true)) {
+            $records = $records->where('record_type', 'package')->values();
+        } elseif ($typeFilter === 'retail') {
+            $records = $records->where('record_type', 'retail')->values();
         }
 
         $needle = strtolower(trim($search));
         if ($needle !== '') {
             $records = $records->filter(function (array $row) use ($needle) {
                 return str_contains(strtolower((string) ($row['reference_number'] ?? '')), $needle)
+                    || str_contains(strtolower((string) ($row['receipt_number'] ?? '')), $needle)
                     || str_contains(strtolower((string) ($row['title'] ?? '')), $needle)
                     || str_contains(strtolower((string) ($row['patient_name'] ?? '')), $needle)
                     || str_contains(strtolower((string) ($row['patient_mobile'] ?? '')), $needle);

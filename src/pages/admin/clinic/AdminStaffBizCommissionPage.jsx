@@ -73,7 +73,7 @@ export function StaffBizCommissionView({
   // Filters
   const [search, setSearch] = useState('');
   const [clinicFilter, setClinicFilter] = useState('all');
-  const [datePreset, setDatePreset] = useState('today');
+  const [datePreset, setDatePreset] = useState('all_time');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [sortBy, setSortBy] = useState('total_biz_volume');
@@ -130,7 +130,7 @@ export function StaffBizCommissionView({
   const handleResetFilters = () => {
     setSearch('');
     setClinicFilter('all');
-    setDatePreset('today');
+    setDatePreset('all_time');
     setFromDate('');
     setToDate('');
     setSortBy('total_biz_volume');
@@ -165,7 +165,7 @@ export function StaffBizCommissionView({
                 Staff Biz Volume
               </h1>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200 font-mono">
-                Completed Slots &amp; Retail
+                Packages &amp; Retail
               </span>
             </div>
             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
@@ -178,7 +178,7 @@ export function StaffBizCommissionView({
                   {clinicInfo.clinic_code}
                 </span>
               )}
-              <span>&bull; Completed Service Biz Volume &amp; Retail Product Volume</span>
+              <span>&bull; Package Payment Biz Volume &amp; Retail Product Volume</span>
             </p>
           </div>
         </div>
@@ -207,7 +207,7 @@ export function StaffBizCommissionView({
             {summary.total_staff}
           </p>
           <p className="text-xs text-slate-500 mt-1">
-            {summary.active_staff} active staff &bull; {summary.total_completed_slots} completed slots
+            {summary.active_staff} active staff &bull; {summary.total_paid_packages ?? summary.total_completed_slots} paid package{(summary.total_paid_packages ?? summary.total_completed_slots) === 1 ? '' : 's'}
           </p>
         </div>
 
@@ -222,7 +222,7 @@ export function StaffBizCommissionView({
             {formatCurrency(summary.total_biz_volume)}
           </p>
           <p className="text-xs text-emerald-600 mt-1 font-medium">
-            {formatCurrency(summary.today_biz_volume)} generated today (completed slots only)
+            {formatCurrency(summary.today_biz_volume)} generated today (package payments)
           </p>
         </div>
 
@@ -442,7 +442,7 @@ export function StaffBizCommissionView({
                             {formatCurrency(row.total_biz_volume)}
                           </div>
                           <Link
-                            to={buildDetailUrl(row.id, 'service')}
+                            to={buildDetailUrl(row.id, 'package')}
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition-colors"
                           >
                             <Eye className="w-3 h-3" />
@@ -520,7 +520,7 @@ export function AdminStaffBizVolumeDetailPage() {
       isSelfView={false}
       backTo="/admin/reports/staff-biz-volume"
       initialType={searchParams.get('type') || 'all'}
-      initialPreset={searchParams.get('preset') || 'today'}
+      initialPreset={searchParams.get('preset') || 'all_time'}
       initialFromDate={searchParams.get('from_date') || ''}
       initialToDate={searchParams.get('to_date') || ''}
     />

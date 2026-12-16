@@ -101,11 +101,20 @@ export default function AppointmentReceiptModal({
 
   const isPaymentType = Boolean(payment || type === 'payment');
   const isSessionType = !isPaymentType && type === 'session' && session;
+  const isCounselling =
+    appointment.booking_type === 'counselling' ||
+    String(appointment.appointment_number || '').startsWith('CNS-');
   const activeSessionDoctor = isSessionType ? getSessionPractitioner(session) : null;
   const sessionIsStaffReassigned = isSessionType ? isPractitionerReassigned(session) : false;
   const sessionIsDateTimeRescheduled = isSessionType ? isDateTimeRescheduled(session) : false;
   const customer = appointment.customer || {};
-  const sessions = appointment.sessions || [];
+  const sessions = Array.isArray(appointment.sessions) ? appointment.sessions : [];
+  const packageServices = Array.isArray(appointment.package_services)
+    ? appointment.package_services
+    : Array.isArray(appointment.packageServices)
+      ? appointment.packageServices
+      : [];
+  const retailProducts = Array.isArray(appointment.products) ? appointment.products : [];
   const salesTeam = appointment.sales_team || {};
   const admin = appointment.admin || {};
   const clinic = appointment.clinic || session?.master_appointment?.clinic || appointment.master_appointment?.clinic || {};
@@ -157,10 +166,16 @@ export default function AppointmentReceiptModal({
     : todayFormatted;
 
   const sessionFee = Number(session?.consultation_fee ?? session?.service?.price ?? session?.payment_amount ?? appointment.appointment_fees ?? 0);
-  const masterFee = sessions.length > 0
+  const packageServicesFee = packageServices.reduce((acc, ps) => acc + Number(ps.service_fee || 0), 0);
+  const retailProductsFee = retailProducts.reduce((acc, pr) => acc + Number(pr.total_price || 0), 0);
+  const sessionsSumFee = sessions.length > 0
     ? sessions.reduce((acc, s) => acc + Number(s.consultation_fee ?? s.service?.price ?? s.payment_amount ?? 0), 0)
-    : Number(appointment.appointment_fees || 0);
-  const totalAmount = isSessionType ? sessionFee : (masterFee > 0 ? masterFee : Number(appointment.appointment_fees || 0));
+    : 0;
+  const appointmentFeesProp = Number(appointment.appointment_fees || 0);
+  const masterFee = appointmentFeesProp > 0
+    ? appointmentFeesProp
+    : (packageServicesFee + retailProductsFee > 0 ? packageServicesFee + retailProductsFee : sessionsSumFee);
+  const totalAmount = isSessionType ? sessionFee : masterFee;
 
   // Compute cumulative paid and due balance for the whole master appointment
   const appointmentTotalPaid = Number(
@@ -244,7 +259,9 @@ export default function AppointmentReceiptModal({
               <h3 className="text-sm font-bold font-display tracking-tight text-white">
                 {isSessionType
                   ? `Session #${session.session_number} Payment Receipt`
-                  : 'Customer Master Appointment Receipt'}
+                  : isCounselling
+                    ? 'Counselling Payment Invoice / Receipt'
+                    : 'Package Payment Invoice / Receipt'}
               </h3>
               <p className="text-[11px] text-slate-400 font-mono">
                 {receiptNumber} &bull; {customer.name || 'Patient'}
@@ -331,10 +348,10 @@ export default function AppointmentReceiptModal({
                 </span>
                 <span className="text-xs sm:text-sm font-extrabold text-slate-900 font-display">
                   {isPaymentType
-                    ? 'MASTER APPOINTMENT PAYMENT RECEIPT'
+                    ? (isCounselling ? 'COUNSELLING PAYMENT INVOICE' : 'PACKAGE PAYMENT INVOICE')
                     : isSessionType
                     ? `CLINICAL SESSION RECEIPT (SESSION #${session.session_number})`
-                    : 'MASTER APPOINTMENT PAYMENT RECEIPT'}
+                    : (isCounselling ? 'COUNSELLING PAYMENT INVOICE' : 'PACKAGE PAYMENT INVOICE')}
                 </span>
               </div>
 
@@ -504,7 +521,11 @@ export default function AppointmentReceiptModal({
                   <span>
                     {isSessionType
                       ? `Session #${session.session_number} Procedure Breakdown`
-                      : `Master Treatment Plan Sessions (${sessions.length} Sessions)`}
+                      : isCounselling
+                        ? `Counselling Breakdown (${sessions.length || 1})`
+                        : packageServices.length > 0
+                          ? `Package Summary & Fee Breakdown (${packageServices.length} Service${packageServices.length === 1 ? '' : 's'})`
+                          : 'Package Summary & Fee Breakdown'}
                   </span>
                 </h4>
               </div>
@@ -514,8 +535,12 @@ export default function AppointmentReceiptModal({
                   <thead className="bg-slate-50 text-[10px] font-bold text-slate-600 uppercase tracking-wider border-b border-slate-200">
                     <tr>
                       <th className="py-2 px-2.5 text-center w-12 whitespace-nowrap">S.NO.</th>
-                      <th className="py-2 px-3">Treatment / Procedure Details</th>
-                      <th className="py-2 px-3">Scheduled Date & Time</th>
+                      <th className="py-2 px-3">
+                        {!isSessionType && !isCounselling ? 'Package / Service Details' : 'Treatment / Procedure Details'}
+                      </th>
+                      <th className="py-2 px-3">
+                        {!isSessionType && !isCounselling ? 'Booked Date / Slots' : 'Scheduled Date & Time'}
+                      </th>
                       {isSessionType && <th className="py-2 px-3">Doctor / Specialist</th>}
                       <th className="py-2 px-2.5 text-center">Status</th>
                       <th className="py-2 px-3 text-right">Fee (₹)</th>
@@ -594,10 +619,126 @@ export default function AppointmentReceiptModal({
                           ₹{Number(sessionFee).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
                       </tr>
+                    ) : !isCounselling ? (
+                      /* Package-Wise Breakdown (Reconciles cleanly to Total Package Fees) */
+                      <>
+                        {packageServices.length > 0 ? (
+                          packageServices.map((ps, idx) => {
+                            const psFee = Number(ps.service_fee || 0);
+                            const psSlots = Math.max(1, Number(ps.slots || 1));
+                            const linkedSessions = sessions.filter(
+                              (s) => Number(s.master_appointment_service_id || 0) === Number(ps.id)
+                            );
+                            const completedCnt = linkedSessions.filter((s) => s.status === 'completed').length;
+                            const psStatus =
+                              completedCnt >= psSlots
+                                ? 'Completed'
+                                : completedCnt > 0 || linkedSessions.some((s) => s.status === 'in_progress')
+                                  ? 'In Progress'
+                                  : 'Scheduled';
+                            return (
+                              <tr key={ps.id || idx}>
+                                <td className="py-2 px-2.5 text-center font-bold text-slate-700">{idx + 1}</td>
+                                <td className="py-2 px-3">
+                                  <div className="font-semibold text-slate-900">
+                                    {ps.service?.name || ps.treatment_details || 'Package Service'}
+                                  </div>
+                                  {ps.staff?.name && (
+                                    <div className="text-[10px] text-slate-500 mt-0.5">
+                                      Practitioner: {ps.staff.name}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="py-2 px-3">
+                                  <div className="font-medium text-slate-800">{apptDateFormatted}</div>
+                                  <div className="text-slate-500 font-mono text-[10px]">
+                                    {psSlots} slot{psSlots === 1 ? '' : 's'}
+                                  </div>
+                                </td>
+                                <td className="py-2 px-2.5 text-center">
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold ${
+                                      psStatus === 'Completed'
+                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                        : psStatus === 'In Progress'
+                                          ? 'bg-purple-50 text-purple-700 border border-purple-200'
+                                          : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                    }`}
+                                  >
+                                    {psStatus}
+                                  </span>
+                                </td>
+                                <td className="py-2 px-3 text-right font-semibold text-slate-900 font-mono">
+                                  ₹{psFee.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                </td>
+                              </tr>
+                            );
+                          })
+                        ) : (
+                          <tr>
+                            <td className="py-2 px-2.5 text-center font-bold text-slate-700">1</td>
+                            <td className="py-2 px-3">
+                              <div className="font-semibold text-slate-900">
+                                {sessions.length > 0
+                                  ? Array.from(new Set(sessions.map((s) => s.service?.name || s.treatment_details).filter(Boolean))).join(', ') || 'Package Treatment Plan'
+                                  : appointment.treatment_details || 'Clinical Package Plan'}
+                              </div>
+                              <div className="text-[10px] text-emerald-700 font-medium mt-0.5">
+                                Package #{appointment.appointment_number}
+                              </div>
+                            </td>
+                            <td className="py-2 px-3">
+                              <div className="font-medium text-slate-800">{apptDateFormatted}</div>
+                              <div className="text-slate-500 font-mono text-[10px]">
+                                {sessions.length > 0 ? `${sessions.length} Scheduled Session(s)` : 'Full Package'}
+                              </div>
+                            </td>
+                            <td className="py-2 px-2.5 text-center">
+                              <span
+                                className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase ${
+                                  balanceRemaining <= 0 && totalAmount > 0
+                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                    : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                }`}
+                              >
+                                {balanceRemaining <= 0 && totalAmount > 0 ? 'Cleared' : 'Active'}
+                              </span>
+                            </td>
+                            <td className="py-2 px-3 text-right font-semibold text-slate-900 font-mono">
+                              ₹{Number(totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            </td>
+                          </tr>
+                        )}
+                        {retailProducts.map((pr, pIdx) => (
+                          <tr key={`prod-${pr.id || pIdx}`}>
+                            <td className="py-2 px-2.5 text-center font-bold text-slate-700">
+                              {(packageServices.length > 0 ? packageServices.length : 1) + pIdx + 1}
+                            </td>
+                            <td className="py-2 px-3">
+                              <div className="font-semibold text-slate-900">{pr.product_name || 'Retail Product'}</div>
+                              <div className="text-[10px] text-indigo-700 font-medium mt-0.5">
+                                Qty: {pr.quantity} {pr.business_unit || 'Unit'}
+                              </div>
+                            </td>
+                            <td className="py-2 px-3">
+                              <div className="font-medium text-slate-800">{apptDateFormatted}</div>
+                              <div className="text-slate-500 font-mono text-[10px]">Retail Add-on</div>
+                            </td>
+                            <td className="py-2 px-2.5 text-center">
+                              <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                Product
+                              </span>
+                            </td>
+                            <td className="py-2 px-3 text-right font-semibold text-slate-900 font-mono">
+                              ₹{Number(pr.total_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            </td>
+                          </tr>
+                        ))}
+                      </>
                     ) : (
-                      /* Full Master Appointment Sessions Breakdown */
+                      /* Counselling Breakdown */
                       sessions.map((ses) => {
-                        const fee = Number(ses.consultation_fee ?? ses.service?.price ?? ses.payment_amount ?? 0);
+                        const fee = Number(ses.consultation_fee ?? ses.service?.price ?? ses.payment_amount ?? appointment.appointment_fees ?? 0);
                         const sesDateTimeRescheduled = isDateTimeRescheduled(ses);
                         return (
                           <tr key={ses.id}>
@@ -606,7 +747,7 @@ export default function AppointmentReceiptModal({
                             </td>
                             <td className="py-2 px-3">
                               <div className="font-semibold text-slate-900">
-                                {ses.treatment_details || (ses.service?.name ? ses.service.name : 'Procedure')}
+                                {ses.treatment_details || (ses.service?.name ? ses.service.name : 'Counselling Consultation')}
                               </div>
                               {ses.service && (
                                 <div className="text-[10px] text-emerald-700 font-medium flex items-center gap-1 mt-0.5">
@@ -680,8 +821,8 @@ export default function AppointmentReceiptModal({
 
               <div className="w-full sm:w-64 bg-slate-50 p-2.5 rounded-xl border border-slate-200 space-y-1.5">
                 <div className="flex items-center justify-between text-[11px] text-slate-600">
-                  <span>Gross Consultation Fees:</span>
-                  <span className="font-mono">
+                  <span>{!isSessionType && !isCounselling ? 'Total Package Fees:' : 'Gross Consultation Fees:'}</span>
+                  <span className="font-mono font-semibold text-slate-800">
                     ₹{Number(totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>
                 </div>

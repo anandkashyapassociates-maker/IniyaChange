@@ -212,6 +212,7 @@ Route::prefix('superadmin')
         });
         Route::get('/reports/sessions', [AppointmentReportController::class, 'sessionsReport']);
         Route::get('/reports/packages', [AppointmentReportController::class, 'packagesReport']);
+        Route::get('/reports/packages/{id}/receipt', [AppointmentReportController::class, 'packageReceipt']);
 
         // Retail Product Sales Reports (SuperAdmin Oversight)
         Route::prefix('reports/retail')->group(function () {
@@ -283,6 +284,7 @@ Route::prefix('admin')
         Route::prefix('my-appointments')->group(function () {
             Route::get('/', [StaffAppointmentController::class, 'index']);
             Route::get('/consumable-products', [StaffAppointmentController::class, 'consumableProducts']);
+            Route::get('/{id}/receipt', [StaffAppointmentController::class, 'receipt']);
             Route::get('/{id}', [StaffAppointmentController::class, 'show']);
             Route::post('/{id}/used-products', [StaffAppointmentController::class, 'addUsedProduct']);
             Route::delete('/{id}/used-products/{index}', [StaffAppointmentController::class, 'removeUsedProduct']);
@@ -499,6 +501,7 @@ Route::prefix('admin')
             });
             Route::get('/reports/sessions', [AppointmentReportController::class, 'sessionsReport']);
         Route::get('/reports/packages', [AppointmentReportController::class, 'packagesReport']);
+        Route::get('/reports/packages/{id}/receipt', [AppointmentReportController::class, 'packageReceipt']);
 
             // ==========================================
             // RETAIL PRODUCT REPORTS (CLINIC-WIDE)

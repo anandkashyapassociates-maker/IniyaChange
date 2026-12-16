@@ -779,6 +779,49 @@ class AppointmentReportController extends Controller
     }
 
     /**
+     * Get full package / appointment invoice & receipt payload for SuperAdmin or Clinic Admin reports.
+     */
+    public function packageReceipt(Request $request, int $id): JsonResponse
+    {
+        $user = $request->user();
+        if ($user instanceof Staff || (isset($user->role) && $user->role === 'staff')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Staff members are not authorized to view clinic-wide report invoices.',
+            ], 403);
+        }
+
+        $master = MasterAppointment::with(MasterAppointment::receiptRelations())->findOrFail($id);
+
+        if ($user && ! empty($user->clinic_id) && (int) $master->clinic_id !== (int) $user->clinic_id) {
+            return response()->json([
+                'message' => 'Unauthorized: This package belongs to a different clinic branch.',
+            ], 403);
+        }
+
+        if ($master->packageServices->isNotEmpty() || $master->sessions->isNotEmpty() || $master->products->isNotEmpty()) {
+            $master->recalculateFees();
+        }
+
+        $payment = null;
+        if ($paymentId = $request->input('payment_id')) {
+            $payment = AppointmentPayment::with('admin:id,name,email')
+                ->where('master_appointment_id', $master->id)
+                ->find($paymentId);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'receipt_number' => $payment?->receipt_number ?: ('RCP-M'.str_pad((string) $master->id, 5, '0', STR_PAD_LEFT)),
+                'receipt_date' => Carbon::now()->toIso8601String(),
+                'appointment' => $master,
+                'payment' => $payment,
+            ],
+        ]);
+    }
+
+    /**
      * Helper to apply flexible date presets and custom ranges to any column.
      */
     protected function applyDateFilter($query, string $dateColumn, ?string $preset, ?string $fromDate, ?string $toDate): void

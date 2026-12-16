@@ -35,6 +35,18 @@ export const appointmentReportService = {
   },
 
   /**
+   * Fetch Package Invoice / Receipt details for SuperAdmin or Clinic Admin reports.
+   */
+  async getPackageReceipt(id, role = 'admin', paymentId = null) {
+    const client = role === 'superadmin' ? superAdminApi : adminApi;
+    const prefix = role === 'superadmin' ? '/superadmin' : '/admin';
+    const response = await client.get(`${prefix}/reports/packages/${id}/receipt`, {
+      params: paymentId ? { payment_id: paymentId } : undefined,
+    });
+    return response.data;
+  },
+
+  /**
    * Fetch Dropdown filter options (Staff, Sales Members, Services, Customers, Statuses).
    */
   async getFilterOptions(role = 'admin') {
