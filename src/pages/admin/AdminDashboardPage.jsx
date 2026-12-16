@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import StatCard from '../../components/StatCard';
 import DashboardSkeleton from '../../components/DashboardSkeleton';
+import { TableFetchOverlay } from '../../components/TableLoader';
 import adminService from '../../services/adminService';
 import adminMasterAppointmentService from '../../services/adminMasterAppointmentService';
 import adminInventoryService from '../../services/adminInventoryService';
@@ -1186,7 +1187,8 @@ export default function AdminDashboardPage() {
                 )}
               </div>
             ) : (
-              <div className="overflow-x-auto mt-3">
+              <div className="relative overflow-x-auto mt-3">
+                <TableFetchOverlay isLoading={isRefreshing} message="Refreshing live schedule..." accent="blue" compact />
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-400 bg-slate-50/60">

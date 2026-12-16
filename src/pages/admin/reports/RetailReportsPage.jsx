@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import retailReportService from '../../../services/retailReportService';
 import ProductSaleReceiptModal from '../../../components/admin/ProductSaleReceiptModal';
+import TableLoader, { TableFetchOverlay } from '../../../components/TableLoader';
 import { useToast } from '../../../context/ToastContext';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 
@@ -646,12 +647,14 @@ export default function RetailReportsPage({ role = 'admin' }) {
       {/* ======================================================== */}
       {/* 4. REPORT DATA TABLE                                     */}
       {/* ======================================================== */}
-      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
-        {isLoading ? (
-          <div className="py-16 flex flex-col items-center justify-center text-slate-400 gap-2">
-            <RefreshCw className="w-7 h-7 animate-spin text-purple-600" />
-            <p className="text-xs font-medium">Loading retail product report...</p>
-          </div>
+      <div className="relative bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <TableFetchOverlay
+          isLoading={isLoading && reportData.length > 0}
+          message="Fetching retail product report..."
+          accent="purple"
+        />
+        {isLoading && reportData.length === 0 ? (
+          <TableLoader message="Fetching retail product report..." rows={5} accent="purple" />
         ) : reportData.length === 0 ? (
           <div className="py-16 flex flex-col items-center justify-center text-slate-400 gap-2">
             <ShoppingBag className="w-10 h-10 text-slate-300 stroke-[1.5]" />

@@ -24,6 +24,7 @@ import {
 import ClinicStatusBadge from './ClinicStatusBadge';
 import ClinicEditModal from './ClinicEditModal';
 import clinicManagementService from '../services/clinicManagementService';
+import TableLoader, { TableFetchOverlay } from '../../components/TableLoader';
 import { useToast } from '../../context/ToastContext';
 
 export default function ClinicDetailsPage() {
@@ -329,11 +330,8 @@ export default function ClinicDetailsPage() {
 
       {/* 5. Clinic Data Table Container */}
       <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden">
-        {isLoading ? (
-          <div className="py-20 flex flex-col items-center justify-center text-slate-400 gap-3">
-            <RefreshCw className="w-8 h-8 animate-spin text-blue-600" />
-            <p className="text-xs font-medium">Loading clinic branches...</p>
-          </div>
+        {isLoading && clinicList.length === 0 ? (
+          <TableLoader message="Fetching clinic branches..." rows={5} accent="blue" />
         ) : error ? (
           <div className="py-16 px-6 text-center">
             <AlertCircle className="w-10 h-10 text-rose-500 mx-auto mb-2" />
@@ -365,7 +363,8 @@ export default function ClinicDetailsPage() {
             </Link>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
+            <TableFetchOverlay isLoading={isLoading} message="Fetching clinic branches..." accent="blue" />
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500 select-none">

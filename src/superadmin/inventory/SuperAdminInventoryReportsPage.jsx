@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import superAdminInventoryService from '../services/superAdminInventoryService';
 import SearchableProductSelect from '../../components/SearchableProductSelect';
+import TableLoader, { TableFetchOverlay } from '../../components/TableLoader';
 
 // Clean currency formatter: simple numbers without redundant .00 or trailing dots
 const formatCurrencySimple = (val) => {
@@ -938,16 +939,26 @@ export default function SuperAdminInventoryReportsPage() {
         </div>
 
         {/* Table Content */}
-        <div className="overflow-x-auto">
-          {isLoading ? (
-            <div className="py-16 text-center space-y-3">
-              <RefreshCw className="w-7 h-7 text-purple-600 animate-spin mx-auto" />
-              <p className="text-xs font-medium text-slate-500">
-                {activeTab === 'products'
-                  ? 'Loading official inventory products report...'
-                  : 'Loading inventory transactions...'}
-              </p>
-            </div>
+        <div className="relative overflow-x-auto">
+          <TableFetchOverlay
+            isLoading={isLoading && dataItems.length > 0}
+            message={
+              activeTab === 'products'
+                ? 'Fetching official inventory products report...'
+                : 'Fetching inventory transactions...'
+            }
+            accent="purple"
+          />
+          {isLoading && dataItems.length === 0 ? (
+            <TableLoader
+              message={
+                activeTab === 'products'
+                  ? 'Fetching official inventory products report...'
+                  : 'Fetching inventory transactions...'
+              }
+              rows={6}
+              accent="purple"
+            />
           ) : dataItems.length === 0 ? (
             <div className="py-16 text-center space-y-3">
               <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">

@@ -24,6 +24,7 @@ import AdminStatusBadge from './AdminStatusBadge';
 import AdminAvatar from '../../components/AdminAvatar';
 import adminManagementService from '../services/adminManagementService';
 import clinicManagementService from '../services/clinicManagementService';
+import TableLoader, { TableFetchOverlay } from '../../components/TableLoader';
 import { useToast } from '../../context/ToastContext';
 import { useAdminAuth } from '../../features/auth/AdminAuthContext';
 
@@ -377,11 +378,8 @@ export default function AdminDetailsPage() {
       {/* Main Table Card */}
       <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
         {/* Loading State */}
-        {isLoading ? (
-          <div className="py-20 flex flex-col items-center justify-center gap-3">
-            <span className="w-8 h-8 border-3 border-blue-600/20 border-t-blue-600 rounded-full animate-spin" />
-            <p className="text-xs font-semibold text-slate-500">Loading administrator records...</p>
-          </div>
+        {isLoading && admins.length === 0 ? (
+          <TableLoader message="Fetching administrator records..." rows={5} accent="blue" />
         ) : error ? (
           /* Error State */
           <div className="py-16 px-4 text-center">
@@ -433,7 +431,8 @@ export default function AdminDetailsPage() {
           </div>
         ) : (
           /* Populated Table */
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
+            <TableFetchOverlay isLoading={isLoading} message="Fetching administrator records..." accent="blue" />
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">

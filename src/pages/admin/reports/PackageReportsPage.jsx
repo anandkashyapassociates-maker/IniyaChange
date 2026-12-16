@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import appointmentReportService from '../../../services/appointmentReportService';
 import AppointmentReceiptModal from '../../../components/admin/AppointmentReceiptModal';
+import { TableLoadingRows, TableFetchOverlay } from '../../../components/TableLoader';
 import { useToast } from '../../../context/ToastContext';
 
 const DATE_PRESETS = [
@@ -420,7 +421,12 @@ export default function PackageReportsPage({ role = 'admin', reportMode = 'packa
 
       {/* Table */}
       <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
+          <TableFetchOverlay
+            isLoading={isLoading && rows.length > 0}
+            message={`Fetching ${isCounselling ? 'counselling' : 'package'} reports...`}
+            accent="indigo"
+          />
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="bg-slate-50/90 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
@@ -437,12 +443,13 @@ export default function PackageReportsPage({ role = 'admin', reportMode = 'packa
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {isLoading ? (
-                <tr>
-                  <td colSpan={10} className="py-12 text-center text-slate-500">
-                    Loading package reports...
-                  </td>
-                </tr>
+              {isLoading && rows.length === 0 ? (
+                <TableLoadingRows
+                  colSpan={10}
+                  message={`Fetching ${isCounselling ? 'counselling' : 'package'} reports...`}
+                  rows={5}
+                  accent="indigo"
+                />
               ) : rows.length === 0 ? (
                 <tr>
                   <td colSpan={10} className="py-12 text-center text-slate-400">

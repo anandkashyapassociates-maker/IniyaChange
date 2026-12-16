@@ -13,6 +13,7 @@ import {
   Filter,
 } from 'lucide-react';
 import adminMasterAppointmentService from '../../services/adminMasterAppointmentService';
+import { TableLoadingRows, TableFetchOverlay } from '../../components/TableLoader';
 import { useToast } from '../../context/ToastContext';
 import { getSessionSlotContext } from '../../utils/appointmentSlots';
 
@@ -267,7 +268,8 @@ export default function AdminAppointmentDetailsListPage() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
+          <TableFetchOverlay isLoading={isLoading && filteredRows.length > 0} message="Fetching appointments..." accent="blue" />
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-50/80 text-slate-600 border-b border-slate-200/80 uppercase font-semibold text-[10px] tracking-wider">
@@ -282,12 +284,8 @@ export default function AdminAppointmentDetailsListPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {isLoading ? (
-                <tr>
-                  <td colSpan="8" className="py-12 text-center text-slate-400">
-                    Loading appointments...
-                  </td>
-                </tr>
+              {isLoading && filteredRows.length === 0 ? (
+                <TableLoadingRows colSpan={8} message="Fetching appointments..." rows={5} accent="blue" />
               ) : filteredRows.length === 0 ? (
                 <tr>
                   <td colSpan="8" className="py-12 text-center text-slate-400">

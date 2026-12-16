@@ -1,5 +1,5 @@
 import React from 'react';
-import LoadingState from './LoadingState';
+import TableLoader, { TableFetchOverlay } from './TableLoader';
 import EmptyState from './EmptyState';
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 
@@ -7,6 +7,7 @@ export default function DataTable({
   columns,
   data = [],
   isLoading = false,
+  loadingMessage = 'Fetching directory records...',
   emptyTitle = 'No records available',
   emptyDescription = 'There are no items to show.',
   searchValue,
@@ -17,6 +18,9 @@ export default function DataTable({
   extraHeaderActions,
   containerClassName,
 }) {
+  const showInitialLoader = isLoading && !data.length;
+  const showRefetchOverlay = isLoading && data.length > 0;
+
   return (
     <div className={containerClassName || "bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden"}>
       {/* Header controls bar */}
@@ -43,44 +47,45 @@ export default function DataTable({
       )}
 
       {/* Table content */}
-      <div className="overflow-x-auto">
-        {isLoading ? (
-          <div className="py-12">
-            <LoadingState message="Loading directory records..." />
-          </div>
+      <div className="relative overflow-x-auto">
+        {showInitialLoader ? (
+          <TableLoader message={loadingMessage} rows={5} showHeader />
         ) : !data.length ? (
           <div className="py-12">
             <EmptyState title={emptyTitle} description={emptyDescription} />
           </div>
         ) : (
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200/80 bg-slate-50/80 text-[10px] font-bold text-slate-500 uppercase tracking-widest micro-label">
-                {columns.map((col, idx) => (
-                  <th key={idx} className={`py-4 px-4 sm:px-5 font-semibold whitespace-nowrap ${col.className || ''}`}>
-                    {col.header}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100/90 text-xs font-normal">
-              {data.map((row, rowIndex) => (
-                <tr
-                  key={row.id || rowIndex}
-                  className="hover:bg-blue-50/30 transition-colors group"
-                >
-                  {columns.map((col, colIndex) => (
-                    <td
-                      key={colIndex}
-                      className={`py-4 px-4 sm:px-5 text-slate-700 align-middle ${col.className || ''}`}
-                    >
-                      {col.render ? col.render(row, rowIndex) : row[col.accessor]}
-                    </td>
+          <>
+            <TableFetchOverlay isLoading={showRefetchOverlay} message={loadingMessage} />
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200/80 bg-slate-50/80 text-[10px] font-bold text-slate-500 uppercase tracking-widest micro-label">
+                  {columns.map((col, idx) => (
+                    <th key={idx} className={`py-4 px-4 sm:px-5 font-semibold whitespace-nowrap ${col.className || ''}`}>
+                      {col.header}
+                    </th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-100/90 text-xs font-normal">
+                {data.map((row, rowIndex) => (
+                  <tr
+                    key={row.id || rowIndex}
+                    className="hover:bg-blue-50/30 transition-colors group"
+                  >
+                    {columns.map((col, colIndex) => (
+                      <td
+                        key={colIndex}
+                        className={`py-4 px-4 sm:px-5 text-slate-700 align-middle ${col.className || ''}`}
+                      >
+                        {col.render ? col.render(row, rowIndex) : row[col.accessor]}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
         )}
       </div>
 

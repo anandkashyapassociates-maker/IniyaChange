@@ -36,6 +36,7 @@ import {
   Image as ImageIcon,
 } from 'lucide-react';
 import appointmentReportService from '../../../services/appointmentReportService';
+import TableLoader, { TableFetchOverlay } from '../../../components/TableLoader';
 import { useToast } from '../../../context/ToastContext';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 import { getImageUrl } from '../../../utils/imageUrl';
@@ -999,20 +1000,30 @@ export default function AppointmentReportsPage({
       {/* ======================================================== */}
       {/* DATA TABLES                                              */}
       {/* ======================================================== */}
-      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
-        {isLoading ? (
-          <div className="py-20 flex flex-col items-center justify-center gap-3">
-            <RefreshCw className="w-8 h-8 animate-spin text-purple-600" />
-            <p className="text-xs font-semibold text-slate-500">
-              Loading{' '}
-              {isCounsellingReport
+      <div className="relative bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <TableFetchOverlay
+          isLoading={isLoading && reportData.length > 0}
+          message={`Fetching ${
+            isCounsellingReport
+              ? 'Counselling'
+              : activeTab === 'appointments'
+                ? 'Master Appointments'
+                : 'Clinical Services'
+          } Report...`}
+          accent="purple"
+        />
+        {isLoading && reportData.length === 0 ? (
+          <TableLoader
+            message={`Fetching ${
+              isCounsellingReport
                 ? 'Counselling'
                 : activeTab === 'appointments'
                   ? 'Master Appointments'
-                  : 'Clinical Services'}{' '}
-              Report...
-            </p>
-          </div>
+                  : 'Clinical Services'
+            } Report...`}
+            rows={5}
+            accent="purple"
+          />
         ) : reportData.length === 0 ? (
           <div className="py-20 px-4 text-center space-y-3">
             <div className="w-14 h-14 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400">

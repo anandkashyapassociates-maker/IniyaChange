@@ -14,6 +14,7 @@ import {
 import adminMasterAppointmentService from '../../services/adminMasterAppointmentService';
 import AppointmentCollectionModal from './AppointmentCollectionModal';
 import AppointmentReceiptModal from './AppointmentReceiptModal';
+import { TableLoadingRows, TableFetchOverlay } from '../TableLoader';
 import { useToast } from '../../context/ToastContext';
 
 const DURATION_OPTIONS = [
@@ -748,7 +749,8 @@ export default function CalendarAppointmentDrawer({
                 {loadingMaster && <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />}
               </div>
 
-              <div className="overflow-x-auto">
+              <div className="relative overflow-x-auto">
+                <TableFetchOverlay isLoading={loadingMaster && masterSessions.length > 0} message="Fetching package services..." accent="blue" compact />
                 <table className="w-full text-left border-collapse text-[11px]">
                   <thead>
                     <tr className="border-b border-slate-200 font-bold text-slate-600 whitespace-nowrap">
@@ -764,7 +766,10 @@ export default function CalendarAppointmentDrawer({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {masterSessions.map((row) => {
+                    {loadingMaster && masterSessions.length === 0 ? (
+                      <TableLoadingRows colSpan={isStaff ? 8 : 9} message="Fetching package services..." rows={3} accent="blue" compact />
+                    ) : (
+                      masterSessions.map((row) => {
                       const isActiveRow = String(row.id) === String(session.id);
                       const rowFee = Number(row.consultation_fee ?? row.service?.price ?? row.payment_amount ?? 0);
                       const rowStaff = row.executed_by?.name || row.executedBy?.name || row.staff?.name || 'Unassigned';
@@ -809,7 +814,7 @@ export default function CalendarAppointmentDrawer({
                           <td className="py-2 pl-1 text-slate-700 whitespace-nowrap">{addMinutesToTime12h(row.session_time, rowDur)}</td>
                         </tr>
                       );
-                    })}
+                    }))}
                   </tbody>
                   <tfoot>
                     <tr className="border-t border-slate-200 font-bold text-xs">
