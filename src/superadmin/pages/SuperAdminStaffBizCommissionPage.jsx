@@ -39,7 +39,7 @@ export function SuperAdminStaffBizVolumeDetailPage() {
       isSelfView={false}
       backTo="/superadmin/reports/staff-biz-volume"
       initialType={searchParams.get('type') || 'all'}
-      initialPreset={searchParams.get('preset') || 'all_time'}
+      initialPreset={searchParams.get('preset') || 'this_month'}
       initialFromDate={searchParams.get('from_date') || ''}
       initialToDate={searchParams.get('to_date') || ''}
     />

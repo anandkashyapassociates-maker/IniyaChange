@@ -74,7 +74,7 @@ export function StaffBizCommissionView({
   // Filters
   const [search, setSearch] = useState('');
   const [clinicFilter, setClinicFilter] = useState('all');
-  const [datePreset, setDatePreset] = useState('all_time');
+  const [datePreset, setDatePreset] = useState('this_month');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [sortBy, setSortBy] = useState('total_biz_volume');
@@ -131,7 +131,7 @@ export function StaffBizCommissionView({
   const handleResetFilters = () => {
     setSearch('');
     setClinicFilter('all');
-    setDatePreset('all_time');
+    setDatePreset('this_month');
     setFromDate('');
     setToDate('');
     setSortBy('total_biz_volume');
@@ -517,7 +517,7 @@ export function AdminStaffBizVolumeDetailPage() {
       isSelfView={false}
       backTo="/admin/reports/staff-biz-volume"
       initialType={searchParams.get('type') || 'all'}
-      initialPreset={searchParams.get('preset') || 'all_time'}
+      initialPreset={searchParams.get('preset') || 'this_month'}
       initialFromDate={searchParams.get('from_date') || ''}
       initialToDate={searchParams.get('to_date') || ''}
     />
