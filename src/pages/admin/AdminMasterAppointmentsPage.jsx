@@ -17,6 +17,7 @@ import {
   Wallet,
   Building2,
   RotateCcw,
+  Package,
 } from 'lucide-react';
 import adminMasterAppointmentService from '../../services/adminMasterAppointmentService';
 import adminInventoryService from '../../services/adminInventoryService';
@@ -319,11 +320,16 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
             >
               {row.appointment_number}
             </span>
-            {isCounselling && (
+            {isCounselling ? (
               <span className="block text-[10px] font-bold uppercase tracking-wider text-cyan-700">
                 Counselling
               </span>
-            )}
+            ) : row.notes ? (
+              <span className="flex items-center gap-1 text-[11px] font-semibold text-indigo-700 max-w-[180px] truncate" title={row.notes}>
+                <Package className="w-3 h-3 text-indigo-500 shrink-0" />
+                <span className="truncate">{row.notes}</span>
+              </span>
+            ) : null}
           </button>
         );
       },

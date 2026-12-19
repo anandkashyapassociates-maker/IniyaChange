@@ -442,6 +442,12 @@ export default function AdminMasterAppointmentDetailsPage() {
                   ? `${totalScheduledSlots} / ${totalPurchasedSlots} Slots Scheduled`
                   : `${sessions.length} ${sessions.length === 1 ? 'Service' : 'Services'} Total`}
             </span>
+            {!isCounselling && appointment.notes && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200">
+                <Package className="w-3.5 h-3.5 text-indigo-600" />
+                <span>{appointment.notes}</span>
+              </span>
+            )}
             {appointment.clinic && (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-full bg-teal-50 text-teal-700 border border-teal-200">
                 <Building2 className="w-3.5 h-3.5 text-teal-600" />
@@ -612,13 +618,19 @@ export default function AdminMasterAppointmentDetailsPage() {
         </div>
       </div>
 
-      {/* Patient Notes Banner (for Appointments or full-length Counselling notes) */}
+      {/* Package Name Banner (for Packages) */}
       {!isCounselling && appointment.notes && (
-        <div className="bg-white rounded-2xl px-5 py-4 border border-slate-100 shadow-xs flex items-start gap-3">
-          <FileText className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-          <div className="text-xs text-slate-600">
-            <span className="font-bold text-slate-800 mr-1.5">Booking Notes:</span>
-            <span>{appointment.notes}</span>
+        <div className="bg-gradient-to-r from-indigo-50/80 via-blue-50/50 to-white rounded-2xl px-5 py-3.5 border border-indigo-200/80 shadow-xs flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+              <Package className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 block">
+                Package Name
+              </span>
+              <p className="text-sm font-bold text-slate-900 truncate">{appointment.notes}</p>
+            </div>
           </div>
         </div>
       )}
@@ -776,6 +788,68 @@ export default function AdminMasterAppointmentDetailsPage() {
                     </tr>
                   );
                 })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* PACKAGE CONSUMABLES FILLERS (Allocated at Package Creation) */}
+      {!isCounselling && products.length > 0 && (
+        <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div className="flex items-center space-x-2">
+              <div className="p-2 bg-teal-50 text-teal-600 rounded-xl">
+                <Package className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-slate-900">Package Consumables Fillers</h2>
+                <p className="text-xs text-slate-500">
+                  Consumable filler items included with this package booking.
+                </p>
+              </div>
+            </div>
+            <span className="text-xs font-semibold text-teal-700 bg-teal-50 px-2.5 py-1 rounded-full border border-teal-200">
+              {products.length} {products.length === 1 ? 'Item' : 'Items'}
+            </span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  <th className="py-2.5 px-4">#</th>
+                  <th className="py-2.5 px-4">Product Name</th>
+                  <th className="py-2.5 px-4 text-center">Qty</th>
+                  <th className="py-2.5 px-4 text-right">Unit Price (₹)</th>
+                  <th className="py-2.5 px-4">Notes</th>
+                  <th className="py-2.5 px-4 text-right">Total (₹)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {products.map((pr, idx) => (
+                  <tr key={pr.id || idx} className="hover:bg-slate-50/70 transition-colors">
+                    <td className="py-3 px-4 font-mono font-bold text-slate-500">{idx + 1}</td>
+                    <td className="py-3 px-4">
+                      <div className="font-bold text-slate-900">{pr.product_name}</div>
+                      {pr.product?.category?.name && (
+                        <div className="text-[11px] text-slate-500">{pr.product.category.name}</div>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-center font-mono font-bold text-slate-800">
+                      {pr.quantity} {pr.business_unit || 'Unit'}
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono text-slate-700">
+                      ₹{Number(pr.unit_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    </td>
+                    <td className="py-3 px-4 text-slate-600">
+                      {pr.notes || <span className="text-slate-400">—</span>}
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono font-bold text-emerald-700">
+                      ₹{Number(pr.total_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
