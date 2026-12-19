@@ -54,6 +54,11 @@ export default function AdminMasterAppointmentCreatePage() {
   const [fillerProducts, setFillerProducts] = useState([]);
   const [gstPercentage, setGstPercentage] = useState(0);
 
+  // Editable Total Package Billing state (decoupled from items once edited)
+  const [billingBeforeGst, setBillingBeforeGst] = useState('0.00');
+  const [billingAfterGst, setBillingAfterGst] = useState('0.00');
+  const [isBillingManuallyEdited, setIsBillingManuallyEdited] = useState(false);
+
   // Accordion section states
   const [servicesAccordionOpen, setServicesAccordionOpen] = useState(true);
   const [fillersAccordionOpen, setFillersAccordionOpen] = useState(false);
@@ -525,6 +530,63 @@ export default function AdminMasterAppointmentCreatePage() {
     return Number((serviceSubtotalFees + gstAmount + fillersSubtotalFees).toFixed(2));
   }, [serviceSubtotalFees, gstAmount, fillersSubtotalFees]);
 
+  const itemsBeforeGstTotal = useMemo(() => {
+    return Number((serviceSubtotalFees + fillersSubtotalFees).toFixed(2));
+  }, [serviceSubtotalFees, fillersSubtotalFees]);
+
+  // Keep editable billing synced with items until manually overridden
+  useEffect(() => {
+    if (!isBillingManuallyEdited) {
+      setBillingBeforeGst(itemsBeforeGstTotal.toFixed(2));
+      setBillingAfterGst(totalAppointmentFees.toFixed(2));
+    }
+  }, [itemsBeforeGstTotal, totalAppointmentFees, isBillingManuallyEdited]);
+
+  const handleBillingBeforeGstChange = (rawVal) => {
+    setIsBillingManuallyEdited(true);
+    setBillingBeforeGst(rawVal);
+    if (rawVal === '' || rawVal === null) {
+      setBillingAfterGst('');
+      return;
+    }
+    const beforeNum = Number(rawVal);
+    if (!Number.isNaN(beforeNum) && beforeNum >= 0) {
+      const gstRate = Number(gstPercentage || 0);
+      const afterNum = Number((beforeNum * (1 + gstRate / 100)).toFixed(2));
+      setBillingAfterGst(afterNum.toFixed(2));
+    }
+  };
+
+  const handleBillingAfterGstChange = (rawVal) => {
+    setIsBillingManuallyEdited(true);
+    setBillingAfterGst(rawVal);
+    if (rawVal === '' || rawVal === null) {
+      setBillingBeforeGst('');
+      return;
+    }
+    const afterNum = Number(rawVal);
+    if (!Number.isNaN(afterNum) && afterNum >= 0) {
+      const gstRate = Number(gstPercentage || 0);
+      const beforeNum = gstRate > 0
+        ? Number((afterNum / (1 + gstRate / 100)).toFixed(2))
+        : Number(afterNum.toFixed(2));
+      setBillingBeforeGst(beforeNum.toFixed(2));
+    }
+  };
+
+  const handleResetBillingToItems = () => {
+    setIsBillingManuallyEdited(false);
+    setBillingBeforeGst(itemsBeforeGstTotal.toFixed(2));
+    setBillingAfterGst(totalAppointmentFees.toFixed(2));
+  };
+
+  const editableGstAmount = useMemo(() => {
+    const before = Number(billingBeforeGst || 0);
+    const after = Number(billingAfterGst || 0);
+    if (Number.isNaN(before) || Number.isNaN(after)) return 0;
+    return Number(Math.max(0, after - before).toFixed(2));
+  }, [billingBeforeGst, billingAfterGst]);
+
   const effectiveServicesCount = addedServices.length + (draftService.service_id ? 1 : 0);
   const effectiveFillersCount = addedFillers.length + (draftFiller.product_id ? 1 : 0);
 
@@ -609,7 +671,10 @@ export default function AdminMasterAppointmentCreatePage() {
         const calc = calcServiceLine(s);
         return {
           service_id: Number(s.service_id),
-          slots: Math.max(1, calc.totalSlots || 1),
+          quantity: Math.max(1, calc.qty || 1),
+          slots: Math.max(1, calc.qty || 1),
+          unit_price: calc.unitPrice,
+          discount: calc.discount,
           service_fee: calc.net,
           staff_id: Number(s.staff_id),
           treatment_details: (s.treatment_details || '').trim(),
@@ -623,21 +688,23 @@ export default function AdminMasterAppointmentCreatePage() {
         discount: Math.max(0, Number(f.discount || 0)),
       }));
 
-      const finalServicesSubtotal = processedPackageServices.reduce(
-        (sum, s) => sum + Number(s.service_fee || 0),
-        0
-      );
-      const finalFillersSubtotal = processedFillers.reduce(
-        (sum, f) => sum + Math.max(0, Number(f.quantity || 0) * Number(f.unit_price || 0) - Number(f.discount || 0)),
-        0
-      );
-      const finalGstAmount = Number(((finalServicesSubtotal * Number(gstPercentage || 0)) / 100).toFixed(2));
-      const finalTotalFee = Number((finalServicesSubtotal + finalGstAmount + finalFillersSubtotal).toFixed(2));
+      const finalSubtotalAmount = Number((Number(billingBeforeGst || 0)).toFixed(2));
+      const finalTotalFee = Number((Number(billingAfterGst || 0)).toFixed(2));
+      const finalGstAmount = Number(Math.max(0, finalTotalFee - finalSubtotalAmount).toFixed(2));
+
+      if (Number.isNaN(finalSubtotalAmount) || finalSubtotalAmount < 0 || Number.isNaN(finalTotalFee) || finalTotalFee < 0) {
+        setError('Please enter valid Before GST and After GST billing amounts.');
+        setSaving(false);
+        return;
+      }
 
       const formData = new FormData();
       formData.append('customer_id', String(Number(customerId)));
       formData.append('appointment_date', appointmentDate);
       formData.append('appointment_fees', String(finalTotalFee));
+      formData.append('subtotal_amount', String(finalSubtotalAmount));
+      formData.append('gst_amount', String(finalGstAmount));
+      formData.append('is_custom_pricing', '1');
       formData.append('apply_gst', '1');
       formData.append('gst_percentage', String(gstPercentage));
       if (imageFile) {
@@ -1021,10 +1088,10 @@ export default function AdminMasterAppointmentCreatePage() {
               </div>
             </div>
 
-            {/* Quantity, Slots, Discount, Procedure & Doctor Assignment Grid */}
+            {/* Quantity, Total Price, Discount, Final Price & Doctor Assignment Grid */}
             <div>
               <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                Quantity, Discount, Slots &amp; Doctor
+                Quantity, Total Price, Discount, Final Price &amp; Doctor
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-3">
                 {/* Quantity */}
@@ -1041,18 +1108,14 @@ export default function AdminMasterAppointmentCreatePage() {
                   />
                 </div>
 
-                {/* Total Service Slots */}
+                {/* Total Price (Before Discount) */}
                 <div className="md:col-span-2">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Total Slots
+                    Total Price (₹)
                   </label>
-                  <input
-                    type="number"
-                    readOnly
-                    value={draftService.service_id ? draftServiceCalc.totalSlots : ''}
-                    placeholder="0"
-                    className="w-full px-3 py-2 bg-slate-100/80 border border-slate-200 rounded-xl text-xs sm:text-sm font-bold text-slate-800 font-mono text-center cursor-not-allowed select-none focus:outline-none"
-                  />
+                  <div className="w-full px-3 py-2 bg-slate-100/80 border border-slate-200 rounded-xl text-xs sm:text-sm font-bold text-slate-800 font-mono select-none">
+                    ₹{draftServiceCalc.gross.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </div>
                 </div>
 
                 {/* Discount (₹) */}
@@ -1076,18 +1139,14 @@ export default function AdminMasterAppointmentCreatePage() {
                   </div>
                 </div>
 
-                {/* Treatment Details (Optional) */}
+                {/* Final Price (After Discount, Before GST) */}
                 <div className="md:col-span-3">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Procedure / Details <span className="text-slate-400 font-normal">(Optional)</span>
+                  <label className="block text-xs font-semibold text-emerald-700 mb-1">
+                    Final Price (₹)
                   </label>
-                  <input
-                    type="text"
-                    value={draftService.treatment_details}
-                    onChange={(e) => handleDraftFieldChange('treatment_details', e.target.value)}
-                    placeholder="Procedure details..."
-                    className="w-full px-3 py-2 bg-slate-50/80 hover:bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all font-medium"
-                  />
+                  <div className="w-full px-3 py-2 bg-emerald-50/70 border border-emerald-200 rounded-xl text-xs sm:text-sm font-extrabold text-emerald-800 font-mono select-none">
+                    ₹{draftServiceCalc.net.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </div>
                 </div>
 
                 {/* Assign to Doctor / Staff */}
@@ -1111,21 +1170,7 @@ export default function AdminMasterAppointmentCreatePage() {
               </div>
             </div>
 
-            <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
-                <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold">
-                  Price: ₹{draftServiceCalc.gross.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                </span>
-                {draftServiceCalc.discount > 0 && (
-                  <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 font-semibold">
-                    Disc: -₹{draftServiceCalc.discount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                  </span>
-                )}
-                <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">
-                  Final: ₹{draftServiceCalc.net.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                </span>
-              </div>
-
+            <div className="pt-2.5 border-t border-slate-100 flex items-center justify-end gap-2">
               <div className="flex items-center gap-2 ml-auto">
                 {hasDraftSelection && (
                   <button
@@ -1349,22 +1394,27 @@ export default function AdminMasterAppointmentCreatePage() {
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs min-w-[760px]">
+                <table className="w-full text-left border-collapse text-xs min-w-[920px]">
                   <thead>
                     <tr className="bg-slate-50/60 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                      <th className="py-2.5 px-3 w-12 text-center">#</th>
-                      <th className="py-2.5 px-3 w-20">Type</th>
+                      <th className="py-2.5 px-3 w-10 text-center">#</th>
+                      <th className="py-2.5 px-3 w-24">Type</th>
                       <th className="py-2.5 px-3">Item &amp; Details</th>
-                      <th className="py-2.5 px-3 text-center">Qty / Slots</th>
-                      <th className="py-2.5 px-3">Doctor / Unit Rate</th>
-                      <th className="py-2.5 px-3 text-right">Discount (₹)</th>
-                      <th className="py-2.5 px-3 text-right">Final Amount (₹)</th>
+                      <th className="py-2.5 px-3 text-center">Qty</th>
+                      <th className="py-2.5 px-3 text-right">Unit Price</th>
+                      <th className="py-2.5 px-3 text-right">Discount</th>
+                      <th className="py-2.5 px-3 text-right">After Discount</th>
+                      <th className="py-2.5 px-3 text-right">GST</th>
+                      <th className="py-2.5 px-3 text-right">Final Price</th>
                       <th className="py-2.5 px-3 w-14 text-center">Remove</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {addedServices.map((item, idx) => {
                       const calc = calcServiceLine(item);
+                      const gstRate = Number(gstPercentage || 0);
+                      const itemGst = Number(((calc.net * gstRate) / 100).toFixed(2));
+                      const itemFinal = Number((calc.net + itemGst).toFixed(2));
                       return (
                         <tr key={`svc-${idx}`} className="hover:bg-slate-50/70 transition-colors">
                           <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-500">
@@ -1381,26 +1431,38 @@ export default function AdminMasterAppointmentCreatePage() {
                               {[item.category_name, item.sub_category_name].filter(Boolean).join(', ')}
                               {item.treatment_details ? ` • ${item.treatment_details}` : ''}
                             </div>
+                            {item.staff_name && (
+                              <div className="text-[10px] text-indigo-600 font-medium mt-0.5">
+                                Doctor: {item.staff_name}
+                              </div>
+                            )}
                           </td>
                           <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-800 whitespace-nowrap">
-                            <div>Qty: {calc.qty}</div>
-                            <div className="text-[10px] font-normal text-indigo-600">
-                              {Math.max(1, calc.totalSlots || 1)} {Math.max(1, calc.totalSlots || 1) === 1 ? 'Slot' : 'Slots'}
-                            </div>
+                            {calc.qty}
                           </td>
-                          <td className="py-2.5 px-3">
-                            <div className="font-semibold text-slate-800">{item.staff_name}</div>
-                            <div className="text-[10px] text-slate-500 font-mono">
-                              ₹{calc.unitPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })} / unit
-                            </div>
+                          <td className="py-2.5 px-3 text-right font-mono text-slate-700 whitespace-nowrap">
+                            ₹{calc.unitPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                           </td>
                           <td className="py-2.5 px-3 text-right font-mono text-amber-700 whitespace-nowrap">
                             {calc.discount > 0
                               ? `-₹${calc.discount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
                               : <span className="text-slate-400">—</span>}
                           </td>
-                          <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                          <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-800 whitespace-nowrap">
                             ₹{calc.net.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono text-indigo-700 whitespace-nowrap">
+                            {itemGst > 0 ? (
+                              <div>
+                                <div>₹{itemGst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+                                <div className="text-[9px] text-slate-400">({gstRate}%)</div>
+                              </div>
+                            ) : (
+                              <span className="text-slate-400">₹0.00</span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                            ₹{itemFinal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                           </td>
                           <td className="py-2.5 px-3 text-center">
                             <button
@@ -1425,7 +1487,7 @@ export default function AdminMasterAppointmentCreatePage() {
                           </td>
                           <td className="py-2.5 px-3">
                             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 text-teal-700 border border-teal-200">
-                              Filler
+                              Consumable
                             </span>
                           </td>
                           <td className="py-2.5 px-3">
@@ -1437,13 +1499,19 @@ export default function AdminMasterAppointmentCreatePage() {
                           <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-800 whitespace-nowrap">
                             {calc.qty} {item.business_unit}
                           </td>
-                          <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">
-                            ₹{calc.unitPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })} / {item.business_unit}
+                          <td className="py-2.5 px-3 text-right font-mono text-slate-700 whitespace-nowrap">
+                            ₹{calc.unitPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                           </td>
                           <td className="py-2.5 px-3 text-right font-mono text-amber-700 whitespace-nowrap">
                             {calc.discount > 0
                               ? `-₹${calc.discount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
                               : <span className="text-slate-400">—</span>}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-800 whitespace-nowrap">
+                            ₹{calc.net.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono text-slate-400 whitespace-nowrap">
+                            ₹0.00
                           </td>
                           <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
                             ₹{calc.net.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
@@ -1467,66 +1535,110 @@ export default function AdminMasterAppointmentCreatePage() {
             </div>
           )}
 
-          {/* Bottom Action Bar (Fully Responsive on Mobile) */}
-          <div className="p-3 sm:p-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-            <div className="flex items-center justify-between sm:justify-start gap-3">
+          {/* Bottom Action Bar (Industry-Standard Aligned Editable Billing Card) */}
+          <div className="p-4 sm:p-5 space-y-4">
+            {/* Header Row */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-emerald-400 via-teal-500 to-emerald-600 shadow-md shadow-emerald-500/25 ring-2 ring-emerald-50 flex items-center justify-center text-white shrink-0">
-                  <Coins className="w-4 h-4 sm:w-5 sm:h-5 drop-shadow" />
+                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 via-teal-500 to-emerald-600 shadow-sm shadow-emerald-500/25 flex items-center justify-center text-white shrink-0">
+                  <Coins className="w-4 h-4" />
                 </div>
-                <div>
-                  <div className="text-[11px] sm:text-xs text-slate-500 font-medium">
-                    {Number(gstPercentage || 0) > 0
-                      ? `Total Package Billing (Incl. ${gstPercentage}% GST)`
-                      : 'Total Package Fee'}
-                  </div>
-                  <div className="text-base sm:text-xl font-bold text-slate-900 font-mono">
-                    ₹{totalAppointmentFees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    <span className="text-[11px] sm:text-xs font-normal text-slate-500 ml-1.5">
-                      ({effectiveServicesCount} {effectiveServicesCount === 1 ? 'service' : 'services'}
-                      {effectiveFillersCount > 0 ? ` • ${effectiveFillersCount} ${effectiveFillersCount === 1 ? 'filler' : 'fillers'}` : ''})
-                    </span>
-                  </div>
-                  {(gstAmount > 0 || fillersSubtotalFees > 0) && (
-                    <div className="text-[11px] text-slate-500 font-mono">
-                      Services: ₹{serviceSubtotalFees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                      {gstAmount > 0
-                        ? ` + GST (${gstPercentage}%): ₹${gstAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
-                        : ''}
-                      {fillersSubtotalFees > 0
-                        ? ` + Fillers: ₹${fillersSubtotalFees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
-                        : ''}
-                    </div>
-                  )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-bold text-slate-800 font-display">
+                    Total Package Billing {Number(gstPercentage || 0) > 0 ? `(Incl. ${gstPercentage}% GST)` : ''}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                    Editable Final Price
+                  </span>
                 </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <span className="text-xs text-slate-500 font-medium">
+                  {effectiveServicesCount} {effectiveServicesCount === 1 ? 'service' : 'services'}
+                  {effectiveFillersCount > 0 ? ` • ${effectiveFillersCount} ${effectiveFillersCount === 1 ? 'filler' : 'fillers'}` : ''}
+                </span>
+                {isBillingManuallyEdited && (
+                  <button
+                    type="button"
+                    onClick={handleResetBillingToItems}
+                    className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 underline cursor-pointer"
+                  >
+                    Reset to Items Total (₹{totalAppointmentFees.toLocaleString('en-IN', { minimumFractionDigits: 2 })})
+                  </button>
+                )}
               </div>
             </div>
 
-            <div className="grid grid-cols-3 sm:flex items-center gap-2 sm:gap-3 w-full sm:w-auto">
-              <button
-                type="button"
-                onClick={() => navigate('/admin/appointments')}
-                className="col-span-1 px-3 sm:px-5 py-2.5 text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 rounded-xl sm:rounded-2xl border border-slate-200/80 transition-all cursor-pointer text-center"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="col-span-2 inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-7 py-2.5 sm:py-3 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 rounded-xl sm:rounded-2xl shadow-md sm:shadow-lg shadow-indigo-500/25 transition-all disabled:opacity-50 cursor-pointer text-center"
-              >
-                {saving ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                    <span className="truncate">Booking...</span>
-                  </>
-                ) : (
-                  <>
-                    <Save className="w-4 h-4 shrink-0" />
-                    <span className="truncate">Book Package</span>
-                  </>
-                )}
-              </button>
+            {/* Aligned Inputs & Action Buttons Row */}
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                    Before GST (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={billingBeforeGst}
+                    onChange={(e) => handleBillingBeforeGstChange(e.target.value)}
+                    className="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-white font-mono text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500 transition-all"
+                    placeholder="0.00"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                    GST ({gstPercentage}%)
+                  </label>
+                  <div className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 font-mono text-sm font-semibold text-indigo-700 flex items-center">
+                    ₹{editableGstAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-emerald-700 mb-1.5">
+                    After GST / Final Price (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={billingAfterGst}
+                    onChange={(e) => handleBillingAfterGstChange(e.target.value)}
+                    className="w-full h-11 px-3.5 rounded-xl border-2 border-emerald-400 bg-emerald-50/40 font-mono text-sm font-extrabold text-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-600 transition-all"
+                    placeholder="0.00"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 sm:flex items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => navigate('/admin/appointments')}
+                  className="col-span-1 h-11 px-5 text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 rounded-xl border border-slate-200/80 transition-all cursor-pointer flex items-center justify-center"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="col-span-2 h-11 inline-flex items-center justify-center gap-2 px-6 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 rounded-xl shadow-md shadow-indigo-500/25 transition-all disabled:opacity-50 cursor-pointer"
+                >
+                  {saving ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                      <span className="truncate">Booking...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Save className="w-4 h-4 shrink-0" />
+                      <span className="truncate">Book Package</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         </div>

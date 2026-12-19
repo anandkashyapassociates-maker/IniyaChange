@@ -34,6 +34,7 @@ class MasterAppointment extends Model
         'subtotal_amount',
         'gst_percentage',
         'gst_amount',
+        'is_custom_pricing',
         'notes',
         'image',
         'admin_id',
@@ -82,6 +83,10 @@ class MasterAppointment extends Model
      */
     public function recalculateFees(): float
     {
+        if ($this->is_custom_pricing) {
+            return (float) ($this->appointment_fees ?? 0);
+        }
+
         $packageServices = $this->relationLoaded('packageServices')
             ? $this->packageServices
             : $this->packageServices()->get();

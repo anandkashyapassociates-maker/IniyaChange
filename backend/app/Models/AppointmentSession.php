@@ -65,6 +65,8 @@ class AppointmentSession extends Model
         'master_appointment_service_id',
         'session_number',
         'slot_number',
+        'quantity_used',
+        'slots_used',
         'service_id',
         'consultation_fee',
         'treatment_details',

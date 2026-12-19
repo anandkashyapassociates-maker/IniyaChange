@@ -177,9 +177,12 @@ class CustomerAccountDetailsTest extends TestCase
             'category_id' => $invCat->id,
             'product_name' => 'SPF 50 Gel',
             'sku' => 'SKU-SPF-50',
-            'business_unit' => 'retail',
+            'business_unit' => 'Piece',
+            'product_unit' => 1,
+            'product_type' => 'Selling',
             'quantity' => 20,
             'selling_price' => 750,
+            'created_by_admin_id' => $adminB->id,
             'status' => 'active',
         ]);
 

@@ -57,22 +57,35 @@ class AppointmentSessionController extends Controller
         $pkgService = null;
         $slotNumber = null;
         if (! empty($validated['master_appointment_service_id'])) {
-            $pkgService = MasterAppointmentService::where('id', $validated['master_appointment_service_id'])
+            $pkgService = MasterAppointmentService::with('service:id,slots')
+                ->where('id', $validated['master_appointment_service_id'])
                 ->where('master_appointment_id', $master->id)
                 ->firstOrFail();
 
-            $existingActive = $master->sessions()
+            $totalQty = $pkgService->resolveQuantity();
+            $slotsPerUnit = max(1, (int) ($pkgService->service?->slots ?? 1));
+            $completedSessions = $master->sessions()
                 ->where('master_appointment_service_id', $pkgService->id)
-                ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
-                ->with(['service'])
+                ->where('status', AppointmentSession::STATUS_COMPLETED)
                 ->get();
-            $activeCount = $pkgService->scheduledSlotsCount($existingActive);
-            if ($activeCount >= $pkgService->slots) {
-                throw ValidationException::withMessages([
-                    'master_appointment_service_id' => ['All '.$pkgService->slots.' slot(s) for this package service are already scheduled.'],
-                ]);
+
+            if ($slotsPerUnit > 1) {
+                $totalPool = $totalQty * $slotsPerUnit;
+                $usedPool = (int) $completedSessions->sum(fn (AppointmentSession $s) => max(1, (int) ($s->slots_used ?? 1)));
+                if ($usedPool >= $totalPool) {
+                    throw ValidationException::withMessages([
+                        'master_appointment_service_id' => ['All '.$totalPool.' slot(s) for this package service have already been used/completed.'],
+                    ]);
+                }
+            } else {
+                $completedQty = (int) $completedSessions->sum(fn (AppointmentSession $s) => max(1, (int) ($s->quantity_used ?? 1)));
+                if ($completedQty >= $totalQty) {
+                    throw ValidationException::withMessages([
+                        'master_appointment_service_id' => ['All '.$totalQty.' quantity for this package service has already been used/completed.'],
+                    ]);
+                }
             }
-            $slotNumber = $activeCount + 1;
+            $slotNumber = 1;
         }
 
         $nextSessionNumber = ($master->sessions()->max('session_number') ?? 0) + 1;

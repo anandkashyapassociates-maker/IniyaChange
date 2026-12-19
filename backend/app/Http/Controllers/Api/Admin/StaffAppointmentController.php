@@ -324,6 +324,8 @@ class StaffAppointmentController extends Controller
         $validated = $request->validate([
             'status' => ['required', Rule::in(AppointmentSession::ALL_STATUSES)],
             'slot_number' => ['nullable', 'integer', 'min:1'],
+            'quantity_used' => ['nullable', 'integer', 'min:0'],
+            'slots_used' => ['nullable', 'integer', 'min:1'],
             'payment_amount' => ['nullable', 'numeric', 'min:0'],
             'payment_date' => ['nullable', 'date'],
             'payment_mode' => ['nullable', 'string', 'max:50'],
@@ -381,10 +383,17 @@ class StaffAppointmentController extends Controller
             $slotFee = round($perSlotFee * $slotsCompleted, 2);
         }
 
+        $qtyUsed = isset($validated['quantity_used']) ? max(0, (int) $validated['quantity_used']) : 1;
+        $slotsUsed = max(1, (int) ($validated['slots_used'] ?? 1));
+
         $updateData = [
             'status' => $validated['status'],
             'slot_number' => $targetSlot,
         ];
+        if ($validated['status'] === AppointmentSession::STATUS_COMPLETED) {
+            $updateData['quantity_used'] = $qtyUsed;
+            $updateData['slots_used'] = $slotsUsed;
+        }
         if ($slotsCompleted > 1 || ($pkgService && $perSlotFee > 0)) {
             $updateData['consultation_fee'] = $slotFee;
         }

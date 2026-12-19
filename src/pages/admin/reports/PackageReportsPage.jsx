@@ -161,7 +161,7 @@ export default function PackageReportsPage({ role = 'admin', reportMode = 'packa
       'Patient Name',
       'Mobile',
       'Services',
-      'Slots (Done/Total)',
+      'Quantity (Done/Total)',
       'Total Package Amount',
       'Received Amount',
       'Discount',
@@ -211,7 +211,7 @@ export default function PackageReportsPage({ role = 'admin', reportMode = 'packa
           <p className="text-xs text-slate-500 max-w-2xl">
             {isCounselling
               ? 'Counselling-wise breakdown of total counselling fee, received payments, pending dues, and status.'
-              : 'Package-wise breakdown of total package amount, received payments, pending dues, and slot progress.'}
+              : 'Package-wise breakdown of total package amount, received payments, pending dues, and quantity progress.'}
           </p>
         </div>
 
@@ -433,7 +433,7 @@ export default function PackageReportsPage({ role = 'admin', reportMode = 'packa
                 <th className="py-3.5 px-4 whitespace-nowrap">{entityLabel} #</th>
                 <th className="py-3.5 px-4 whitespace-nowrap">Date</th>
                 <th className="py-3.5 px-4">Patient</th>
-                <th className="py-3.5 px-4">{isCounselling ? 'Doctor / Counsellor' : 'Services & Slots'}</th>
+                <th className="py-3.5 px-4">{isCounselling ? 'Doctor / Counsellor' : 'Services & Quantity'}</th>
                 <th className="py-3.5 px-4 text-right whitespace-nowrap">{entityLabel} Amount</th>
                 <th className="py-3.5 px-4 text-right whitespace-nowrap">Received</th>
                 <th className="py-3.5 px-4 text-right whitespace-nowrap">Pending</th>
@@ -496,14 +496,18 @@ export default function PackageReportsPage({ role = 'admin', reportMode = 'packa
                       ) : (
                         <div className="flex flex-wrap gap-1">
                           {(r.services_summary || []).length > 0 ? (
-                            r.services_summary.map((s, idx) => (
-                              <span
-                                key={idx}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200 whitespace-nowrap"
-                              >
-                                {s.name} ({s.completed_slots}/{s.total_slots})
-                              </span>
-                            ))
+                            r.services_summary.map((s, idx) => {
+                              const bal = Math.max(0, Number(s.total_slots || 0) - Number(s.completed_slots || 0));
+                              return (
+                                <span
+                                  key={idx}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200 whitespace-nowrap"
+                                >
+                                  {s.name} • Qty: {s.completed_slots}/{s.total_slots} ({bal} Bal)
+                                  {s.slots_per_unit > 1 ? ` • Slots: ${s.used_slots_pool}/${s.total_slots_pool}` : ''}
+                                </span>
+                              );
+                            })
                           ) : (
                             <span className="text-slate-400">--</span>
                           )}

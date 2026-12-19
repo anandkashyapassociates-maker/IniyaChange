@@ -40,6 +40,7 @@ import TableLoader, { TableFetchOverlay } from '../../../components/TableLoader'
 import { useToast } from '../../../context/ToastContext';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 import { getImageUrl } from '../../../utils/imageUrl';
+import { getPackageServiceQuantity, getServiceSlotsPerUnit } from '../../../utils/appointmentSlots';
 
 export default function AppointmentReportsPage({
   role = 'admin', // 'admin' | 'superadmin'
@@ -557,7 +558,7 @@ export default function AppointmentReportsPage({
             {isCounsellingReport
               ? 'Complete audit trail of patient counselling bookings, assigned doctors/counsellors, consultation fees, discounts, dues, and collections across clinic branches.'
               : activeTab === 'sessions'
-                ? 'Service-wise execution report showing every scheduled and completed treatment service, assigned practitioner, slot status, and patient details.'
+                ? 'Service-wise execution report showing every scheduled and completed treatment service, assigned practitioner, quantity & slot status, and patient details.'
                 : 'Package/appointment-wise summary report showing total bookings, consultation fees, and patient collections received.'}
           </p>
         </div>
@@ -683,7 +684,7 @@ export default function AppointmentReportsPage({
               {isCounsellingReport
                 ? 'Counselling Fees Value'
                 : activeTab === 'sessions'
-                  ? 'Total Slots'
+                  ? 'Total Quantity'
                   : 'Consultation Fees'}
             </span>
             <div className="w-9 h-9 rounded-2xl bg-blue-50 border border-blue-200/60 flex items-center justify-center text-blue-600">
@@ -696,14 +697,14 @@ export default function AppointmentReportsPage({
           </div>
           <p className="text-2xl font-black text-blue-700 font-mono tracking-tight mt-1">
             {activeTab === 'sessions' && !isCounsellingReport
-              ? (summary.total_slots ?? 0)
+              ? (summary.total_quantities ?? summary.total_slots ?? 0)
               : formatCurrency(summary.total_fees ?? 0)}
           </p>
           <p className="text-[11px] text-slate-500 mt-1">
             {isCounsellingReport
               ? 'Total booked counselling fees'
               : activeTab === 'sessions'
-                ? `${summary.completed_slots ?? 0} completed • ${summary.due_slots ?? 0} due`
+                ? `${summary.completed_quantities ?? summary.completed_slots ?? 0} used • ${summary.due_quantities ?? summary.due_slots ?? 0} balance`
                 : 'Total booked consultation value'}
           </p>
         </div>
@@ -1256,7 +1257,7 @@ export default function AppointmentReportsPage({
                       ? Number(ses.consultation_fee ?? ses.service?.price ?? 0)
                       : Number(item.appointment_fees ?? 0);
                     const rowServiceLabel = ses
-                      ? `${ses.service?.name || ses.treatment_details || 'Service'}${ses.slot_number ? ` (Slot ${ses.slot_number})` : ''}`
+                      ? `${ses.service?.name || ses.treatment_details || 'Service'}`
                       : `${stats.completed || 0} / ${stats.total || 0} Services`;
 
                   return (
@@ -1414,7 +1415,7 @@ export default function AppointmentReportsPage({
                   <th className="py-3.5 px-4">Patient Profile</th>
                   <th className="py-3.5 px-4">Clinical Service</th>
                   <th className="py-3.5 px-4">Assigned Practitioner</th>
-                  <th className="py-3.5 px-4 text-center">Slots</th>
+                  <th className="py-3.5 px-4 text-center">Quantity &amp; Slots</th>
                   <th className="py-3.5 px-4 text-center">Status</th>
                   {/* <th className="py-3.5 px-4 text-right">Patient Payment</th> */}
                   {/* <th className="py-3.5 px-4 text-right">Commission</th> */}
@@ -1512,38 +1513,44 @@ export default function AppointmentReportsPage({
                         })()}
                       </td>
 
-                      {/* Slots Breakdown */}
+                      {/* Quantity & Slots Breakdown */}
                       <td className="py-3.5 px-4 text-center whitespace-nowrap">
                         {(() => {
                           const pkg = s.package_service || s.packageService;
                           const svc = s.service;
-                          const totalSlots = Math.max(1, Number(pkg?.slots || svc?.slots || s.slot_number || 1));
-                          const perSlot = pkg?.per_slot_fee !== undefined && pkg?.per_slot_fee !== null
-                            ? Number(pkg.per_slot_fee)
-                            : svc?.per_slot_price !== undefined && svc?.per_slot_price !== null
-                              ? Number(svc.per_slot_price)
-                              : 0;
-                          const fee = Number(s.consultation_fee || 0);
-                          const completedSlots = s.status === 'completed'
-                            ? Math.min(
-                                totalSlots,
-                                perSlot > 0 && fee > perSlot
-                                  ? Math.max(1, Math.round(fee / perSlot))
-                                  : Math.max(1, Number(s.slot_number || 1))
-                              )
+                          const totalQty = pkg ? getPackageServiceQuantity(pkg) : 1;
+                          const slotsPerUnit = getServiceSlotsPerUnit(pkg, s);
+                          const isCompleted = s.status === 'completed';
+
+                          const qtyUsed = isCompleted
+                            ? (slotsPerUnit > 1
+                                ? Number(s.quantity_used ?? Math.floor(Number(s.slots_used || 1) / slotsPerUnit))
+                                : Math.max(1, Number(s.quantity_used ?? 1)))
                             : 0;
-                          const dueSlots = Math.max(0, totalSlots - completedSlots);
+                          const balQty = Math.max(0, totalQty - qtyUsed);
+                          const slotsUsed = isCompleted
+                            ? Math.max(1, Number(s.slots_used ?? (slotsPerUnit > 1 ? 1 : qtyUsed)))
+                            : 0;
+                          const totalSlotsPool = totalQty * slotsPerUnit;
+
                           return (
-                            <div className="inline-flex items-center gap-1 text-[10px] font-mono font-bold">
-                              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200" title="Total Slots">
-                                Total: {totalSlots}
-                              </span>
-                              <span className="px-2 py-0.5 rounded-md bg-teal-50 text-teal-700 border border-teal-200" title="Completed / Closed Slots">
-                                Done: {completedSlots}
-                              </span>
-                              <span className={`px-2 py-0.5 rounded-md border ${dueSlots > 0 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`} title="Due / Remaining Slots">
-                                Due: {dueSlots}
-                              </span>
+                            <div className="inline-flex flex-col items-center gap-1">
+                              <div className="inline-flex items-center gap-1 text-[10px] font-mono font-bold">
+                                <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200" title="Total Quantity">
+                                  Qty: {totalQty}
+                                </span>
+                                <span className="px-2 py-0.5 rounded-md bg-teal-50 text-teal-700 border border-teal-200" title="Quantity Used">
+                                  Used: {qtyUsed}
+                                </span>
+                                <span className={`px-2 py-0.5 rounded-md border ${balQty > 0 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`} title="Balance Quantity">
+                                  Bal: {balQty}
+                                </span>
+                              </div>
+                              {slotsPerUnit > 1 && (
+                                <span className="text-[10px] font-mono text-indigo-700 font-semibold">
+                                  Slots Used: {slotsUsed} / {totalSlotsPool}
+                                </span>
+                              )}
                             </div>
                           );
                         })()}

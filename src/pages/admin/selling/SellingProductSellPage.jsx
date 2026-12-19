@@ -120,7 +120,7 @@ export default function SellingProductSellPage() {
         prev.map((item, idx) => (idx === existingIndex ? { ...item, quantity: currentQty + 1 } : item))
       );
     } else {
-      const defaultPrice = Number((Number(product.mrp || 0) > 0 ? product.mrp : product.selling_price) || 0);
+      const defaultPrice = Number((Number(product.selling_price || 0) > 0 ? product.selling_price : product.mrp) || 0);
       setCartItems((prev) => [
         ...prev,
         {
@@ -136,7 +136,7 @@ export default function SellingProductSellPage() {
           gst_percentage:
             product.gst_percentage !== null && product.gst_percentage !== undefined
               ? Number(product.gst_percentage)
-              : null,
+              : 0,
           discount_percent: 0,
         },
       ]);
@@ -182,6 +182,17 @@ export default function SellingProductSellPage() {
     return Number(((gross * pct) / 100).toFixed(2));
   }, []);
 
+  const getItemGstAmount = useCallback(
+    (item) => {
+      const gross = Number(item.quantity || 0) * Number(item.unit_price || 0);
+      const discAmt = getItemDiscountAmount(item);
+      const afterDisc = Math.max(0, gross - discAmt);
+      const gstPct = Math.max(0, Number(item.gst_percentage || 0));
+      return Number(((afterDisc * gstPct) / 100).toFixed(2));
+    },
+    [getItemDiscountAmount]
+  );
+
   // Totals
   const totalDiscountAmount = useMemo(
     () =>
@@ -205,7 +216,85 @@ export default function SellingProductSellPage() {
     [cartItems, getItemDiscountAmount]
   );
 
-  const grandTotal = subtotal;
+  const totalGstAmount = useMemo(
+    () =>
+      Number(
+        cartItems.reduce((sum, item) => sum + getItemGstAmount(item), 0).toFixed(2)
+      ),
+    [cartItems, getItemGstAmount]
+  );
+
+  const itemsGrandTotal = useMemo(
+    () => Number((subtotal + totalGstAmount).toFixed(2)),
+    [subtotal, totalGstAmount]
+  );
+
+  const effectiveGstRate = useMemo(() => {
+    if (subtotal > 0) {
+      return Number(((totalGstAmount / subtotal) * 100).toFixed(4));
+    }
+    return 0;
+  }, [subtotal, totalGstAmount]);
+
+  // Editable Final Payable Amount (decoupled from items once manually edited)
+  const [payableBeforeGst, setPayableBeforeGst] = useState('0.00');
+  const [payableAfterGst, setPayableAfterGst] = useState('0.00');
+  const [isPayableManuallyEdited, setIsPayableManuallyEdited] = useState(false);
+
+  useEffect(() => {
+    if (!isPayableManuallyEdited) {
+      setPayableBeforeGst(subtotal.toFixed(2));
+      setPayableAfterGst(itemsGrandTotal.toFixed(2));
+    }
+  }, [subtotal, itemsGrandTotal, isPayableManuallyEdited]);
+
+  const handlePayableBeforeGstChange = (rawVal) => {
+    setIsPayableManuallyEdited(true);
+    setPayableBeforeGst(rawVal);
+    if (rawVal === '' || rawVal === null) {
+      setPayableAfterGst('');
+      return;
+    }
+    const beforeNum = Number(rawVal);
+    if (!Number.isNaN(beforeNum) && beforeNum >= 0) {
+      const afterNum = Number((beforeNum * (1 + effectiveGstRate / 100)).toFixed(2));
+      setPayableAfterGst(afterNum.toFixed(2));
+    }
+  };
+
+  const handlePayableAfterGstChange = (rawVal) => {
+    setIsPayableManuallyEdited(true);
+    setPayableAfterGst(rawVal);
+    if (rawVal === '' || rawVal === null) {
+      setPayableBeforeGst('');
+      return;
+    }
+    const afterNum = Number(rawVal);
+    if (!Number.isNaN(afterNum) && afterNum >= 0) {
+      const beforeNum = effectiveGstRate > 0
+        ? Number((afterNum / (1 + effectiveGstRate / 100)).toFixed(2))
+        : Number(afterNum.toFixed(2));
+      setPayableBeforeGst(beforeNum.toFixed(2));
+    }
+  };
+
+  const handleResetPayableToItems = () => {
+    setIsPayableManuallyEdited(false);
+    setPayableBeforeGst(subtotal.toFixed(2));
+    setPayableAfterGst(itemsGrandTotal.toFixed(2));
+  };
+
+  const editablePayableGstAmount = useMemo(() => {
+    const b = Number(payableBeforeGst || 0);
+    const a = Number(payableAfterGst || 0);
+    if (Number.isNaN(b) || Number.isNaN(a)) return 0;
+    return Number(Math.max(0, a - b).toFixed(2));
+  }, [payableBeforeGst, payableAfterGst]);
+
+  const grandTotal = useMemo(() => {
+    const val = Number(payableAfterGst || 0);
+    return Number.isNaN(val) ? 0 : Math.max(0, Number(val.toFixed(2)));
+  }, [payableAfterGst]);
 
   const commissionBaseAmount = useMemo(() => {
     if (paidAmount !== '' && paidAmount !== null && !Number.isNaN(Number(paidAmount))) {
@@ -293,7 +382,11 @@ export default function SellingProductSellPage() {
         discount_percent: 0,
         tax_percent: 0,
         discount_amount: 0,
-        tax_amount: 0,
+        tax_amount: editablePayableGstAmount,
+        is_custom_pricing: true,
+        custom_subtotal: Number(Number(payableBeforeGst || 0).toFixed(2)),
+        custom_tax_amount: editablePayableGstAmount,
+        custom_total_amount: grandTotal,
         paid_amount: paidAmount !== '' ? Number(paidAmount) : grandTotal,
         notes: notes.trim() || null,
         items: cartItems.map((item) => ({
@@ -318,6 +411,9 @@ export default function SellingProductSellPage() {
       setPartnerSearch('');
       setPaidAmount('');
       setPaidManuallyEdited(false);
+      setIsPayableManuallyEdited(false);
+      setPayableBeforeGst('0.00');
+      setPayableAfterGst('0.00');
       setNotes('');
 
       navigate('/admin/selling-products/billing-history');
@@ -519,24 +615,28 @@ export default function SellingProductSellPage() {
           {/* Cart Items Table */}
           {cartItems.length > 0 && (
             <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white mt-3">
-              <table className="w-full text-left border-collapse text-xs min-w-[700px]">
+              <table className="w-full text-left border-collapse text-xs min-w-[960px]">
                 <thead>
                   <tr className="bg-slate-100 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-600">
                     <th className="py-2.5 px-3">Product</th>
                     <th className="py-2.5 px-3 text-center">Available</th>
-                    <th className="py-2.5 px-3 text-center w-28">Sell Qty</th>
-                    <th className="py-2.5 px-3 text-right w-32">Unit Price (₹)</th>
+                    <th className="py-2.5 px-3 text-center w-24">Sell Qty</th>
+                    <th className="py-2.5 px-3 text-right w-28">Unit Price (₹)</th>
+                    <th className="py-2.5 px-3 text-right">Total Price (₹)</th>
+                    <th className="py-2.5 px-3 text-center w-28">Discount (%)</th>
+                    <th className="py-2.5 px-3 text-right">After Disc (₹)</th>
                     <th className="py-2.5 px-3 text-center w-24">GST (%)</th>
-                    <th className="py-2.5 px-3 text-center w-32">Discount (%)</th>
-                    <th className="py-2.5 px-3 text-right">Line Total</th>
+                    <th className="py-2.5 px-3 text-right">Final Price (₹)</th>
                     <th className="py-2.5 px-3 text-center w-14">Remove</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {cartItems.map((item, idx) => {
-                    const grossAmount = Number(item.quantity || 0) * Number(item.unit_price || 0);
+                    const grossAmount = Number((Number(item.quantity || 0) * Number(item.unit_price || 0)).toFixed(2));
                     const itemDiscountAmt = getItemDiscountAmount(item);
-                    const lineTotal = Math.max(0, Number((grossAmount - itemDiscountAmt).toFixed(2)));
+                    const afterDiscount = Math.max(0, Number((grossAmount - itemDiscountAmt).toFixed(2)));
+                    const itemGstAmt = getItemGstAmount(item);
+                    const finalLinePrice = Number((afterDiscount + itemGstAmt).toFixed(2));
                     return (
                       <tr key={item.product_id}>
                         <td className="py-2.5 px-3">
@@ -545,7 +645,7 @@ export default function SellingProductSellPage() {
                             {[item.category_name, item.sub_category_name, item.brand_name].filter(Boolean).join(' • ')}
                           </span>
                         </td>
-                        <td className="py-2.5 px-3 text-center font-mono text-emerald-700 font-semibold">
+                        <td className="py-2.5 px-3 text-center font-mono text-emerald-700 font-semibold whitespace-nowrap">
                           {item.available_stock} {item.business_unit}
                         </td>
                         <td className="py-2.5 px-3">
@@ -555,7 +655,7 @@ export default function SellingProductSellPage() {
                             max={item.available_stock}
                             value={item.quantity}
                             onChange={(e) => updateCartItem(idx, 'quantity', e.target.value)}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-center font-mono font-bold"
+                            className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-center font-mono font-bold"
                           />
                         </td>
                         <td className="py-2.5 px-3">
@@ -565,20 +665,11 @@ export default function SellingProductSellPage() {
                             step="0.01"
                             value={item.unit_price}
                             onChange={(e) => updateCartItem(idx, 'unit_price', e.target.value)}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-right font-mono font-bold"
+                            className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-right font-mono font-bold"
                           />
                         </td>
-                        <td className="py-2.5 px-3 text-center">
-                          {item.gst_percentage !== null && item.gst_percentage !== undefined ? (
-                            <span
-                              className="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200/80 font-mono text-[11px] font-bold"
-                              title="Included in Unit Price (Display Only)"
-                            >
-                              {Number(item.gst_percentage)}%
-                            </span>
-                          ) : (
-                            <span className="text-slate-400 font-mono">—</span>
-                          )}
+                        <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-800 whitespace-nowrap">
+                          ₹{grossAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
                         <td className="py-2.5 px-3">
                           <div className="relative">
@@ -590,9 +681,9 @@ export default function SellingProductSellPage() {
                               value={item.discount_percent}
                               onChange={(e) => updateCartItem(idx, 'discount_percent', e.target.value)}
                               placeholder="0"
-                              className="w-full pl-2.5 pr-6 py-1.5 rounded-lg border border-slate-200 text-right font-mono font-semibold text-slate-800"
+                              className="w-full pl-2 pr-5 py-1.5 rounded-lg border border-slate-200 text-right font-mono font-semibold text-slate-800"
                             />
-                            <Percent className="w-3 h-3 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <Percent className="w-3 h-3 text-slate-400 absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                           </div>
                           {itemDiscountAmt > 0 && (
                             <span className="block text-right text-[10px] font-mono font-semibold text-rose-600 mt-0.5">
@@ -600,8 +691,27 @@ export default function SellingProductSellPage() {
                             </span>
                           )}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono font-black text-slate-900">
-                          ₹{lineTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-800 whitespace-nowrap">
+                          ₹{afterDiscount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="py-2.5 px-3 text-center">
+                          <input
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="0.01"
+                            value={item.gst_percentage ?? 0}
+                            onChange={(e) => updateCartItem(idx, 'gst_percentage', e.target.value)}
+                            className="w-full px-2 py-1.5 rounded-lg border border-blue-200 bg-blue-50/40 text-center font-mono font-bold text-blue-800"
+                          />
+                          {itemGstAmt > 0 && (
+                            <span className="block text-center text-[10px] font-mono text-indigo-600 mt-0.5">
+                              +₹{itemGstAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono font-black text-emerald-800 whitespace-nowrap">
+                          ₹{finalLinePrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
                         <td className="py-2.5 px-3 text-center">
                           <button
@@ -1034,21 +1144,68 @@ export default function SellingProductSellPage() {
             </div>
           </div>
 
-          <div className="lg:col-span-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl bg-slate-900 text-white">
-            <div>
-              <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold block">
-                Total Payable Amount ({cartItems.length} {cartItems.length === 1 ? 'Item' : 'Items'})
-              </span>
-              <div className="text-2xl font-black font-mono text-emerald-400 flex items-center gap-1 mt-0.5">
-                <IndianRupee className="w-5 h-5" />
-                <span>{grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+          <div className="lg:col-span-6 p-4 rounded-2xl bg-slate-900 text-white space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">
+                  Total Payable Amount ({cartItems.length} {cartItems.length === 1 ? 'Item' : 'Items'})
+                </span>
+                <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                  Editable
+                </span>
+              </div>
+              {isPayableManuallyEdited && (
+                <button
+                  type="button"
+                  onClick={handleResetPayableToItems}
+                  className="text-[11px] font-semibold text-emerald-300 hover:text-emerald-200 underline cursor-pointer"
+                >
+                  Reset (₹{itemsGrandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })})
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label className="block text-[9px] uppercase tracking-wider text-slate-400 font-bold mb-1">
+                  Before GST (₹)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={payableBeforeGst}
+                  onChange={(e) => handlePayableBeforeGstChange(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl bg-slate-800 border border-slate-700 font-mono text-sm font-bold text-white focus:outline-none focus:border-emerald-400"
+                />
+              </div>
+              <div>
+                <label className="block text-[9px] uppercase tracking-wider text-slate-400 font-bold mb-1">
+                  GST (₹)
+                </label>
+                <div className="w-full h-10 px-3 rounded-xl bg-slate-800/60 border border-slate-700/70 font-mono text-sm font-semibold text-indigo-300 flex items-center">
+                  ₹{editablePayableGstAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </div>
+              </div>
+              <div>
+                <label className="block text-[9px] uppercase tracking-wider text-emerald-300 font-bold mb-1">
+                  Final Payable (₹)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={payableAfterGst}
+                  onChange={(e) => handlePayableAfterGstChange(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl bg-emerald-950/60 border-2 border-emerald-500 font-mono text-sm font-black text-emerald-300 focus:outline-none focus:border-emerald-400"
+                />
               </div>
             </div>
 
             <button
               type="submit"
               disabled={isSubmitting || cartItems.length === 0 || !customerId}
-              className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs font-bold shadow-lg cursor-pointer disabled:opacity-50"
+              className="w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs font-bold shadow-lg cursor-pointer disabled:opacity-50"
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>{isSubmitting ? 'Processing Sale...' : 'Complete Sale & Generate Receipt'}</span>

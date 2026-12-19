@@ -45,7 +45,7 @@ import StaffAvatar from '../../components/StaffAvatar';
 import { useToast } from '../../context/ToastContext';
 import { useAdminAuth } from '../../features/auth/AdminAuthContext';
 import { getImageUrl } from '../../utils/imageUrl';
-import { getPackageServiceSlotUsage, getSessionSlotContext } from '../../utils/appointmentSlots';
+import { getPackageServiceQuantity, getPackageServiceSlotUsage, getSessionSlotContext } from '../../utils/appointmentSlots';
 
 export default function AdminMasterAppointmentDetailsPage() {
   const { id } = useParams();
@@ -362,7 +362,7 @@ export default function AdminMasterAppointmentDetailsPage() {
   const products = appointment.products || [];
   const primarySession = sessions[0] || null;
 
-  const totalPurchasedSlots = packageServices.reduce((acc, ps) => acc + Math.max(1, Number(ps.slots || 1)), 0);
+  const totalPurchasedSlots = packageServices.reduce((acc, ps) => acc + getPackageServiceQuantity(ps), 0);
   const totalScheduledSlots = packageServices.length > 0
     ? packageServices.reduce((acc, ps) => acc + getPackageServiceSlotUsage(ps, sessions).usedSlots, 0)
     : sessions.filter((s) => s.status !== 'cancelled').length;
@@ -390,18 +390,25 @@ export default function AdminMasterAppointmentDetailsPage() {
     return acc + (isNaN(p) ? 0 : p);
   }, 0);
 
-  const serviceSubtotalFee = packageServices.length > 0
-    ? computedPackageServiceSubtotal
-    : (computedSessionsFee > 0 ? computedSessionsFee : Number(appointment?.subtotal_amount ?? appointment?.appointment_fees ?? 0));
+  const isCustomPricing = Boolean(appointment?.is_custom_pricing);
+  const hasSavedMasterFee = Number(appointment?.appointment_fees || 0) > 0;
 
-  const computedGstAmount = gstPercentage > 0
-    ? Number(((serviceSubtotalFee * gstPercentage) / 100).toFixed(2))
-    : Number(appointment?.gst_amount || 0);
+  const serviceSubtotalFee = (isCustomPricing || hasSavedMasterFee)
+    ? Number(appointment?.subtotal_amount ?? appointment?.appointment_fees ?? 0)
+    : packageServices.length > 0
+      ? computedPackageServiceSubtotal
+      : (computedSessionsFee > 0 ? computedSessionsFee : Number(appointment?.subtotal_amount ?? appointment?.appointment_fees ?? 0));
 
-  const totalAppointmentFees = packageServices.length > 0
-    ? Number((computedPackageServiceSubtotal + computedGstAmount + productsTotalFee).toFixed(2))
-    : Number(appointment?.appointment_fees || 0) > 0 && (gstPercentage > 0 || computedGstAmount > 0)
-      ? Number(appointment.appointment_fees)
+  const computedGstAmount = (isCustomPricing || hasSavedMasterFee)
+    ? Number(appointment?.gst_amount ?? Math.max(0, Number(appointment?.appointment_fees || 0) - serviceSubtotalFee))
+    : gstPercentage > 0
+      ? Number(((serviceSubtotalFee * gstPercentage) / 100).toFixed(2))
+      : Number(appointment?.gst_amount || 0);
+
+  const totalAppointmentFees = (isCustomPricing || hasSavedMasterFee)
+    ? Number(appointment?.appointment_fees || 0)
+    : packageServices.length > 0
+      ? Number((computedPackageServiceSubtotal + computedGstAmount + productsTotalFee).toFixed(2))
       : computedSessionsFee > 0
         ? Number((computedSessionsFee + computedGstAmount).toFixed(2))
         : Number(appointment?.appointment_fees || 0);
@@ -439,7 +446,7 @@ export default function AdminMasterAppointmentDetailsPage() {
               {isCounselling
                 ? 'Counselling'
                 : packageServices.length > 0
-                  ? `${totalScheduledSlots} / ${totalPurchasedSlots} Slots Scheduled`
+                  ? `${totalScheduledSlots} / ${totalPurchasedSlots} Qty Scheduled`
                   : `${sessions.length} ${sessions.length === 1 ? 'Service' : 'Services'} Total`}
             </span>
             {!isCounselling && appointment.notes && (
@@ -680,8 +687,8 @@ export default function AdminMasterAppointmentDetailsPage() {
         </div>
       )}
 
-      {/* PACKAGE SERVICES & SLOTS OVERVIEW CARD */}
-      {!isCounselling && packageServices.length > 0 && (
+      {/* PACKAGE SERVICES & ITEMS OVERVIEW CARD (Services first, then Consumable Fillers) */}
+      {!isCounselling && (packageServices.length > 0 || products.length > 0) && (
         <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-100 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
             <div className="flex items-center gap-2.5">
@@ -689,17 +696,24 @@ export default function AdminMasterAppointmentDetailsPage() {
                 <Package className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="text-base font-bold text-slate-900">Package Services &amp; Slots</h2>
+                <h2 className="text-base font-bold text-slate-900">Package Services &amp; Quantity</h2>
                 <p className="text-xs text-slate-500">
-                  Purchased services inside this package. Schedule multiple appointments up to each service&apos;s slot quota.
+                  Purchased services and consumable items inside this package. Appointments apply to services only.
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-indigo-700 bg-indigo-50 px-3 py-1 rounded-full border border-indigo-200">
-                {totalScheduledSlots} / {totalPurchasedSlots} Slots Used
-              </span>
+              {packageServices.length > 0 && (
+                <span className="text-xs font-bold text-indigo-700 bg-indigo-50 px-3 py-1 rounded-full border border-indigo-200">
+                  {totalScheduledSlots} / {totalPurchasedSlots} Qty Used
+                </span>
+              )}
+              {products.length > 0 && (
+                <span className="text-xs font-bold text-teal-700 bg-teal-50 px-3 py-1 rounded-full border border-teal-200">
+                  {products.length} {products.length === 1 ? 'Consumable' : 'Consumables'}
+                </span>
+              )}
               <button
                 type="button"
                 onClick={() => setShowAddSessionModal(true)}
@@ -712,28 +726,57 @@ export default function AdminMasterAppointmentDetailsPage() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs sm:text-sm">
+            <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-50/80 border-y border-slate-200/70 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  <th className="py-3 px-3.5 text-center w-12 whitespace-nowrap">S.NO.</th>
-                  <th className="py-3 px-4 min-w-[200px]">Service</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Slots</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Doctor / Staff</th>
-                  <th className="py-3 px-4 text-right whitespace-nowrap">Service Fee (₹)</th>
-                  <th className="py-3 px-4 text-center whitespace-nowrap">Action</th>
+                  <th className="py-2.5 px-3 text-center w-10 whitespace-nowrap">S.NO.</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">Type</th>
+                  <th className="py-2.5 px-3 min-w-[170px]">Item / Service</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">Quantity</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">Doctor / Staff</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">Price</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">Discount</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">GST</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">Total Amount</th>
+                  <th className="py-2.5 px-3 text-center whitespace-nowrap">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {packageServices.map((ps, idx) => {
-                  const { totalSlots, usedSlots, remainingSlots } = getPackageServiceSlotUsage(ps, sessions);
-                  const pct = Math.min(100, Math.round((usedSlots / totalSlots) * 100));
+                  const {
+                    totalSlots: totalQty,
+                    usedSlots: usedQty,
+                    remainingSlots: balanceQty,
+                    slotsPerUnit,
+                    totalSlotsPool,
+                    usedSlotsPool,
+                    balanceSlotsPool,
+                    canBookMore,
+                  } = getPackageServiceSlotUsage(ps, sessions);
+                  const pct = slotsPerUnit > 1
+                    ? Math.min(100, Math.round((usedSlotsPool / Math.max(1, totalSlotsPool)) * 100))
+                    : Math.min(100, Math.round((usedQty / Math.max(1, totalQty)) * 100));
+                  const netServiceFee = Number(ps.service_fee ?? 0);
+                  const itemDiscount = Number(ps.discount ?? 0);
+                  const grossServicePrice = ps.unit_price !== undefined && ps.unit_price !== null
+                    ? Number(ps.unit_price) * totalQty
+                    : netServiceFee + itemDiscount;
+                  const itemGst = gstPercentage > 0
+                    ? Number(((netServiceFee * gstPercentage) / 100).toFixed(2))
+                    : 0;
+                  const itemTotalAmount = Number((netServiceFee + itemGst).toFixed(2));
 
                   return (
-                    <tr key={ps.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="py-3 px-3.5 text-center font-bold text-slate-600">
+                    <tr key={`svc-${ps.id}`} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="py-2.5 px-3 text-center font-bold text-slate-600">
                         {idx + 1}
                       </td>
-                      <td className="py-3 px-4">
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                          Service
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3">
                         <div className="font-bold text-slate-900">{ps.service?.name || 'Service'}</div>
                         {(ps.service?.category?.parent?.name || ps.service?.category?.name) && (
                           <div className="text-[11px] text-slate-500">
@@ -742,114 +785,119 @@ export default function AdminMasterAppointmentDetailsPage() {
                           </div>
                         )}
                       </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <div className="flex items-center gap-2">
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
                           <span className="font-mono font-bold text-slate-800 text-xs">
-                            {usedSlots} / {totalSlots}
+                            {usedQty} / {totalQty}
                           </span>
                           <span
                             className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                              remainingSlots > 0
+                              balanceQty > 0
                                 ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
                                 : 'bg-emerald-50 text-emerald-700 border-emerald-200'
                             }`}
                           >
-                            {remainingSlots > 0 ? `${remainingSlots} Left` : 'All Scheduled'}
+                            {balanceQty > 0 ? `${balanceQty} Balance` : 'Completed'}
                           </span>
                         </div>
-                        <div className="w-28 h-1.5 bg-slate-200 rounded-full overflow-hidden mt-1">
+                        <div className="w-24 h-1.5 bg-slate-200 rounded-full overflow-hidden mt-1">
                           <div
-                            className={`h-full rounded-full transition-all ${remainingSlots === 0 ? 'bg-emerald-500' : 'bg-indigo-600'}`}
+                            className={`h-full rounded-full transition-all ${!canBookMore ? 'bg-emerald-500' : 'bg-indigo-600'}`}
                             style={{ width: `${pct}%` }}
                           />
                         </div>
+                        {slotsPerUnit > 1 && (
+                          <div className="text-[10px] font-mono text-indigo-700 mt-1">
+                            Slots: {usedSlotsPool}/{totalSlotsPool} ({balanceSlotsPool} Bal)
+                          </div>
+                        )}
                       </td>
-                      <td className="py-3 px-4 text-xs font-semibold text-slate-700 whitespace-nowrap">
+                      <td className="py-2.5 px-3 text-xs font-semibold text-slate-700 whitespace-nowrap">
                         {ps.staff?.name || 'Unassigned'}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono font-bold text-emerald-800 whitespace-nowrap">
-                        ₹{Number(ps.service_fee ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      <td className="py-2.5 px-3 text-right font-mono text-slate-700 whitespace-nowrap">
+                        ₹{grossServicePrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </td>
-                      <td className="py-3 px-4 text-center whitespace-nowrap">
+                      <td className="py-2.5 px-3 text-right font-mono text-amber-700 whitespace-nowrap">
+                        {itemDiscount > 0
+                          ? `-₹${itemDiscount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                          : <span className="text-slate-400">—</span>}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono text-indigo-700 whitespace-nowrap">
+                        {itemGst > 0
+                          ? `₹${itemGst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                          : <span className="text-slate-400">₹0.00</span>}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-800 whitespace-nowrap">
+                        ₹{itemTotalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </td>
+                      <td className="py-2.5 px-3 text-center whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => handleOpenNewAppointmentModal(ps.id)}
-                          disabled={remainingSlots <= 0}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl border transition-all ${
-                            remainingSlots > 0
+                          disabled={!canBookMore}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-lg border transition-all ${
+                            canBookMore
                               ? 'text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border-indigo-200 cursor-pointer'
                               : 'text-slate-400 bg-slate-100 border-slate-200 cursor-not-allowed opacity-70'
                           }`}
                         >
-                          <Calendar className="w-3.5 h-3.5" />
-                          <span>{remainingSlots > 0 ? 'Book Appointment' : 'Completed'}</span>
+                          <Calendar className="w-3 h-3" />
+                          <span>{canBookMore ? 'Book Appointment' : 'Completed'}</span>
                         </button>
                       </td>
                     </tr>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
 
-      {/* PACKAGE CONSUMABLES FILLERS (Allocated at Package Creation) */}
-      {!isCounselling && products.length > 0 && (
-        <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-            <div className="flex items-center space-x-2">
-              <div className="p-2 bg-teal-50 text-teal-600 rounded-xl">
-                <Package className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="text-base font-bold text-slate-900">Package Consumables Fillers</h2>
-                <p className="text-xs text-slate-500">
-                  Consumable filler items included with this package booking.
-                </p>
-              </div>
-            </div>
-            <span className="text-xs font-semibold text-teal-700 bg-teal-50 px-2.5 py-1 rounded-full border border-teal-200">
-              {products.length} {products.length === 1 ? 'Item' : 'Items'}
-            </span>
-          </div>
+                {products.map((pr, idx) => {
+                  const qty = Number(pr.quantity || 1);
+                  const grossProdPrice = Number((Number(pr.unit_price || 0) * qty).toFixed(2));
+                  const netProdPrice = Number(pr.total_price || 0);
+                  const prodDiscount = Number(Math.max(0, grossProdPrice - netProdPrice).toFixed(2));
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                  <th className="py-2.5 px-4">#</th>
-                  <th className="py-2.5 px-4">Product Name</th>
-                  <th className="py-2.5 px-4 text-center">Qty</th>
-                  <th className="py-2.5 px-4 text-right">Unit Price (₹)</th>
-                  <th className="py-2.5 px-4">Notes</th>
-                  <th className="py-2.5 px-4 text-right">Total (₹)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {products.map((pr, idx) => (
-                  <tr key={pr.id || idx} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="py-3 px-4 font-mono font-bold text-slate-500">{idx + 1}</td>
-                    <td className="py-3 px-4">
-                      <div className="font-bold text-slate-900">{pr.product_name}</div>
-                      {pr.product?.category?.name && (
-                        <div className="text-[11px] text-slate-500">{pr.product.category.name}</div>
-                      )}
-                    </td>
-                    <td className="py-3 px-4 text-center font-mono font-bold text-slate-800">
-                      {pr.quantity} {pr.business_unit || 'Unit'}
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono text-slate-700">
-                      ₹{Number(pr.unit_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </td>
-                    <td className="py-3 px-4 text-slate-600">
-                      {pr.notes || <span className="text-slate-400">—</span>}
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono font-bold text-emerald-700">
-                      ₹{Number(pr.total_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </td>
-                  </tr>
-                ))}
+                  return (
+                    <tr key={`prod-${pr.id || idx}`} className="hover:bg-slate-50/70 transition-colors bg-teal-50/15">
+                      <td className="py-2.5 px-3 text-center font-bold text-slate-600">
+                        {packageServices.length + idx + 1}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 text-teal-700 border border-teal-200">
+                          Consumable
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div className="font-bold text-slate-900">{pr.product_name}</div>
+                        {(pr.product?.category?.name || pr.notes) && (
+                          <div className="text-[11px] text-slate-500">
+                            {[pr.product?.category?.name, pr.notes].filter(Boolean).join(' • ')}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap font-mono font-bold text-slate-800">
+                        {qty} {pr.business_unit || 'Unit'}
+                      </td>
+                      <td className="py-2.5 px-3 text-slate-400 whitespace-nowrap">—</td>
+                      <td className="py-2.5 px-3 text-right font-mono text-slate-700 whitespace-nowrap">
+                        ₹{grossProdPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono text-amber-700 whitespace-nowrap">
+                        {prodDiscount > 0
+                          ? `-₹${prodDiscount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                          : <span className="text-slate-400">—</span>}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono text-slate-400 whitespace-nowrap">
+                        ₹0.00
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-800 whitespace-nowrap">
+                        ₹{netProdPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </td>
+                      <td className="py-2.5 px-3 text-center whitespace-nowrap text-slate-400">
+                        —
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -1243,8 +1291,8 @@ export default function AdminMasterAppointmentDetailsPage() {
                           ? Math.max(slotCtx.bookedSlot, Number(ses.slot_number || slotCtx.bookedSlot))
                           : slotCtx.bookedSlot;
                         const label = endSlot > slotCtx.bookedSlot
-                          ? `Slots ${slotCtx.bookedSlot}-${endSlot}`
-                          : `Slot ${endSlot}`;
+                          ? `Qty ${slotCtx.bookedSlot}-${endSlot}`
+                          : `Qty ${endSlot}`;
                         return (
                           <div className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200/70 text-indigo-700 text-[10px] font-bold mt-1 mr-1.5">
                             <span>
@@ -1680,10 +1728,10 @@ export default function AdminMasterAppointmentDetailsPage() {
                     </select>
                   </div>
 
-                  {/* Slots */}
+                  {/* Quantity */}
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Slots
+                      Quantity
                     </label>
                     <input
                       type="number"

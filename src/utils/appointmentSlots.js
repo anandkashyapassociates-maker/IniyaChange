@@ -39,32 +39,83 @@ export function getSessionSlotsConsumed(session, pkgService = null) {
   return 1;
 }
 
+export function getPackageServiceQuantity(pkgService) {
+  if (!pkgService) return 1;
+  if (pkgService.quantity !== undefined && pkgService.quantity !== null && Number(pkgService.quantity) > 0) {
+    return Math.max(1, Number(pkgService.quantity));
+  }
+  const rawSlots = Math.max(1, Number(pkgService.slots || 1));
+  const svcSlots = Number(pkgService?.service?.slots || 0);
+  if (svcSlots > 1 && rawSlots >= svcSlots && rawSlots % svcSlots === 0) {
+    return Math.max(1, rawSlots / svcSlots);
+  }
+  return rawSlots;
+}
+
+export function getServiceSlotsPerUnit(pkgService, session = null) {
+  return Math.max(1, Number(pkgService?.service?.slots || session?.service?.slots || 1));
+}
+
 export function getPackageServiceSlotUsage(pkgService, sessions = []) {
-  const totalSlots = Math.max(1, Number(pkgService?.slots || 1));
-  const active = (Array.isArray(sessions) ? sessions : []).filter(
-    (s) => Number(s.master_appointment_service_id) === Number(pkgService?.id) && s.status !== 'cancelled'
+  const totalQty = getPackageServiceQuantity(pkgService);
+  const slotsPerUnit = getServiceSlotsPerUnit(pkgService);
+  const totalSlotsPool = totalQty * slotsPerUnit;
+
+  const completed = (Array.isArray(sessions) ? sessions : []).filter(
+    (s) => Number(s.master_appointment_service_id) === Number(pkgService?.id) && s.status === 'completed'
   );
-  const consumedSum = active.reduce((sum, s) => sum + getSessionSlotsConsumed(s, pkgService), 0);
-  const maxSlotNum = active.reduce((max, s) => Math.max(max, Number(s.slot_number || 0)), 0);
-  const usedSlots = Math.min(totalSlots, Math.max(consumedSum, maxSlotNum));
+
+  let usedSlotsPool;
+  let balanceSlotsPool;
+  let usedQty;
+  let remainingQty;
+
+  if (slotsPerUnit > 1) {
+    const sumSlots = completed.reduce(
+      (sum, s) => sum + Math.max(1, Number(s.slots_used || 1)),
+      0
+    );
+    usedSlotsPool = Math.min(totalSlotsPool, sumSlots);
+    balanceSlotsPool = Math.max(0, totalSlotsPool - usedSlotsPool);
+    usedQty = Math.min(totalQty, Math.floor(usedSlotsPool / slotsPerUnit));
+    remainingQty = Math.max(0, totalQty - usedQty);
+  } else {
+    const sumQty = completed.reduce(
+      (sum, s) => sum + Math.max(1, Number(s.quantity_used ?? 1)),
+      0
+    );
+    usedQty = Math.min(totalQty, sumQty);
+    remainingQty = Math.max(0, totalQty - usedQty);
+    usedSlotsPool = usedQty;
+    balanceSlotsPool = remainingQty;
+  }
 
   return {
-    totalSlots,
-    usedSlots,
-    remainingSlots: Math.max(0, totalSlots - usedSlots),
+    totalSlots: totalQty,
+    usedSlots: usedQty,
+    remainingSlots: remainingQty,
+    slotsPerUnit,
+    totalSlotsPool,
+    usedSlotsPool,
+    balanceSlotsPool,
+    canBookMore: slotsPerUnit > 1 ? balanceSlotsPool > 0 : remainingQty > 0,
   };
 }
 
 export function getSessionSlotContext(session, appointmentData = null) {
   const pkgServices = Array.isArray(appointmentData?.package_services) ? appointmentData.package_services : [];
   const pkgSvc =
-    session?.package_service ||
     (session?.master_appointment_service_id
       ? pkgServices.find((p) => Number(p.id) === Number(session.master_appointment_service_id))
       : null) ||
+    session?.package_service ||
     null;
 
-  const totalSlots = Math.max(1, Number(pkgSvc?.slots || session?.service?.slots || session?.slot_number || 1));
+  const totalQty = pkgSvc
+    ? getPackageServiceQuantity(pkgSvc)
+    : Math.max(1, Number(session?.slot_number || 1));
+  const slotsPerUnit = getServiceSlotsPerUnit(pkgSvc, session);
+  const totalSlotsPool = totalQty * slotsPerUnit;
   const perSlotFee = getPerSlotFee(session, pkgSvc);
 
   const allSessions = Array.isArray(appointmentData?.sessions) ? appointmentData.sessions : [];
@@ -79,31 +130,61 @@ export function getSessionSlotContext(session, appointmentData = null) {
   const completedOthers = siblings.filter(
     (s) => Number(s.id) !== Number(session?.id) && s.status === 'completed'
   );
-  const completedSumOthers = completedOthers.reduce((sum, s) => sum + getSessionSlotsConsumed(s, pkgSvc), 0);
-  const completedMaxOthers = completedOthers.reduce((max, s) => Math.max(max, Number(s.slot_number || 0)), 0);
-  const completedSlotsByOthers = Math.max(completedSumOthers, completedMaxOthers);
   const completedFeeByOthers = completedOthers.reduce((sum, s) => sum + Number(s.consultation_fee || 0), 0);
 
-  const currentConsumed = session?.status === 'completed' ? getSessionSlotsConsumed(session, pkgSvc) : 0;
-  const usedSlots = Math.min(totalSlots, completedSlotsByOthers + currentConsumed);
-  const balanceSlots = Math.max(0, totalSlots - usedSlots);
-
+  let usedSlotsPool;
+  let balanceSlotsPool;
+  let usedQty;
+  let balanceQty;
   let bookedSlot;
-  if (session?.status === 'completed') {
-    const endSlot = Math.max(1, Number(session?.slot_number || 1));
-    bookedSlot = currentConsumed > 1 ? Math.max(1, endSlot - currentConsumed + 1) : endSlot;
+  let currentConsumed;
+
+  if (slotsPerUnit > 1) {
+    const othersSlots = completedOthers.reduce(
+      (sum, s) => sum + Math.max(1, Number(s.slots_used || 1)),
+      0
+    );
+    const currentSlots = session?.status === 'completed'
+      ? Math.max(1, Number(session?.slots_used || 1))
+      : 0;
+    currentConsumed = currentSlots;
+    usedSlotsPool = Math.min(totalSlotsPool, othersSlots + currentSlots);
+    balanceSlotsPool = Math.max(0, totalSlotsPool - usedSlotsPool);
+    usedQty = Math.min(totalQty, Math.floor(usedSlotsPool / slotsPerUnit));
+    balanceQty = Math.max(0, totalQty - usedQty);
+    bookedSlot = session?.status === 'completed'
+      ? usedSlotsPool
+      : Math.min(totalSlotsPool, othersSlots + 1);
   } else {
-    bookedSlot = Math.min(totalSlots, Math.max(1, Number(session?.slot_number || 1), completedSlotsByOthers + 1));
+    const othersQty = completedOthers.reduce(
+      (sum, s) => sum + Math.max(1, Number(s.quantity_used ?? 1)),
+      0
+    );
+    const currentQty = session?.status === 'completed'
+      ? Math.max(1, Number(session?.quantity_used ?? 1))
+      : 0;
+    currentConsumed = currentQty;
+    usedQty = Math.min(totalQty, othersQty + currentQty);
+    balanceQty = Math.max(0, totalQty - usedQty);
+    usedSlotsPool = usedQty;
+    balanceSlotsPool = balanceQty;
+    bookedSlot = session?.status === 'completed'
+      ? usedQty
+      : Math.min(totalQty, othersQty + 1);
   }
 
   return {
     pkgSvc,
-    totalSlots,
-    usedSlots,
-    balanceSlots,
+    totalSlots: totalQty,
+    usedSlots: usedQty,
+    balanceSlots: balanceQty,
+    slotsPerUnit,
+    totalSlotsPool,
+    usedSlotsPool,
+    balanceSlotsPool,
     bookedSlot,
     perSlotFee,
-    completedSlotsByOthers,
+    completedSlotsByOthers: usedSlotsPool,
     completedFeeByOthers,
     currentConsumed,
   };
