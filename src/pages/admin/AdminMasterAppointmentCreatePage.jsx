@@ -49,6 +49,7 @@ export default function AdminMasterAppointmentCreatePage() {
   const [customers, setCustomers] = useState([]);
   const [staffList, setStaffList] = useState([]);
   const [servicesTree, setServicesTree] = useState([]);
+  const [gstPercentage, setGstPercentage] = useState(0);
 
   // Master form state
   const [customerId, setCustomerId] = useState('');
@@ -117,6 +118,10 @@ export default function AdminMasterAppointmentCreatePage() {
           setCustomers(custs);
           setStaffList(stfs);
           setServicesTree(tree);
+          if (res.data.service_gst_percentage !== undefined && res.data.service_gst_percentage !== null) {
+            const g = Number(res.data.service_gst_percentage);
+            if (!Number.isNaN(g)) setGstPercentage(g);
+          }
 
           // Auto pre-fill staff_id for initial session if not already chosen
           if (stfs.length > 0) {
@@ -264,10 +269,18 @@ export default function AdminMasterAppointmentCreatePage() {
     });
   };
 
-  // Aggregated live financial calculations
-  const totalAppointmentFees = useMemo(() => {
-    return sessions.reduce((sum, s) => sum + Number(s.service_price || 0), 0);
+  // Aggregated live financial calculations (Standard Price is Before GST; GST added at billing)
+  const subtotalAppointmentFees = useMemo(() => {
+    return Number(sessions.reduce((sum, s) => sum + Number(s.service_price || 0), 0).toFixed(2));
   }, [sessions]);
+
+  const gstAmount = useMemo(() => {
+    return Number(((subtotalAppointmentFees * Number(gstPercentage || 0)) / 100).toFixed(2));
+  }, [subtotalAppointmentFees, gstPercentage]);
+
+  const totalAppointmentFees = useMemo(() => {
+    return Number((subtotalAppointmentFees + gstAmount).toFixed(2));
+  }, [subtotalAppointmentFees, gstAmount]);
 
   // Form submission
   const handleSubmit = async (e) => {
@@ -317,6 +330,8 @@ export default function AdminMasterAppointmentCreatePage() {
       formData.append('customer_id', String(Number(customerId)));
       formData.append('appointment_date', appointmentDate);
       formData.append('appointment_fees', String(totalAppointmentFees));
+      formData.append('apply_gst', '1');
+      formData.append('gst_percentage', String(gstPercentage));
       if (imageFile) {
         formData.append('image', imageFile);
       }
@@ -676,10 +691,10 @@ export default function AdminMasterAppointmentCreatePage() {
                       </select>
                     </div>
 
-                    {/* 4. Service Fee */}
+                    {/* 4. Service Fee (Before GST) */}
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Service Fee (₹) <span className="text-rose-500">*</span>
+                        Service Price (Before GST) (₹) <span className="text-rose-500">*</span>
                       </label>
                       <div className="relative">
                         <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-500 font-bold text-xs sm:text-sm pointer-events-none select-none">
@@ -780,12 +795,17 @@ export default function AdminMasterAppointmentCreatePage() {
                 <Coins className="w-4 h-4 sm:w-5 sm:h-5 drop-shadow" />
               </div>
               <div>
-                <div className="text-[11px] sm:text-xs text-slate-500 font-medium">Total Service Fee</div>
+                <div className="text-[11px] sm:text-xs text-slate-500 font-medium">
+                  Total Billing (Incl. {gstPercentage}% GST)
+                </div>
                 <div className="text-base sm:text-xl font-bold text-slate-900 font-mono">
                   ₹{totalAppointmentFees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   <span className="text-[11px] sm:text-xs font-normal text-slate-500 ml-1.5">
                     ({sessions.length} {sessions.length === 1 ? 'service' : 'services'})
                   </span>
+                </div>
+                <div className="text-[11px] text-slate-500 font-mono">
+                  Base: ₹{subtotalAppointmentFees.toLocaleString('en-IN', { minimumFractionDigits: 2 })} + GST ({gstPercentage}%): ₹{gstAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                 </div>
               </div>
             </div>
