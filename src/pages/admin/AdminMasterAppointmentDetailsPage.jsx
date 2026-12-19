@@ -367,7 +367,9 @@ export default function AdminMasterAppointmentDetailsPage() {
     ? packageServices.reduce((acc, ps) => acc + getPackageServiceSlotUsage(ps, sessions).usedSlots, 0)
     : sessions.filter((s) => s.status !== 'cancelled').length;
 
-  const computedPackageFee = packageServices.length > 0
+  const gstPercentage = Number(appointment?.gst_percentage || 0);
+
+  const computedPackageServiceSubtotal = packageServices.length > 0
     ? packageServices.reduce((acc, ps) => acc + Number(ps.service_fee ?? ps.service?.price ?? 0), 0) +
       sessions
         .filter((s) => !s.master_appointment_service_id)
@@ -376,9 +378,10 @@ export default function AdminMasterAppointmentDetailsPage() {
             ? Number(s.consultation_fee)
             : (s.service?.price !== undefined ? Number(s.service.price) : Number(s.payment_amount || 0));
           return acc + (isNaN(p) ? 0 : p);
-        }, 0) +
-      products.reduce((acc, p) => acc + Number(p.total_price || 0), 0)
+        }, 0)
     : 0;
+
+  const productsTotalFee = products.reduce((acc, p) => acc + Number(p.total_price || 0), 0);
 
   const computedSessionsFee = sessions.reduce((acc, s) => {
     const p = s.consultation_fee !== null && s.consultation_fee !== undefined
@@ -387,11 +390,21 @@ export default function AdminMasterAppointmentDetailsPage() {
     return acc + (isNaN(p) ? 0 : p);
   }, 0);
 
-  const totalAppointmentFees = computedPackageFee > 0
-    ? computedPackageFee
-    : computedSessionsFee > 0
-      ? computedSessionsFee
-      : Number(appointment?.appointment_fees || 0);
+  const serviceSubtotalFee = packageServices.length > 0
+    ? computedPackageServiceSubtotal
+    : (computedSessionsFee > 0 ? computedSessionsFee : Number(appointment?.subtotal_amount ?? appointment?.appointment_fees ?? 0));
+
+  const computedGstAmount = gstPercentage > 0
+    ? Number(((serviceSubtotalFee * gstPercentage) / 100).toFixed(2))
+    : Number(appointment?.gst_amount || 0);
+
+  const totalAppointmentFees = packageServices.length > 0
+    ? Number((computedPackageServiceSubtotal + computedGstAmount + productsTotalFee).toFixed(2))
+    : Number(appointment?.appointment_fees || 0) > 0 && (gstPercentage > 0 || computedGstAmount > 0)
+      ? Number(appointment.appointment_fees)
+      : computedSessionsFee > 0
+        ? Number((computedSessionsFee + computedGstAmount).toFixed(2))
+        : Number(appointment?.appointment_fees || 0);
 
   const totalPaid = Number(appointment.total_paid || 0);
   const totalDiscount = Number(appointment.total_discount || 0);
@@ -555,8 +568,15 @@ export default function AdminMasterAppointmentDetailsPage() {
             </div>
           </div>
           <div className="flex items-baseline justify-between">
-            <div className="text-2xl font-black text-slate-900 font-mono">
-              ₹{Number(totalAppointmentFees).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            <div>
+              <div className="text-2xl font-black text-slate-900 font-mono">
+                ₹{Number(totalAppointmentFees).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              </div>
+              {computedGstAmount > 0 && (
+                <div className="text-[11px] font-mono text-slate-500 mt-0.5">
+                  Base: ₹{serviceSubtotalFee.toLocaleString('en-IN', { minimumFractionDigits: 2 })} + GST ({gstPercentage}%): ₹{computedGstAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </div>
+              )}
             </div>
             {!hasCollectibleFee ? (
               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-100 text-slate-600 border border-slate-200">
@@ -1600,10 +1620,10 @@ export default function AdminMasterAppointmentDetailsPage() {
                     />
                   </div>
 
-                  {/* Service Fee */}
+                  {/* Service Fee (Before GST) */}
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Service Fee (₹) <span className="text-rose-500">*</span>
+                      Service Price (Before GST) (₹) <span className="text-rose-500">*</span>
                     </label>
                     <div className="relative">
                       <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-500 font-bold text-xs sm:text-sm pointer-events-none select-none">

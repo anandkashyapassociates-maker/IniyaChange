@@ -31,6 +31,9 @@ class MasterAppointment extends Model
         'sales_commission',
         'sales_partners',
         'appointment_fees',
+        'subtotal_amount',
+        'gst_percentage',
+        'gst_amount',
         'notes',
         'image',
         'admin_id',
@@ -85,11 +88,11 @@ class MasterAppointment extends Model
         $sessions = $this->relationLoaded('sessions')
             ? $this->sessions
             : $this->sessions()->with('service')->get();
-        $total = 0.0;
+        $serviceSubtotal = 0.0;
 
         if ($packageServices->isNotEmpty()) {
             foreach ($packageServices as $pkgSvc) {
-                $total += (float) ($pkgSvc->service_fee ?? 0);
+                $serviceSubtotal += (float) ($pkgSvc->service_fee ?? 0);
             }
             $standaloneSessions = $sessions->whereNull('master_appointment_service_id');
         } else {
@@ -98,19 +101,24 @@ class MasterAppointment extends Model
 
         foreach ($standaloneSessions as $session) {
             if ($session->consultation_fee !== null && (float) $session->consultation_fee >= 0) {
-                $total += (float) $session->consultation_fee;
+                $serviceSubtotal += (float) $session->consultation_fee;
             } elseif ($session->service && $session->service->price !== null) {
-                $total += (float) $session->service->price;
+                $serviceSubtotal += (float) $session->service->price;
             } elseif ($session->payment_amount !== null && (float) $session->payment_amount > 0) {
-                $total += (float) $session->payment_amount;
+                $serviceSubtotal += (float) $session->payment_amount;
             }
         }
 
-        $total += (float) ($this->relationLoaded('products')
+        $productFee = (float) ($this->relationLoaded('products')
             ? $this->products->sum('total_price')
             : $this->products()->sum('total_price'));
 
-        $this->appointment_fees = $total;
+        $gstPct = max(0.0, (float) ($this->gst_percentage ?? 0));
+        $gstAmount = round(($serviceSubtotal * $gstPct) / 100, 2);
+
+        $this->subtotal_amount = round($serviceSubtotal + $productFee, 2);
+        $this->gst_amount = $gstAmount;
+        $this->appointment_fees = round($serviceSubtotal + $gstAmount + $productFee, 2);
         $this->saveQuietly();
 
         return (float) $this->appointment_fees;
@@ -177,6 +185,9 @@ class MasterAppointment extends Model
         return [
             'appointment_date' => 'date:Y-m-d',
             'appointment_fees' => 'decimal:2',
+            'subtotal_amount' => 'decimal:2',
+            'gst_percentage' => 'decimal:2',
+            'gst_amount' => 'decimal:2',
             'sales_commission' => 'decimal:2',
             'sales_partners' => 'array',
         ];

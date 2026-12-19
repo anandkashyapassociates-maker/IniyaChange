@@ -80,6 +80,21 @@ export const adminServiceManagementService = {
     const res = await client.delete(`${prefix}/services/${id}`);
     return res.data;
   },
+
+  // Clinical Service GST Setting
+  getGstSetting: async () => {
+    const isSuper = typeof window !== 'undefined' && window.location.pathname.startsWith('/superadmin');
+    const res = isSuper
+      ? await superAdminApi.get('/superadmin/settings/gst')
+      : await adminApi.get('/admin/settings/gst');
+    return res.data;
+  },
+  updateGstSetting: async (serviceGstPercentage) => {
+    const res = await superAdminApi.put('/superadmin/settings/gst', {
+      service_gst_percentage: Number(serviceGstPercentage),
+    });
+    return res.data;
+  },
 };
 
 export default adminServiceManagementService;

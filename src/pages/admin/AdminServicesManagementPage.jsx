@@ -19,6 +19,8 @@ import {
   Check,
   Calendar,
   ArrowRight,
+  Percent,
+  Save,
 } from 'lucide-react';
 import adminServiceManagementService from '../../services/adminServiceManagementService';
 import CategoryModal from '../../components/admin/CategoryModal';
@@ -36,6 +38,9 @@ export default function AdminServicesManagementPage() {
   const [categories, setCategories] = useState([]);
   const [subCategories, setSubCategories] = useState([]);
   const [services, setServices] = useState([]);
+  const [gstPercentage, setGstPercentage] = useState(null);
+  const [gstInput, setGstInput] = useState('');
+  const [savingGst, setSavingGst] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // Selection states (Strictly ONE at a time)
@@ -73,10 +78,11 @@ export default function AdminServicesManagementPage() {
   const loadData = useCallback(async (keepSelection = true) => {
     try {
       setLoading(true);
-      const [catsRes, subsRes, svcsRes] = await Promise.all([
+      const [catsRes, subsRes, svcsRes, gstRes] = await Promise.all([
         adminServiceManagementService.getCategories(),
         adminServiceManagementService.getSubCategories(),
         adminServiceManagementService.getServices(),
+        adminServiceManagementService.getGstSetting().catch(() => null),
       ]);
 
       const loadedCats = catsRes.data || [];
@@ -86,6 +92,15 @@ export default function AdminServicesManagementPage() {
       setCategories(loadedCats);
       setSubCategories(loadedSubs);
       setServices(loadedSvcs);
+      const dynamicGst =
+        gstRes?.data?.service_gst_percentage ?? svcsRes?.service_gst_percentage;
+      if (dynamicGst !== undefined && dynamicGst !== null) {
+        const g = Number(dynamicGst);
+        if (!Number.isNaN(g)) {
+          setGstPercentage(g);
+          setGstInput(String(g));
+        }
+      }
 
       // Auto-select first category if none selected
       if (!keepSelection || !selectedCategoryId) {
@@ -302,6 +317,28 @@ export default function AdminServicesManagementPage() {
     }
   };
 
+  const handleSaveGstSetting = async (e) => {
+    e.preventDefault();
+    const val = parseFloat(gstInput);
+    if (Number.isNaN(val) || val < 0 || val > 100) {
+      toast.error('Please enter a valid GST percentage between 0 and 100.');
+      return;
+    }
+    setSavingGst(true);
+    try {
+      const res = await adminServiceManagementService.updateGstSetting(val);
+      const updated = Number(res?.data?.service_gst_percentage ?? val);
+      setGstPercentage(updated);
+      setGstInput(String(updated));
+      toast.success(res?.message || `Clinical Service GST updated to ${updated}%.`);
+    } catch (err) {
+      console.error(err);
+      toast.error(err.response?.data?.message || 'Failed to update GST percentage.');
+    } finally {
+      setSavingGst(false);
+    }
+  };
+
   // Delete Handlers
   const handleConfirmDelete = async () => {
     const { type, item } = deleteDialog;
@@ -342,21 +379,21 @@ export default function AdminServicesManagementPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6 pb-16 animate-in fade-in duration-300">
-      {/* Top Header with 3D Icon */}
-      <div className="bg-white rounded-3xl p-6 sm:p-7 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.03)] border border-slate-200/80 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
-        <div className="flex items-center gap-4">
-          {/* 3D Folder / Catalog Icon Badge */}
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-500 via-purple-600 to-pink-500 shadow-xl shadow-indigo-500/25 ring-4 ring-indigo-50/60 flex items-center justify-center text-white shrink-0 transform -rotate-1 hover:rotate-0 transition-transform">
-            <FolderTree className="w-7 h-7 drop-shadow-md" />
+    <div className="max-w-7xl mx-auto space-y-5 pb-16 animate-in fade-in duration-300">
+      {/* Top Header with Crisp ERP Styling */}
+      <div className="bg-white rounded-lg p-5 sm:p-6 shadow-xs border border-slate-200 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          {/* Folder / Catalog Icon Badge */}
+          <div className="w-11 h-11 rounded-md bg-gradient-to-br from-indigo-500 via-purple-600 to-pink-500 shadow-sm flex items-center justify-center text-white shrink-0">
+            <FolderTree className="w-6 h-6" />
           </div>
 
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-bold text-slate-900 tracking-tight font-display">
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight font-display">
                 Services &amp; Categories
               </h1>
-              <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">
+              <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
                 <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
                 <span>3-Tier Architecture</span>
               </span>
@@ -368,8 +405,43 @@ export default function AdminServicesManagementPage() {
         </div>
 
         {/* Action Buttons & Statistics */}
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2 bg-slate-50/90 border border-slate-200/80 rounded-2xl px-3.5 py-2 text-xs font-medium text-slate-600">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {isSuperAdmin ? (
+            <form
+              onSubmit={handleSaveGstSetting}
+              className="flex items-center gap-2 bg-emerald-50/70 border border-emerald-200 rounded-md px-2.5 py-1.5"
+              title="All service prices are Before GST; this GST % is added automatically at billing"
+            >
+              <Percent className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+              <span className="text-xs font-semibold text-emerald-900 whitespace-nowrap">Service GST:</span>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+                value={gstInput}
+                onChange={(e) => setGstInput(e.target.value)}
+                disabled={savingGst}
+                className="w-16 px-2 py-1 text-xs font-mono font-bold text-slate-900 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+              />
+              <span className="text-xs font-bold text-emerald-800">%</span>
+              <button
+                type="submit"
+                disabled={savingGst}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {savingGst ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
+                <span>Save</span>
+              </button>
+            </form>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 bg-emerald-50/90 border border-emerald-200 rounded-md px-3 py-1.5 text-xs font-semibold text-emerald-800">
+              <Percent className="w-3.5 h-3.5 text-emerald-700" />
+              <span>Service GST: {gstPercentage !== null ? `${gstPercentage}%` : '...'}</span>
+            </span>
+          )}
+
+          <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-md px-3 py-1.5 text-xs font-medium text-slate-600">
             <span className="flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-blue-500" />
               <span>{categories.length} Categories</span>
@@ -389,7 +461,7 @@ export default function AdminServicesManagementPage() {
           <button
             onClick={() => loadData(true)}
             disabled={loading}
-            className="p-2.5 text-slate-500 hover:text-slate-800 bg-white hover:bg-slate-50 border border-slate-200 rounded-2xl transition-all cursor-pointer shadow-xs"
+            className="p-2 text-slate-600 hover:text-slate-800 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-all cursor-pointer shadow-2xs"
             title="Refresh Catalog"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-indigo-600' : ''}`} />
@@ -397,7 +469,7 @@ export default function AdminServicesManagementPage() {
 
           <button
             onClick={() => navigate(isSuperAdmin ? '/superadmin/dashboard' : '/admin/appointments')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-2xl transition-all shadow-xs cursor-pointer"
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-all shadow-2xs cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4 text-slate-500" />
             <span>{isSuperAdmin ? 'Dashboard' : 'Appointments'}</span>
@@ -406,14 +478,14 @@ export default function AdminServicesManagementPage() {
       </div>
 
       {/* Interactive Active Path Navigator Ribbon */}
-      <div className="bg-white/95 backdrop-blur-md rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-white rounded-lg p-3.5 sm:p-4 border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center flex-wrap gap-2 text-sm">
           <span className="text-xs font-bold text-slate-400 uppercase tracking-wider mr-1">
             Active Path:
           </span>
 
           {/* 1. Category Pill */}
-          <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-50 text-blue-900 border border-blue-200 font-semibold text-xs shadow-2xs">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-blue-50 text-blue-900 border border-blue-200 font-semibold text-xs">
             <Layers className="w-3.5 h-3.5 text-blue-600" />
             <span>{activeCategoryObj?.name || 'Select Category'}</span>
           </span>
@@ -422,10 +494,10 @@ export default function AdminServicesManagementPage() {
 
           {/* 2. Sub-Category Pill */}
           <span
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold shadow-2xs transition-all ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold transition-all ${
               activeSubCategoryObj
                 ? 'bg-indigo-50 text-indigo-900 border border-indigo-200'
-                : 'bg-slate-50 text-slate-400 border border-slate-200/60'
+                : 'bg-slate-50 text-slate-400 border border-slate-200'
             }`}
           >
             <FolderTree className="w-3.5 h-3.5 text-indigo-600" />
@@ -436,16 +508,18 @@ export default function AdminServicesManagementPage() {
 
           {/* 3. Service Pill */}
           <span
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold shadow-2xs transition-all ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold transition-all ${
               activeServiceObj
                 ? 'bg-emerald-50 text-emerald-900 border border-emerald-200'
-                : 'bg-slate-50 text-slate-400 border border-slate-200/60'
+                : 'bg-slate-50 text-slate-400 border border-slate-200'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
             <span>
               {activeServiceObj
-                ? `${activeServiceObj.name} — ₹${Number(activeServiceObj.price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                ? `${activeServiceObj.name} — ₹${Number(
+                    (Number(activeServiceObj.price || 0) * (1 + Number(gstPercentage ?? 0) / 100)).toFixed(2)
+                  ).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
                 : 'Select Service'}
             </span>
           </span>
@@ -456,7 +530,7 @@ export default function AdminServicesManagementPage() {
           <button
             type="button"
             onClick={() => navigate(`/admin/appointments/create?service_id=${activeServiceObj.id}`)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-semibold shadow-md shadow-blue-500/20 transition-all cursor-pointer transform hover:scale-[1.02] active:scale-[0.98]"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-all cursor-pointer"
           >
             <Calendar className="w-3.5 h-3.5" />
             <span>Book with this Service</span>
@@ -466,20 +540,20 @@ export default function AdminServicesManagementPage() {
       </div>
 
       {/* 3-Column Studio Board */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
         {/* ========================================================= */}
         {/* COLUMN 1: CATEGORIES                                      */}
         {/* ========================================================= */}
-        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-[0_4px_25px_-5px_rgba(0,0,0,0.03)] flex flex-col h-[540px] overflow-hidden transition-all duration-200 hover:shadow-md">
-          {/* Column Header with 3D Badge */}
-          <div className="p-5 border-b border-slate-100 space-y-3.5">
+        <div className="bg-white rounded-lg border border-slate-200 shadow-xs flex flex-col h-[540px] overflow-hidden">
+          {/* Column Header */}
+          <div className="p-4 border-b border-slate-200 space-y-3">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 shadow-md shadow-blue-500/25 flex items-center justify-center text-white font-bold text-xs shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-md bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white font-bold text-xs shrink-0">
                   01
                 </div>
                 <div>
-                  <h2 className="text-base font-bold text-slate-900 font-display">
+                  <h2 className="text-sm font-bold text-slate-900 font-display">
                     Categories
                   </h2>
                   <p className="text-xs text-slate-400">Department Level</p>
@@ -491,7 +565,7 @@ export default function AdminServicesManagementPage() {
                   setEditingCategory(null);
                   setCategoryModalOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold text-xs transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 font-semibold text-xs transition-all cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add Category</span>
@@ -500,13 +574,13 @@ export default function AdminServicesManagementPage() {
 
             {/* Clean Minimal Search Input */}
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5 pointer-events-none" />
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
               <input
                 type="text"
                 value={categorySearch}
                 onChange={(e) => setCategorySearch(e.target.value)}
                 placeholder="Search categories..."
-                className="w-full pl-9 pr-8 py-2 bg-slate-50/80 hover:bg-slate-50 border border-slate-200/80 rounded-xl text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                className="w-full pl-9 pr-8 py-2 bg-white border border-slate-300 rounded-md text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all"
               />
               {categorySearch && (
                 <button
@@ -521,7 +595,7 @@ export default function AdminServicesManagementPage() {
           </div>
 
           {/* Categories List */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+          <div className="flex-1 overflow-y-auto p-3.5 space-y-2">
             {loading ? (
               <div className="h-48 flex flex-col items-center justify-center text-slate-400">
                 <Loader2 className="w-6 h-6 animate-spin mb-2 text-blue-600" />
@@ -529,8 +603,8 @@ export default function AdminServicesManagementPage() {
               </div>
             ) : filteredCategories.length === 0 ? (
               <div className="h-48 flex flex-col items-center justify-center text-center p-6 text-slate-400">
-                <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400 mb-2">
-                  <Layers className="w-6 h-6" />
+                <div className="w-11 h-11 rounded-md bg-slate-100 flex items-center justify-center text-slate-400 mb-2">
+                  <Layers className="w-5 h-5" />
                 </div>
                 <p className="text-xs font-semibold text-slate-700">No categories found</p>
                 <p className="text-[11px] text-slate-400 mt-0.5">Click "+ Add Category" to create one</p>
@@ -546,10 +620,10 @@ export default function AdminServicesManagementPage() {
                   <div
                     key={cat.id}
                     onClick={() => handleSelectCategory(cat.id)}
-                    className={`group relative p-4 rounded-2xl border transition-all duration-200 cursor-pointer ${
+                    className={`group relative p-3.5 rounded-md border transition-all duration-150 cursor-pointer ${
                       isSelected
-                        ? 'bg-gradient-to-r from-blue-50/90 to-indigo-50/40 border-blue-400 shadow-sm ring-1 ring-blue-400/40 -translate-y-0.5'
-                        : 'bg-white hover:bg-slate-50/80 border-slate-200/80 hover:border-slate-300'
+                        ? 'bg-blue-50/70 border-blue-500 ring-1 ring-blue-500/30'
+                        : 'bg-white hover:bg-slate-50 border-slate-200 hover:border-slate-300'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-3">
@@ -577,7 +651,7 @@ export default function AdminServicesManagementPage() {
                         )}
 
                         <div className="flex items-center gap-2 mt-2">
-                          <span className="text-[11px] font-semibold text-slate-500 bg-slate-100/90 px-2 py-0.5 rounded-lg">
+                          <span className="text-[11px] font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200/70">
                             {subCount} {subCount === 1 ? 'sub-category' : 'sub-categories'}
                           </span>
                         </div>
@@ -592,7 +666,7 @@ export default function AdminServicesManagementPage() {
                             setEditingCategory(cat);
                             setCategoryModalOpen(true);
                           }}
-                          className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-white rounded-lg transition-colors opacity-0 group-hover:opacity-100 cursor-pointer shadow-2xs"
+                          className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-white rounded-md transition-colors opacity-0 group-hover:opacity-100 cursor-pointer"
                           title="Edit Category"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
@@ -608,14 +682,14 @@ export default function AdminServicesManagementPage() {
                               loading: false,
                             });
                           }}
-                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-white rounded-lg transition-colors opacity-0 group-hover:opacity-100 cursor-pointer shadow-2xs"
+                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-white rounded-md transition-colors opacity-0 group-hover:opacity-100 cursor-pointer"
                           title="Delete Category"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
 
                         {isSelected && (
-                          <div className="w-7 h-7 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-xs animate-in zoom-in-75 duration-200">
+                          <div className="w-6 h-6 rounded-md bg-blue-600 text-white flex items-center justify-center">
                             <ChevronRight className="w-4 h-4" />
                           </div>
                         )}
@@ -631,16 +705,16 @@ export default function AdminServicesManagementPage() {
         {/* ========================================================= */}
         {/* COLUMN 2: SUB-CATEGORIES                                  */}
         {/* ========================================================= */}
-        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-[0_4px_25px_-5px_rgba(0,0,0,0.03)] flex flex-col h-[540px] overflow-hidden transition-all duration-200 hover:shadow-md">
-          {/* Column Header with 3D Badge */}
-          <div className="p-5 border-b border-slate-100 space-y-3.5">
+        <div className="bg-white rounded-lg border border-slate-200 shadow-xs flex flex-col h-[540px] overflow-hidden">
+          {/* Column Header */}
+          <div className="p-4 border-b border-slate-200 space-y-3">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 shadow-md shadow-indigo-500/25 flex items-center justify-center text-white font-bold text-xs shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-md bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold text-xs shrink-0">
                   02
                 </div>
                 <div>
-                  <h2 className="text-base font-bold text-slate-900 font-display">
+                  <h2 className="text-sm font-bold text-slate-900 font-display">
                     Sub-Categories
                   </h2>
                   <p className="text-xs text-slate-400 truncate max-w-[150px]">
@@ -655,7 +729,7 @@ export default function AdminServicesManagementPage() {
                   setSubCategoryModalOpen(true);
                 }}
                 disabled={!selectedCategoryId}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-xs transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 font-semibold text-xs transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add Sub-Category</span>
@@ -664,14 +738,14 @@ export default function AdminServicesManagementPage() {
 
             {/* Clean Minimal Search Input */}
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5 pointer-events-none" />
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
               <input
                 type="text"
                 value={subCategorySearch}
                 onChange={(e) => setSubCategorySearch(e.target.value)}
                 placeholder="Search sub-categories..."
                 disabled={!selectedCategoryId}
-                className="w-full pl-9 pr-8 py-2 bg-slate-50/80 hover:bg-slate-50 border border-slate-200/80 rounded-xl text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all disabled:opacity-50"
+                className="w-full pl-9 pr-8 py-2 bg-white border border-slate-300 rounded-md text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all disabled:opacity-50 disabled:bg-slate-50"
               />
               {subCategorySearch && (
                 <button
@@ -686,11 +760,11 @@ export default function AdminServicesManagementPage() {
           </div>
 
           {/* Sub-Categories List */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+          <div className="flex-1 overflow-y-auto p-3.5 space-y-2">
             {!selectedCategoryId ? (
               <div className="h-48 flex flex-col items-center justify-center text-center p-6 text-slate-400">
-                <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400 mb-2">
-                  <FolderTree className="w-6 h-6" />
+                <div className="w-11 h-11 rounded-md bg-slate-100 flex items-center justify-center text-slate-400 mb-2">
+                  <FolderTree className="w-5 h-5" />
                 </div>
                 <p className="text-xs font-semibold text-slate-700">No Category Selected</p>
                 <p className="text-[11px] text-slate-400 mt-0.5">
@@ -699,8 +773,8 @@ export default function AdminServicesManagementPage() {
               </div>
             ) : filteredSubCategories.length === 0 ? (
               <div className="h-48 flex flex-col items-center justify-center text-center p-6 text-slate-400">
-                <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400 mb-2">
-                  <FolderTree className="w-6 h-6" />
+                <div className="w-11 h-11 rounded-md bg-slate-100 flex items-center justify-center text-slate-400 mb-2">
+                  <FolderTree className="w-5 h-5" />
                 </div>
                 <p className="text-xs font-semibold text-slate-700">No sub-categories here</p>
                 <p className="text-[11px] text-slate-400 mt-0.5">
@@ -718,10 +792,10 @@ export default function AdminServicesManagementPage() {
                   <div
                     key={sub.id}
                     onClick={() => handleSelectSubCategory(sub.id)}
-                    className={`group relative p-4 rounded-2xl border transition-all duration-200 cursor-pointer ${
+                    className={`group relative p-3.5 rounded-md border transition-all duration-150 cursor-pointer ${
                       isSelected
-                        ? 'bg-gradient-to-r from-indigo-50/90 to-purple-50/40 border-indigo-400 shadow-sm ring-1 ring-indigo-400/40 -translate-y-0.5'
-                        : 'bg-white hover:bg-slate-50/80 border-slate-200/80 hover:border-slate-300'
+                        ? 'bg-indigo-50/70 border-indigo-500 ring-1 ring-indigo-500/30'
+                        : 'bg-white hover:bg-slate-50 border-slate-200 hover:border-slate-300'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-3">
@@ -749,7 +823,7 @@ export default function AdminServicesManagementPage() {
                         )}
 
                         <div className="flex items-center gap-2 mt-2">
-                          <span className="text-[11px] font-semibold text-slate-500 bg-slate-100/90 px-2 py-0.5 rounded-lg">
+                          <span className="text-[11px] font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200/70">
                             {svcCount} {svcCount === 1 ? 'service' : 'services'}
                           </span>
                         </div>
@@ -764,7 +838,7 @@ export default function AdminServicesManagementPage() {
                             setEditingSubCategory(sub);
                             setSubCategoryModalOpen(true);
                           }}
-                          className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-white rounded-lg transition-colors opacity-0 group-hover:opacity-100 cursor-pointer shadow-2xs"
+                          className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-white rounded-md transition-colors opacity-0 group-hover:opacity-100 cursor-pointer"
                           title="Edit Sub-Category"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
@@ -780,14 +854,14 @@ export default function AdminServicesManagementPage() {
                               loading: false,
                             });
                           }}
-                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-white rounded-lg transition-colors opacity-0 group-hover:opacity-100 cursor-pointer shadow-2xs"
+                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-white rounded-md transition-colors opacity-0 group-hover:opacity-100 cursor-pointer"
                           title="Delete Sub-Category"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
 
                         {isSelected && (
-                          <div className="w-7 h-7 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs animate-in zoom-in-75 duration-200">
+                          <div className="w-6 h-6 rounded-md bg-indigo-600 text-white flex items-center justify-center">
                             <ChevronRight className="w-4 h-4" />
                           </div>
                         )}
@@ -803,16 +877,16 @@ export default function AdminServicesManagementPage() {
         {/* ========================================================= */}
         {/* COLUMN 3: CLINICAL SERVICES                               */}
         {/* ========================================================= */}
-        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-[0_4px_25px_-5px_rgba(0,0,0,0.03)] flex flex-col h-[540px] overflow-hidden transition-all duration-200 hover:shadow-md">
-          {/* Column Header with 3D Badge */}
-          <div className="p-5 border-b border-slate-100 space-y-3.5">
+        <div className="bg-white rounded-lg border border-slate-200 shadow-xs flex flex-col h-[540px] overflow-hidden">
+          {/* Column Header */}
+          <div className="p-4 border-b border-slate-200 space-y-3">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 shadow-md shadow-emerald-500/25 flex items-center justify-center text-white font-bold text-xs shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-md bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white font-bold text-xs shrink-0">
                   03
                 </div>
                 <div>
-                  <h2 className="text-base font-bold text-slate-900 font-display">
+                  <h2 className="text-sm font-bold text-slate-900 font-display">
                     Clinical Services
                   </h2>
                   <p className="text-xs text-slate-400 truncate max-w-[150px]">
@@ -827,7 +901,7 @@ export default function AdminServicesManagementPage() {
                   setServiceModalOpen(true);
                 }}
                 disabled={!selectedSubCategoryId}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold text-xs transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 font-semibold text-xs transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add Service</span>
@@ -836,14 +910,14 @@ export default function AdminServicesManagementPage() {
 
             {/* Clean Minimal Search Input */}
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5 pointer-events-none" />
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
               <input
                 type="text"
                 value={serviceSearch}
                 onChange={(e) => setServiceSearch(e.target.value)}
                 placeholder="Search services or fees..."
                 disabled={!selectedSubCategoryId}
-                className="w-full pl-9 pr-8 py-2 bg-slate-50/80 hover:bg-slate-50 border border-slate-200/80 rounded-xl text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all disabled:opacity-50"
+                className="w-full pl-9 pr-8 py-2 bg-white border border-slate-300 rounded-md text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all disabled:opacity-50 disabled:bg-slate-50"
               />
               {serviceSearch && (
                 <button
@@ -858,11 +932,11 @@ export default function AdminServicesManagementPage() {
           </div>
 
           {/* Services List */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+          <div className="flex-1 overflow-y-auto p-3.5 space-y-2">
             {!selectedSubCategoryId ? (
               <div className="h-48 flex flex-col items-center justify-center text-center p-6 text-slate-400">
-                <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400 mb-2">
-                  <Sparkles className="w-6 h-6" />
+                <div className="w-11 h-11 rounded-md bg-slate-100 flex items-center justify-center text-slate-400 mb-2">
+                  <Sparkles className="w-5 h-5" />
                 </div>
                 <p className="text-xs font-semibold text-slate-700">No Sub-Category Selected</p>
                 <p className="text-[11px] text-slate-400 mt-0.5">
@@ -871,8 +945,8 @@ export default function AdminServicesManagementPage() {
               </div>
             ) : filteredServices.length === 0 ? (
               <div className="h-48 flex flex-col items-center justify-center text-center p-6 text-slate-400">
-                <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400 mb-2">
-                  <Sparkles className="w-6 h-6" />
+                <div className="w-11 h-11 rounded-md bg-slate-100 flex items-center justify-center text-slate-400 mb-2">
+                  <Sparkles className="w-5 h-5" />
                 </div>
                 <p className="text-xs font-semibold text-slate-700">No services yet</p>
                 <p className="text-[11px] text-slate-400 mt-0.5">
@@ -887,10 +961,10 @@ export default function AdminServicesManagementPage() {
                   <div
                     key={svc.id}
                     onClick={() => handleSelectService(svc.id)}
-                    className={`group relative p-4 rounded-2xl border transition-all duration-200 cursor-pointer ${
+                    className={`group relative p-3.5 rounded-md border transition-all duration-150 cursor-pointer ${
                       isSelected
-                        ? 'bg-gradient-to-r from-emerald-50/90 to-teal-50/40 border-emerald-400 shadow-sm ring-1 ring-emerald-400/40 -translate-y-0.5'
-                        : 'bg-white hover:bg-slate-50/80 border-slate-200/80 hover:border-slate-300'
+                        ? 'bg-emerald-50/70 border-emerald-500 ring-1 ring-emerald-500/30'
+                        : 'bg-white hover:bg-slate-50 border-slate-200 hover:border-slate-300'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-3">
@@ -914,13 +988,20 @@ export default function AdminServicesManagementPage() {
                           </span>
                         </div>
 
-                        {/* Consultation Fee Display */}
-                        <div className="mt-1.5 flex items-baseline gap-1 text-emerald-700 font-bold">
-                          <span className="text-xs">₹</span>
-                          <span className="text-base font-extrabold font-mono tracking-tight">
-                            {Number(svc.price || 0).toLocaleString('en-IN', {
-                              minimumFractionDigits: 2,
-                            })}
+                        {/* Consultation Fee Display (With GST primary + Before GST & GST breakdown) */}
+                        <div className="mt-1.5 flex flex-wrap items-baseline gap-2">
+                          <div className="flex items-baseline gap-1 text-emerald-700 font-bold">
+                            <span className="text-xs">₹</span>
+                            <span className="text-base font-extrabold font-mono tracking-tight">
+                              {Number(
+                                (Number(svc.price || 0) * (1 + Number(gstPercentage ?? 0) / 100)).toFixed(2)
+                              ).toLocaleString('en-IN', {
+                                minimumFractionDigits: 2,
+                              })}
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/70">
+                            Before GST: ₹{Number(svc.price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })} + {Number(gstPercentage ?? 0)}% GST
                           </span>
                         </div>
 
@@ -940,7 +1021,7 @@ export default function AdminServicesManagementPage() {
                             setEditingService(svc);
                             setServiceModalOpen(true);
                           }}
-                          className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-white rounded-lg transition-colors opacity-0 group-hover:opacity-100 cursor-pointer shadow-2xs"
+                          className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-white rounded-md transition-colors opacity-0 group-hover:opacity-100 cursor-pointer"
                           title="Edit Service"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
@@ -956,15 +1037,15 @@ export default function AdminServicesManagementPage() {
                               loading: false,
                             });
                           }}
-                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-white rounded-lg transition-colors opacity-0 group-hover:opacity-100 cursor-pointer shadow-2xs"
+                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-white rounded-md transition-colors opacity-0 group-hover:opacity-100 cursor-pointer"
                           title="Delete Service"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
 
                         {isSelected && (
-                          <div className="w-7 h-7 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-xs animate-in zoom-in-75 duration-200">
-                            <Check className="w-4 h-4 stroke-[2.5]" />
+                          <div className="w-6 h-6 rounded-md bg-emerald-600 text-white flex items-center justify-center">
+                            <Check className="w-3.5 h-3.5 stroke-[2.5]" />
                           </div>
                         )}
                       </div>
@@ -1016,6 +1097,7 @@ export default function AdminServicesManagementPage() {
         service={editingService}
         defaultCategoryId={selectedCategoryId}
         defaultSubCategoryId={selectedSubCategoryId}
+        gstPercentage={gstPercentage}
         loading={modalLoading}
       />
 

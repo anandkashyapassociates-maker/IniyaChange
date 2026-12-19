@@ -17,6 +17,7 @@ use App\Models\SalesMember;
 use App\Models\Service;
 use App\Models\ServiceCategory;
 use App\Models\Staff;
+use App\Models\SystemSetting;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -147,26 +148,7 @@ class MasterAppointmentController extends Controller
 
             // Self-heal BEFORE assigning non-DB virtual attributes so saveQuietly() never includes them
             if ($packageServices->isNotEmpty() || $sessions->isNotEmpty() || $products->isNotEmpty()) {
-                $serviceFee = $packageServices->isNotEmpty()
-                    ? (float) $packageServices->sum(fn ($ps) => (float) ($ps->service_fee ?? 0))
-                        + (float) $sessions->whereNull('master_appointment_service_id')->reduce(function ($sum, $s) {
-                            $price = $s->consultation_fee ?? $s->service?->price ?? $s->payment_amount ?? 0;
-
-                            return $sum + (float) $price;
-                        }, 0.0)
-                    : (float) $sessions->reduce(function ($sum, $s) {
-                        $price = $s->consultation_fee ?? $s->service?->price ?? $s->payment_amount ?? 0;
-
-                        return $sum + (float) $price;
-                    }, 0.0);
-                $productFee = $products->reduce(function ($sum, $p) {
-                    return $sum + (float) ($p->total_price ?? 0);
-                }, 0.0);
-                $computedFee = $serviceFee + $productFee;
-                if ($computedFee > 0 && abs((float) $appt->appointment_fees - $computedFee) > 0.001) {
-                    $appt->appointment_fees = $computedFee;
-                    $appt->saveQuietly();
-                }
+                $appt->recalculateFees();
             }
 
             $appt->total_sessions_count = $sessions->count();
@@ -418,6 +400,7 @@ class MasterAppointmentController extends Controller
                 'inventory_products' => $inventoryProducts,
                 'services_tree' => $servicesTree,
                 'clinics' => $clinics,
+                'service_gst_percentage' => SystemSetting::getServiceGstPercentage(),
             ],
         ]);
     }
@@ -453,6 +436,8 @@ class MasterAppointmentController extends Controller
             'sales_team_id' => ['nullable', 'exists:sales_members,id'],
             'sales_commission' => ['nullable', 'numeric', 'min:0'],
             'appointment_fees' => ['required', 'numeric', 'min:0'],
+            'apply_gst' => ['nullable', 'boolean'],
+            'gst_percentage' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'notes' => ['nullable', 'string', 'max:5000'],
             'package_services' => ['required_without:sessions', 'array', 'min:1'],
             'package_services.*.service_id' => ['required', 'exists:services,id'],
@@ -572,7 +557,14 @@ class MasterAppointmentController extends Controller
             }
         }
 
-        $masterAppointment = DB::transaction(function () use ($validated, $request, $imagePath, $clinicId, $bookingType, $apptDate) {
+        $shouldApplyGst = $request->boolean('apply_gst') || $request->has('gst_percentage');
+        $effectiveGstPct = $shouldApplyGst
+            ? ($request->filled('gst_percentage') && ! $request->boolean('apply_gst')
+                ? round(max(0.0, min(100.0, (float) $validated['gst_percentage'])), 2)
+                : SystemSetting::getServiceGstPercentage())
+            : 0.0;
+
+        $masterAppointment = DB::transaction(function () use ($validated, $request, $imagePath, $clinicId, $bookingType, $apptDate, $effectiveGstPct) {
             $appointmentNumber = MasterAppointment::generateUniqueNumber($apptDate, $bookingType);
 
             $master = MasterAppointment::create([
@@ -584,6 +576,9 @@ class MasterAppointmentController extends Controller
                 'sales_team_id' => $validated['sales_team_id'] ?? null,
                 'sales_commission' => $validated['sales_commission'] ?? 0.00,
                 'appointment_fees' => $validated['appointment_fees'],
+                'subtotal_amount' => $validated['appointment_fees'],
+                'gst_percentage' => $effectiveGstPct,
+                'gst_amount' => 0.00,
                 'notes' => $validated['notes'] ?? null,
                 'image' => $imagePath,
                 'admin_id' => $request->user()?->id,
@@ -722,26 +717,7 @@ class MasterAppointmentController extends Controller
         }
 
         if ($master->packageServices->isNotEmpty() || $master->sessions->isNotEmpty() || $master->products->isNotEmpty()) {
-            $serviceFee = $master->packageServices->isNotEmpty()
-                ? (float) $master->packageServices->sum(fn ($ps) => (float) ($ps->service_fee ?? 0))
-                    + (float) $master->sessions->whereNull('master_appointment_service_id')->reduce(function ($sum, $s) {
-                        $price = $s->consultation_fee ?? $s->service?->price ?? $s->payment_amount ?? 0;
-
-                        return $sum + (float) $price;
-                    }, 0.0)
-                : (float) $master->sessions->reduce(function ($sum, $s) {
-                    $price = $s->consultation_fee ?? $s->service?->price ?? $s->payment_amount ?? 0;
-
-                    return $sum + (float) $price;
-                }, 0.0);
-            $productFee = $master->products->reduce(function ($sum, $p) {
-                return $sum + (float) ($p->total_price ?? 0);
-            }, 0.0);
-            $computedFee = $serviceFee + $productFee;
-            if ($computedFee > 0 && abs((float) $master->appointment_fees - $computedFee) > 0.001) {
-                $master->appointment_fees = $computedFee;
-                $master->saveQuietly();
-            }
+            $master->recalculateFees();
         }
 
         return response()->json([
