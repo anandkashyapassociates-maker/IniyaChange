@@ -99,26 +99,52 @@ export default function AdminMasterAppointmentCreatePage() {
     sub_category_id: '',
     service_id: '',
     slots: '',
+    quantity: '1',
     service_price: '0',
+    discount: '0',
     treatment_details: '',
     staff_id: defaultStaffId,
   });
 
-  // Single active form card state + added services list (rendered in table below)
+  // Single active form card state + added services list (rendered in unified card below)
   const [draftService, setDraftService] = useState(() =>
     createEmptyServiceDraft(preStaffId || '')
   );
   const [addedServices, setAddedServices] = useState([]);
 
-  // Consumables Fillers state (single active card + added table below)
+  // Consumables Fillers state (single active card + added rows in unified card below)
   const createEmptyFillerDraft = () => ({
     product_id: '',
     quantity: '1',
     unit_price: '0',
-    notes: '',
+    discount: '0',
   });
   const [draftFiller, setDraftFiller] = useState(createEmptyFillerDraft);
   const [addedFillers, setAddedFillers] = useState([]);
+
+  const calcServiceLine = (svc) => {
+    const qty = Math.max(1, parseInt(svc?.quantity, 10) || 1);
+    const unitPrice = Math.max(0, Number(svc?.service_price || 0));
+    const gross = Number((unitPrice * qty).toFixed(2));
+    const rawDiscount = Number(svc?.discount || 0);
+    const discount = Number.isNaN(rawDiscount) ? 0 : Math.max(0, rawDiscount);
+    const net = Number(Math.max(0, gross - discount).toFixed(2));
+    const baseSlots = svc?.slots !== '' && svc?.slots !== null && svc?.slots !== undefined
+      ? Math.max(1, Number(svc.slots))
+      : 0;
+    const totalSlots = baseSlots > 0 ? baseSlots * qty : 0;
+    return { qty, unitPrice, gross, discount, net, baseSlots, totalSlots };
+  };
+
+  const calcFillerLine = (filler) => {
+    const qty = Math.max(1, parseInt(filler?.quantity, 10) || 1);
+    const unitPrice = Math.max(0, Number(filler?.unit_price || 0));
+    const gross = Number((unitPrice * qty).toFixed(2));
+    const rawDiscount = Number(filler?.discount || 0);
+    const discount = Number.isNaN(rawDiscount) ? 0 : Math.max(0, rawDiscount);
+    const net = Number(Math.max(0, gross - discount).toFixed(2));
+    return { qty, unitPrice, gross, discount, net };
+  };
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -218,6 +244,10 @@ export default function AdminMasterAppointmentCreatePage() {
     if (!svcDraft.category_id || !svcDraft.sub_category_id || !svcDraft.service_id) {
       return `${labelPrefix}: Please select Category, Sub-Category, and Service.`;
     }
+    const qty = parseInt(svcDraft.quantity, 10);
+    if (!qty || qty < 1) {
+      return `${labelPrefix}: Quantity must be at least 1.`;
+    }
     if (
       svcDraft.service_price === '' ||
       svcDraft.service_price === null ||
@@ -225,7 +255,15 @@ export default function AdminMasterAppointmentCreatePage() {
       isNaN(svcDraft.service_price) ||
       Number(svcDraft.service_price) < 0
     ) {
-      return `${labelPrefix}: Please enter a valid Service Fee.`;
+      return `${labelPrefix}: Please enter a valid Unit Price.`;
+    }
+    const discountVal = svcDraft.discount === '' || svcDraft.discount === undefined ? 0 : Number(svcDraft.discount);
+    if (isNaN(discountVal) || discountVal < 0) {
+      return `${labelPrefix}: Discount cannot be negative.`;
+    }
+    const gross = Number((Number(svcDraft.service_price) * qty).toFixed(2));
+    if (discountVal > gross) {
+      return `${labelPrefix}: Discount (₹${discountVal.toFixed(2)}) cannot exceed Price (₹${gross.toFixed(2)}).`;
     }
     if (!svcDraft.staff_id) {
       return `${labelPrefix}: Please assign a doctor or staff member.`;
@@ -244,10 +282,17 @@ export default function AdminMasterAppointmentCreatePage() {
     }
 
     const labels = resolveServiceLabels(draftService);
+    const calc = calcServiceLine(draftService);
     setAddedServices((prev) => [
       ...prev,
       {
         ...draftService,
+        quantity: calc.qty,
+        unit_price: calc.unitPrice,
+        discount: calc.discount,
+        gross_price: calc.gross,
+        total_slots: calc.totalSlots || 1,
+        final_price: calc.net,
         ...labels,
       },
     ]);
@@ -275,7 +320,9 @@ export default function AdminMasterAppointmentCreatePage() {
       sub_category_id: '',
       service_id: '',
       slots: '',
+      quantity: '1',
       service_price: '0',
+      discount: '0',
     }));
   };
 
@@ -285,7 +332,9 @@ export default function AdminMasterAppointmentCreatePage() {
       sub_category_id: subId,
       service_id: '',
       slots: '',
+      quantity: '1',
       service_price: '0',
+      discount: '0',
     }));
   };
 
@@ -306,7 +355,9 @@ export default function AdminMasterAppointmentCreatePage() {
         ...prev,
         service_id: serviceId,
         slots: serviceSlots,
+        quantity: '1',
         service_price: servicePrice,
+        discount: '0',
       };
     });
   };
@@ -346,6 +397,7 @@ export default function AdminMasterAppointmentCreatePage() {
       product_id: String(prod.id),
       quantity: '1',
       unit_price: String(defaultPrice),
+      discount: '0',
     }));
   };
 
@@ -360,8 +412,8 @@ export default function AdminMasterAppointmentCreatePage() {
     const prod = fillerProducts.find((p) => String(p.id) === String(draftFiller.product_id));
     if (!prod) return;
 
-    const qty = Math.max(1, parseInt(draftFiller.quantity, 10) || 0);
-    if (qty < 1) {
+    const qty = parseInt(draftFiller.quantity, 10);
+    if (!qty || qty < 1) {
       toast.warning('Quantity must be at least 1.');
       return;
     }
@@ -380,6 +432,17 @@ export default function AdminMasterAppointmentCreatePage() {
       return;
     }
 
+    const discountVal = draftFiller.discount === '' || draftFiller.discount === undefined ? 0 : Number(draftFiller.discount);
+    if (isNaN(discountVal) || discountVal < 0) {
+      toast.warning('Discount cannot be negative.');
+      return;
+    }
+    const gross = Number((unitPrice * qty).toFixed(2));
+    if (discountVal > gross) {
+      toast.warning(`Discount (₹${discountVal.toFixed(2)}) cannot exceed Price (₹${gross.toFixed(2)}).`);
+      return;
+    }
+
     setAddedFillers((prev) => [
       ...prev,
       {
@@ -390,7 +453,8 @@ export default function AdminMasterAppointmentCreatePage() {
         brand_name: prod.brand?.name || '',
         quantity: qty,
         unit_price: unitPrice,
-        notes: (draftFiller.notes || '').trim(),
+        discount: discountVal,
+        final_price: Number((gross - discountVal).toFixed(2)),
       },
     ]);
     setDraftFiller(createEmptyFillerDraft());
@@ -406,18 +470,29 @@ export default function AdminMasterAppointmentCreatePage() {
   };
 
   // Aggregated live financial calculations (Service Price is Before GST; Fillers have no extra service GST)
+  const draftServiceCalc = useMemo(
+    () => calcServiceLine(draftService),
+    [draftService]
+  );
+
+  const draftFillerCalc = useMemo(
+    () => calcFillerLine(draftFiller),
+    [draftFiller]
+  );
+
   const addedServicesTotal = useMemo(() => {
-    return addedServices.reduce((sum, s) => sum + Number(s.service_price || 0), 0);
+    return Number(
+      addedServices.reduce((sum, s) => sum + calcServiceLine(s).net, 0).toFixed(2)
+    );
   }, [addedServices]);
 
   const totalSlotsCount = useMemo(() => {
-    return addedServices.reduce((sum, s) => sum + Math.max(1, Number(s.slots || 1)), 0);
+    return addedServices.reduce((sum, s) => sum + Math.max(1, calcServiceLine(s).totalSlots || 1), 0);
   }, [addedServices]);
 
   const addedFillersTotal = useMemo(() => {
-    return addedFillers.reduce(
-      (sum, f) => sum + Number(f.quantity || 0) * Number(f.unit_price || 0),
-      0
+    return Number(
+      addedFillers.reduce((sum, f) => sum + calcFillerLine(f).net, 0).toFixed(2)
     );
   }, [addedFillers]);
 
@@ -430,13 +505,13 @@ export default function AdminMasterAppointmentCreatePage() {
 
   const draftFillerLineTotal = useMemo(() => {
     if (!draftFiller.product_id) return 0;
-    return Math.max(0, Number(draftFiller.quantity || 0) * Number(draftFiller.unit_price || 0));
-  }, [draftFiller.product_id, draftFiller.quantity, draftFiller.unit_price]);
+    return draftFillerCalc.net;
+  }, [draftFiller.product_id, draftFillerCalc.net]);
 
   const serviceSubtotalFees = useMemo(() => {
-    const draftSvcFee = draftService.service_id ? Number(draftService.service_price || 0) : 0;
+    const draftSvcFee = draftService.service_id ? draftServiceCalc.net : 0;
     return Number((addedServicesTotal + draftSvcFee).toFixed(2));
-  }, [addedServicesTotal, draftService.service_id, draftService.service_price]);
+  }, [addedServicesTotal, draftService.service_id, draftServiceCalc.net]);
 
   const fillersSubtotalFees = useMemo(() => {
     return Number((addedFillersTotal + draftFillerLineTotal).toFixed(2));
@@ -504,10 +579,12 @@ export default function AdminMasterAppointmentCreatePage() {
     const fillersToSubmit = [...addedFillers];
     if (hasFillerDraftSelection) {
       const prod = fillerProducts.find((p) => String(p.id) === String(draftFiller.product_id));
-      const qty = Math.max(1, parseInt(draftFiller.quantity, 10) || 0);
+      const qty = parseInt(draftFiller.quantity, 10);
       const unitPrice = draftFiller.unit_price === '' ? 0 : Number(draftFiller.unit_price);
-      if (!prod || qty < 1 || isNaN(unitPrice) || unitPrice < 0) {
-        setError('Please check the pending Consumable Filler product fields.');
+      const discountVal = draftFiller.discount === '' || draftFiller.discount === undefined ? 0 : Number(draftFiller.discount);
+      const gross = Number((unitPrice * (qty || 0)).toFixed(2));
+      if (!prod || !qty || qty < 1 || isNaN(unitPrice) || unitPrice < 0 || isNaN(discountVal) || discountVal < 0 || discountVal > gross) {
+        setError('Please check the pending Consumable Filler product fields and discount.');
         setFillersAccordionOpen(true);
         return;
       }
@@ -521,26 +598,29 @@ export default function AdminMasterAppointmentCreatePage() {
         product_id: String(prod.id),
         quantity: qty,
         unit_price: unitPrice,
-        notes: (draftFiller.notes || '').trim(),
+        discount: discountVal,
       });
     }
 
     setSaving(true);
 
     try {
-      const processedPackageServices = servicesToSubmit.map((s) => ({
-        service_id: Number(s.service_id),
-        slots: Math.max(1, Number(s.slots || 1)),
-        service_fee: s.service_price !== undefined && s.service_price !== '' ? Number(s.service_price) : 0,
-        staff_id: Number(s.staff_id),
-        treatment_details: (s.treatment_details || '').trim(),
-      }));
+      const processedPackageServices = servicesToSubmit.map((s) => {
+        const calc = calcServiceLine(s);
+        return {
+          service_id: Number(s.service_id),
+          slots: Math.max(1, calc.totalSlots || 1),
+          service_fee: calc.net,
+          staff_id: Number(s.staff_id),
+          treatment_details: (s.treatment_details || '').trim(),
+        };
+      });
 
       const processedFillers = fillersToSubmit.map((f) => ({
         product_id: Number(f.product_id),
         quantity: Math.max(1, Number(f.quantity || 1)),
         unit_price: Number(f.unit_price || 0),
-        notes: (f.notes || '').trim(),
+        discount: Math.max(0, Number(f.discount || 0)),
       }));
 
       const finalServicesSubtotal = processedPackageServices.reduce(
@@ -548,7 +628,7 @@ export default function AdminMasterAppointmentCreatePage() {
         0
       );
       const finalFillersSubtotal = processedFillers.reduce(
-        (sum, f) => sum + Number(f.quantity || 0) * Number(f.unit_price || 0),
+        (sum, f) => sum + Math.max(0, Number(f.quantity || 0) * Number(f.unit_price || 0) - Number(f.discount || 0)),
         0
       );
       const finalGstAmount = Number(((finalServicesSubtotal * Number(gstPercentage || 0)) / 100).toFixed(2));
@@ -621,7 +701,7 @@ export default function AdminMasterAppointmentCreatePage() {
   }
 
   return (
-    <div className="w-full space-y-4 pb-24">
+    <div className="w-full space-y-4 pb-8">
       {/* Page Header with 3D Icon (Responsive Stack on Mobile) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-0.5">
         <div className="flex items-center gap-3">
@@ -811,7 +891,7 @@ export default function AdminMasterAppointmentCreatePage() {
                   setServicesAccordionOpen((prev) => !prev);
                 }
               }}
-              className="w-full px-3.5 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white hover:bg-slate-50/70 transition-colors cursor-pointer select-none"
+              className="w-full px-3.5 sm:px-5 py-3.5 flex items-center justify-between gap-2.5 bg-white hover:bg-slate-50/70 transition-colors cursor-pointer select-none"
             >
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-violet-500 via-purple-600 to-indigo-600 shadow-sm shadow-purple-500/25 ring-2 ring-purple-50 flex items-center justify-center text-white shrink-0">
@@ -832,20 +912,7 @@ export default function AdminMasterAppointmentCreatePage() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between sm:justify-end gap-2.5">
-                {servicesAccordionOpen && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleAddService();
-                    }}
-                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white text-xs sm:text-sm font-semibold shadow-sm shadow-indigo-500/20 transition-all cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Add Service</span>
-                  </button>
-                )}
+              <div className="flex items-center justify-end gap-2.5 shrink-0">
                 <div className="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
                   <ChevronDown
                     className={`w-4 h-4 transition-transform duration-200 ${
@@ -861,38 +928,6 @@ export default function AdminMasterAppointmentCreatePage() {
 
           {/* Single Active Service Form Card */}
           <div className="p-3.5 sm:p-4 lg:p-5 rounded-2xl border border-slate-200/90 bg-white hover:border-indigo-300 shadow-xs transition-all duration-200 space-y-3">
-            {/* Service Card Header Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 via-blue-600 to-cyan-500 shadow-sm shadow-indigo-500/25 ring-2 ring-indigo-50 flex items-center justify-center text-white font-bold text-xs shrink-0">
-                  #{addedServices.length + 1}
-                </div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="font-bold text-sm sm:text-base text-slate-900 font-display">
-                    Service {addedServices.length + 1}
-                  </h3>
-                  <span className="text-[11px] text-amber-600 font-medium">
-                    &bull; Fill details &amp; click &ldquo;+ Add Service&rdquo; to add to table
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <div className="px-2.5 py-1 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm font-bold font-mono">
-                  ₹{Number(draftService.service_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                </div>
-                {hasDraftSelection && (
-                  <button
-                    type="button"
-                    onClick={handleDiscardDraft}
-                    className="px-2.5 py-1 text-xs font-semibold text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-all cursor-pointer"
-                  >
-                    Discard
-                  </button>
-                )}
-              </div>
-            </div>
-
             {/* Service Selection Grid: 4 Clean Columns */}
             <div>
               <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
@@ -963,10 +998,10 @@ export default function AdminMasterAppointmentCreatePage() {
                   </select>
                 </div>
 
-                {/* 4. Service Fee (Before GST) */}
+                {/* 4. Unit Price (Before GST) */}
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Service Price (Before GST) (₹) <span className="text-rose-500">*</span>
+                    Unit Price (Before GST) (₹) <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative">
                     <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-500 font-bold text-xs sm:text-sm pointer-events-none select-none">
@@ -986,28 +1021,63 @@ export default function AdminMasterAppointmentCreatePage() {
               </div>
             </div>
 
-            {/* Slots, Treatment Details & Doctor Assignment Grid */}
+            {/* Quantity, Slots, Discount, Procedure & Doctor Assignment Grid */}
             <div>
               <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                Slots, Procedure &amp; Doctor
+                Quantity, Discount, Slots &amp; Doctor
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-                {/* Service Slots (from SuperAdmin Services) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-3">
+                {/* Quantity */}
                 <div className="md:col-span-2">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Slots
+                    Quantity <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={draftService.quantity ?? '1'}
+                    onChange={(e) => handleDraftFieldChange('quantity', e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-50/80 hover:bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-bold text-slate-900 font-mono text-center focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+                  />
+                </div>
+
+                {/* Total Service Slots */}
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Total Slots
                   </label>
                   <input
                     type="number"
                     readOnly
-                    value={draftService.slots ?? ''}
+                    value={draftService.service_id ? draftServiceCalc.totalSlots : ''}
                     placeholder="0"
                     className="w-full px-3 py-2 bg-slate-100/80 border border-slate-200 rounded-xl text-xs sm:text-sm font-bold text-slate-800 font-mono text-center cursor-not-allowed select-none focus:outline-none"
                   />
                 </div>
 
+                {/* Discount (₹) */}
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Discount (₹)
+                  </label>
+                  <div className="relative">
+                    <span className="absolute inset-y-0 left-0 pl-2.5 flex items-center text-slate-500 font-bold text-xs pointer-events-none select-none">
+                      ₹
+                    </span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={draftService.discount ?? '0'}
+                      onChange={(e) => handleDraftFieldChange('discount', e.target.value)}
+                      placeholder="0.00"
+                      className="w-full pl-6 pr-2.5 py-2 bg-slate-50/80 hover:bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-bold text-slate-900 font-mono focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+                    />
+                  </div>
+                </div>
+
                 {/* Treatment Details (Optional) */}
-                <div className="md:col-span-5">
+                <div className="md:col-span-3">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Procedure / Details <span className="text-slate-400 font-normal">(Optional)</span>
                   </label>
@@ -1015,13 +1085,13 @@ export default function AdminMasterAppointmentCreatePage() {
                     type="text"
                     value={draftService.treatment_details}
                     onChange={(e) => handleDraftFieldChange('treatment_details', e.target.value)}
-                    placeholder="Optional procedure details or remarks..."
+                    placeholder="Procedure details..."
                     className="w-full px-3 py-2 bg-slate-50/80 hover:bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all font-medium"
                   />
                 </div>
 
                 {/* Assign to Doctor / Staff */}
-                <div className="md:col-span-5">
+                <div className="md:col-span-3">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Assign to Doctor / Staff <span className="text-rose-500">*</span>
                   </label>
@@ -1041,100 +1111,42 @@ export default function AdminMasterAppointmentCreatePage() {
               </div>
             </div>
 
-            <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
-              {hasDraftSelection && (
+            <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+                <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold">
+                  Price: ₹{draftServiceCalc.gross.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </span>
+                {draftServiceCalc.discount > 0 && (
+                  <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 font-semibold">
+                    Disc: -₹{draftServiceCalc.discount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </span>
+                )}
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">
+                  Final: ₹{draftServiceCalc.net.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 ml-auto">
+                {hasDraftSelection && (
+                  <button
+                    type="button"
+                    onClick={handleDiscardDraft}
+                    className="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 rounded-xl transition-all cursor-pointer"
+                  >
+                    Discard
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={handleDiscardDraft}
-                  className="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 rounded-xl transition-all cursor-pointer"
+                  onClick={handleAddService}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer"
                 >
-                  Discard
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add to List</span>
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={handleAddService}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add to List</span>
-              </button>
+              </div>
             </div>
           </div>
-
-          {/* Added Services Summary Table (appears as services are added) */}
-          {addedServices.length > 0 && (
-            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-              <table className="w-full text-left border-collapse text-xs min-w-[680px]">
-                <thead>
-                  <tr className="bg-slate-50/90 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                    <th className="py-2.5 px-3 w-12 text-center">#</th>
-                    <th className="py-2.5 px-3">Service</th>
-                    <th className="py-2.5 px-3 text-center">Slots</th>
-                    <th className="py-2.5 px-3">Doctor / Staff</th>
-                    <th className="py-2.5 px-3">Procedure / Details</th>
-                    <th className="py-2.5 px-3 text-right">Service Fee (₹)</th>
-                    <th className="py-2.5 px-3 w-14 text-center">Remove</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {addedServices.map((item, idx) => (
-                    <tr key={idx} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-500">
-                        {idx + 1}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <div className="font-bold text-slate-900">{item.service_name}</div>
-                        <div className="text-[11px] text-slate-500">
-                          {[item.category_name, item.sub_category_name].filter(Boolean).join(', ')}
-                        </div>
-                      </td>
-                      <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-800">
-                        {Math.max(1, Number(item.slots || 1))}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <div className="font-semibold text-slate-800">{item.staff_name}</div>
-                        {item.staff_department && (
-                          <div className="text-[10px] text-slate-400">{item.staff_department}</div>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 text-slate-600 max-w-[200px] truncate" title={item.treatment_details || ''}>
-                        {item.treatment_details || <span className="text-slate-400">—</span>}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
-                        ₹{Number(item.service_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                      </td>
-                      <td className="py-2.5 px-3 text-center">
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveService(idx)}
-                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all cursor-pointer"
-                          title="Remove service"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr className="bg-slate-50/90 border-t border-slate-200 font-bold text-slate-900">
-                    <td colSpan={2} className="py-2.5 px-3 text-right text-xs uppercase tracking-wider text-slate-500">
-                      Added Total ({addedServices.length} {addedServices.length === 1 ? 'Service' : 'Services'})
-                    </td>
-                    <td className="py-2.5 px-3 text-center font-mono text-indigo-700">
-                      {totalSlotsCount}
-                    </td>
-                    <td colSpan={2} />
-                    <td className="py-2.5 px-3 text-right font-mono text-emerald-700 text-sm whitespace-nowrap">
-                      ₹{addedServicesTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </td>
-                    <td />
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-          )}
               </div>
             )}
           </div>
@@ -1151,7 +1163,7 @@ export default function AdminMasterAppointmentCreatePage() {
                   setFillersAccordionOpen((prev) => !prev);
                 }
               }}
-              className="w-full px-3.5 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white hover:bg-slate-50/70 transition-colors cursor-pointer select-none"
+              className="w-full px-3.5 sm:px-5 py-3.5 flex items-center justify-between gap-2.5 bg-white hover:bg-slate-50/70 transition-colors cursor-pointer select-none"
             >
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-emerald-500 via-teal-600 to-cyan-600 shadow-sm shadow-teal-500/25 ring-2 ring-teal-50 flex items-center justify-center text-white shrink-0">
@@ -1172,20 +1184,7 @@ export default function AdminMasterAppointmentCreatePage() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between sm:justify-end gap-2.5">
-                {fillersAccordionOpen && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleAddFiller();
-                    }}
-                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs sm:text-sm font-semibold shadow-sm shadow-teal-500/20 transition-all cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Add Filler</span>
-                  </button>
-                )}
+              <div className="flex items-center justify-end gap-2.5 shrink-0">
                 <div className="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
                   <ChevronDown
                     className={`w-4 h-4 transition-transform duration-200 ${
@@ -1200,26 +1199,6 @@ export default function AdminMasterAppointmentCreatePage() {
               <div className="p-3.5 sm:p-5 pt-2 sm:pt-3 space-y-3 sm:space-y-4 bg-slate-50/30 border-t border-slate-100">
                 {/* Single Active Consumable Filler Card */}
                 <div className="p-3.5 sm:p-4 lg:p-5 rounded-2xl border border-slate-200/90 bg-white hover:border-teal-300 shadow-xs transition-all duration-200 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500 via-teal-600 to-cyan-500 shadow-sm shadow-teal-500/25 ring-2 ring-teal-50 flex items-center justify-center text-white font-bold text-xs shrink-0">
-                        #{addedFillers.length + 1}
-                      </div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="font-bold text-sm sm:text-base text-slate-900 font-display">
-                          Consumable Filler {addedFillers.length + 1}
-                        </h3>
-                        <span className="text-[11px] text-amber-600 font-medium">
-                          &bull; Select filler &amp; click &ldquo;Add to List&rdquo;
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="px-2.5 py-1 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm font-bold font-mono">
-                      ₹{draftFillerLineTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </div>
-                  </div>
-
                   <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
                     {/* Filler Product Dropdown */}
                     <div className="md:col-span-5">
@@ -1275,18 +1254,25 @@ export default function AdminMasterAppointmentCreatePage() {
                       />
                     </div>
 
-                    {/* Optional Notes */}
+                    {/* Discount (₹) */}
                     <div className="md:col-span-3">
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Notes <span className="text-slate-400 font-normal">(Optional)</span>
+                        Discount (₹)
                       </label>
-                      <input
-                        type="text"
-                        value={draftFiller.notes}
-                        onChange={(e) => setDraftFiller((prev) => ({ ...prev, notes: e.target.value }))}
-                        placeholder="Dosage / remarks..."
-                        className="w-full px-3 py-2 bg-slate-50/80 hover:bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-all font-medium"
-                      />
+                      <div className="relative">
+                        <span className="absolute inset-y-0 left-0 pl-2.5 flex items-center text-slate-500 font-bold text-xs pointer-events-none select-none">
+                          ₹
+                        </span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={draftFiller.discount ?? '0'}
+                          onChange={(e) => setDraftFiller((prev) => ({ ...prev, discount: e.target.value }))}
+                          placeholder="0.00"
+                          className="w-full pl-6 pr-3 py-2 bg-slate-50/80 hover:bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-bold text-slate-900 font-mono focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-all"
+                        />
+                      </div>
                     </div>
                   </div>
 
@@ -1296,165 +1282,252 @@ export default function AdminMasterAppointmentCreatePage() {
                     </p>
                   )}
 
-                  <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
-                    {hasFillerDraftSelection && (
+                  <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+                      <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold">
+                        Price: ₹{(draftFiller.product_id ? draftFillerCalc.gross : 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </span>
+                      {draftFiller.product_id && draftFillerCalc.discount > 0 && (
+                        <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 font-semibold">
+                          Disc: -₹{draftFillerCalc.discount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </span>
+                      )}
+                      <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">
+                        Final: ₹{draftFillerLineTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2 ml-auto">
+                      {hasFillerDraftSelection && (
+                        <button
+                          type="button"
+                          onClick={handleDiscardFillerDraft}
+                          className="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 rounded-xl transition-all cursor-pointer"
+                        >
+                          Discard
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={handleDiscardFillerDraft}
-                        className="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 rounded-xl transition-all cursor-pointer"
+                        onClick={handleAddFiller}
+                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer"
                       >
-                        Discard
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add to List</span>
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={handleAddFiller}
-                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Add to List</span>
-                    </button>
+                    </div>
                   </div>
                 </div>
-
-                {/* Added Consumables Fillers Summary Table */}
-                {addedFillers.length > 0 && (
-                  <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-                    <table className="w-full text-left border-collapse text-xs min-w-[640px]">
-                      <thead>
-                        <tr className="bg-slate-50/90 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                          <th className="py-2.5 px-3 w-12 text-center">#</th>
-                          <th className="py-2.5 px-3">Consumable Filler Product</th>
-                          <th className="py-2.5 px-3 text-center">Qty</th>
-                          <th className="py-2.5 px-3 text-right">Unit Price (₹)</th>
-                          <th className="py-2.5 px-3">Notes</th>
-                          <th className="py-2.5 px-3 text-right">Line Total (₹)</th>
-                          <th className="py-2.5 px-3 w-14 text-center">Remove</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {addedFillers.map((item, idx) => {
-                          const lineTotal = Number(item.quantity || 0) * Number(item.unit_price || 0);
-                          return (
-                            <tr key={idx} className="hover:bg-slate-50/70 transition-colors">
-                              <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-500">
-                                {idx + 1}
-                              </td>
-                              <td className="py-2.5 px-3">
-                                <div className="font-bold text-slate-900">{item.product_name}</div>
-                                <div className="text-[11px] text-slate-500">
-                                  {[item.category_name, item.brand_name, item.business_unit].filter(Boolean).join(' • ')}
-                                </div>
-                              </td>
-                              <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-800">
-                                {item.quantity} {item.business_unit}
-                              </td>
-                              <td className="py-2.5 px-3 text-right font-mono text-slate-700 whitespace-nowrap">
-                                ₹{Number(item.unit_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                              </td>
-                              <td className="py-2.5 px-3 text-slate-600 max-w-[180px] truncate" title={item.notes || ''}>
-                                {item.notes || <span className="text-slate-400">—</span>}
-                              </td>
-                              <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
-                                ₹{lineTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                              </td>
-                              <td className="py-2.5 px-3 text-center">
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveFiller(idx)}
-                                  className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all cursor-pointer"
-                                  title="Remove filler"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                      <tfoot>
-                        <tr className="bg-slate-50/90 border-t border-slate-200 font-bold text-slate-900">
-                          <td colSpan={2} className="py-2.5 px-3 text-right text-xs uppercase tracking-wider text-slate-500">
-                            Added Fillers Total ({addedFillers.length} {addedFillers.length === 1 ? 'Item' : 'Items'})
-                          </td>
-                          <td className="py-2.5 px-3 text-center font-mono text-teal-700">
-                            {addedFillersQtyTotal}
-                          </td>
-                          <td colSpan={2} />
-                          <td className="py-2.5 px-3 text-right font-mono text-emerald-700 text-sm whitespace-nowrap">
-                            ₹{addedFillersTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                          </td>
-                          <td />
-                        </tr>
-                      </tfoot>
-                    </table>
-                  </div>
-                )}
               </div>
             )}
           </div>
         </div>
 
-        {/* Sticky Bottom Action Bar (Fully Responsive on Mobile) */}
-        <div className="sticky bottom-3 z-20 bg-white/98 rounded-2xl p-3 sm:p-4 border border-slate-200/90 shadow-xl shadow-slate-900/10 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 transform-gpu">
-          <div className="flex items-center justify-between sm:justify-start gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-emerald-400 via-teal-500 to-emerald-600 shadow-md shadow-emerald-500/25 ring-2 ring-emerald-50 flex items-center justify-center text-white shrink-0">
-                <Coins className="w-4 h-4 sm:w-5 sm:h-5 drop-shadow" />
-              </div>
-              <div>
-                <div className="text-[11px] sm:text-xs text-slate-500 font-medium">
-                  {Number(gstPercentage || 0) > 0
-                    ? `Total Package Billing (Incl. ${gstPercentage}% GST)`
-                    : 'Total Package Fee'}
-                </div>
-                <div className="text-base sm:text-xl font-bold text-slate-900 font-mono">
-                  ₹{totalAppointmentFees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                  <span className="text-[11px] sm:text-xs font-normal text-slate-500 ml-1.5">
-                    ({effectiveServicesCount} {effectiveServicesCount === 1 ? 'service' : 'services'}
-                    {effectiveFillersCount > 0 ? ` • ${effectiveFillersCount} ${effectiveFillersCount === 1 ? 'filler' : 'fillers'}` : ''})
+        {/* Unified Added Items Summary + Package Billing Card */}
+        <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/90 shadow-lg shadow-slate-900/5 overflow-hidden">
+          {(addedServices.length > 0 || addedFillers.length > 0) && (
+            <div className="border-b border-slate-200/80">
+              <div className="px-4 py-3 bg-slate-50/80 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs sm:text-sm font-bold text-slate-800 font-display">
+                    Added Package Items
                   </span>
+                  {addedServices.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                      {addedServices.length} {addedServices.length === 1 ? 'Service' : 'Services'} ({totalSlotsCount} Slots)
+                    </span>
+                  )}
+                  {addedFillers.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 text-teal-700 border border-teal-200">
+                      {addedFillers.length} {addedFillers.length === 1 ? 'Filler' : 'Fillers'} ({addedFillersQtyTotal} Qty)
+                    </span>
+                  )}
                 </div>
-                {(gstAmount > 0 || fillersSubtotalFees > 0) && (
-                  <div className="text-[11px] text-slate-500 font-mono">
-                    Services: ₹{serviceSubtotalFees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    {gstAmount > 0
-                      ? ` + GST (${gstPercentage}%): ₹${gstAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
-                      : ''}
-                    {fillersSubtotalFees > 0
-                      ? ` + Fillers: ₹${fillersSubtotalFees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
-                      : ''}
-                  </div>
-                )}
+                <span className="text-[11px] text-slate-500 font-mono">
+                  Items Subtotal: ₹{(addedServicesTotal + addedFillersTotal).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs min-w-[760px]">
+                  <thead>
+                    <tr className="bg-slate-50/60 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      <th className="py-2.5 px-3 w-12 text-center">#</th>
+                      <th className="py-2.5 px-3 w-20">Type</th>
+                      <th className="py-2.5 px-3">Item &amp; Details</th>
+                      <th className="py-2.5 px-3 text-center">Qty / Slots</th>
+                      <th className="py-2.5 px-3">Doctor / Unit Rate</th>
+                      <th className="py-2.5 px-3 text-right">Discount (₹)</th>
+                      <th className="py-2.5 px-3 text-right">Final Amount (₹)</th>
+                      <th className="py-2.5 px-3 w-14 text-center">Remove</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {addedServices.map((item, idx) => {
+                      const calc = calcServiceLine(item);
+                      return (
+                        <tr key={`svc-${idx}`} className="hover:bg-slate-50/70 transition-colors">
+                          <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-500">
+                            {idx + 1}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              Service
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <div className="font-bold text-slate-900">{item.service_name}</div>
+                            <div className="text-[11px] text-slate-500">
+                              {[item.category_name, item.sub_category_name].filter(Boolean).join(', ')}
+                              {item.treatment_details ? ` • ${item.treatment_details}` : ''}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-800 whitespace-nowrap">
+                            <div>Qty: {calc.qty}</div>
+                            <div className="text-[10px] font-normal text-indigo-600">
+                              {Math.max(1, calc.totalSlots || 1)} {Math.max(1, calc.totalSlots || 1) === 1 ? 'Slot' : 'Slots'}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <div className="font-semibold text-slate-800">{item.staff_name}</div>
+                            <div className="text-[10px] text-slate-500 font-mono">
+                              ₹{calc.unitPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })} / unit
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono text-amber-700 whitespace-nowrap">
+                            {calc.discount > 0
+                              ? `-₹${calc.discount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                              : <span className="text-slate-400">—</span>}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                            ₹{calc.net.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          </td>
+                          <td className="py-2.5 px-3 text-center">
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveService(idx)}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all cursor-pointer"
+                              title="Remove service"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+
+                    {addedFillers.map((item, idx) => {
+                      const calc = calcFillerLine(item);
+                      return (
+                        <tr key={`filler-${idx}`} className="hover:bg-slate-50/70 transition-colors">
+                          <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-500">
+                            {addedServices.length + idx + 1}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 text-teal-700 border border-teal-200">
+                              Filler
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <div className="font-bold text-slate-900">{item.product_name}</div>
+                            <div className="text-[11px] text-slate-500">
+                              {[item.category_name, item.brand_name].filter(Boolean).join(' • ')}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-800 whitespace-nowrap">
+                            {calc.qty} {item.business_unit}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">
+                            ₹{calc.unitPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })} / {item.business_unit}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono text-amber-700 whitespace-nowrap">
+                            {calc.discount > 0
+                              ? `-₹${calc.discount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                              : <span className="text-slate-400">—</span>}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                            ₹{calc.net.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          </td>
+                          <td className="py-2.5 px-3 text-center">
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveFiller(idx)}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all cursor-pointer"
+                              title="Remove filler"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             </div>
-          </div>
+          )}
 
-          <div className="grid grid-cols-3 sm:flex items-center gap-2 sm:gap-3 w-full sm:w-auto">
-            <button
-              type="button"
-              onClick={() => navigate('/admin/appointments')}
-              className="col-span-1 px-3 sm:px-5 py-2.5 text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 rounded-xl sm:rounded-2xl border border-slate-200/80 transition-all cursor-pointer text-center"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="col-span-2 inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-7 py-2.5 sm:py-3 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 rounded-xl sm:rounded-2xl shadow-md sm:shadow-lg shadow-indigo-500/25 transition-all disabled:opacity-50 cursor-pointer text-center"
-            >
-              {saving ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                  <span className="truncate">Booking...</span>
-                </>
-              ) : (
-                <>
-                  <Save className="w-4 h-4 shrink-0" />
-                  <span className="truncate">Book Package</span>
-                </>
-              )}
-            </button>
+          {/* Bottom Action Bar (Fully Responsive on Mobile) */}
+          <div className="p-3 sm:p-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            <div className="flex items-center justify-between sm:justify-start gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-emerald-400 via-teal-500 to-emerald-600 shadow-md shadow-emerald-500/25 ring-2 ring-emerald-50 flex items-center justify-center text-white shrink-0">
+                  <Coins className="w-4 h-4 sm:w-5 sm:h-5 drop-shadow" />
+                </div>
+                <div>
+                  <div className="text-[11px] sm:text-xs text-slate-500 font-medium">
+                    {Number(gstPercentage || 0) > 0
+                      ? `Total Package Billing (Incl. ${gstPercentage}% GST)`
+                      : 'Total Package Fee'}
+                  </div>
+                  <div className="text-base sm:text-xl font-bold text-slate-900 font-mono">
+                    ₹{totalAppointmentFees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    <span className="text-[11px] sm:text-xs font-normal text-slate-500 ml-1.5">
+                      ({effectiveServicesCount} {effectiveServicesCount === 1 ? 'service' : 'services'}
+                      {effectiveFillersCount > 0 ? ` • ${effectiveFillersCount} ${effectiveFillersCount === 1 ? 'filler' : 'fillers'}` : ''})
+                    </span>
+                  </div>
+                  {(gstAmount > 0 || fillersSubtotalFees > 0) && (
+                    <div className="text-[11px] text-slate-500 font-mono">
+                      Services: ₹{serviceSubtotalFees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      {gstAmount > 0
+                        ? ` + GST (${gstPercentage}%): ₹${gstAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                        : ''}
+                      {fillersSubtotalFees > 0
+                        ? ` + Fillers: ₹${fillersSubtotalFees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                        : ''}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 sm:flex items-center gap-2 sm:gap-3 w-full sm:w-auto">
+              <button
+                type="button"
+                onClick={() => navigate('/admin/appointments')}
+                className="col-span-1 px-3 sm:px-5 py-2.5 text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 rounded-xl sm:rounded-2xl border border-slate-200/80 transition-all cursor-pointer text-center"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="col-span-2 inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-7 py-2.5 sm:py-3 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 rounded-xl sm:rounded-2xl shadow-md sm:shadow-lg shadow-indigo-500/25 transition-all disabled:opacity-50 cursor-pointer text-center"
+              >
+                {saving ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                    <span className="truncate">Booking...</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="w-4 h-4 shrink-0" />
+                    <span className="truncate">Book Package</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       </form>
