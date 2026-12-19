@@ -342,7 +342,12 @@ export default function AdminCustomersPage({ role = 'admin' }) {
             >
               <FileText className="w-4 h-4 text-slate-500 group-hover/btn:text-emerald-600 transition-colors" />
             </button>
-            {!isSuperAdmin && (
+            {(!isSuperAdmin &&
+              (!c.admin_id ||
+                Number(user?.id) === Number(c.admin_id) ||
+                (user?.clinic_id &&
+                  c.admin?.clinic_id &&
+                  Number(user.clinic_id) === Number(c.admin.clinic_id)))) && (
               <Link
                 to={`/admin/customers/${c.id}/edit`}
                 className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-indigo-50 hover:border-indigo-200 text-slate-600 hover:text-indigo-600 transition-all shadow-2xs hover:shadow-xs cursor-pointer group/btn"

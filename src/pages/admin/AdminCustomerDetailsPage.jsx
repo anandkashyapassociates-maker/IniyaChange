@@ -256,6 +256,20 @@ export default function AdminCustomerDetailsPage({ role = 'admin' }) {
 
   const formatRecordId = (cid) => `REC-${String(cid).padStart(4, '0')}`;
 
+  const canEditCustomer =
+    !isSuperAdmin &&
+    (!customer.admin_id ||
+      Number(user?.id) === Number(customer.admin_id) ||
+      (user?.clinic_id &&
+        customer.admin?.clinic_id &&
+        Number(user.clinic_id) === Number(customer.admin.clinic_id)));
+
+  const canOpenBookingDetail = (clinicId) => {
+    if (isSuperAdmin) return false;
+    if (!user?.clinic_id || !clinicId) return true;
+    return Number(user.clinic_id) === Number(clinicId);
+  };
+
   return (
     <div className="w-full space-y-6">
       {/* Top Breadcrumb & Actions */}
@@ -286,7 +300,7 @@ export default function AdminCustomerDetailsPage({ role = 'admin' }) {
             <FileText className="w-3.5 h-3.5" />
             OPD Card
           </button>
-          {!isSuperAdmin && (
+          {canEditCustomer && (
             <Link
               to={`/admin/customers/${customer.id}/edit`}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs transition-all"
@@ -575,7 +589,7 @@ export default function AdminCustomerDetailsPage({ role = 'admin' }) {
                   <tbody className="divide-y divide-slate-100 text-xs">
                     {filteredPayments.map((p) => {
                       const detailUrl =
-                        isSuperAdmin || p.source_type === 'product_sale'
+                        !canOpenBookingDetail(p.clinic?.id) || p.source_type === 'product_sale'
                           ? null
                           : p.booking_type === 'counselling'
                           ? `/admin/counselling/${p.reference_id}`
@@ -765,6 +779,12 @@ export default function AdminCustomerDetailsPage({ role = 'admin' }) {
                             <div className="text-sm font-extrabold text-slate-900">
                               {formatCurrency(pkg.appointment_fees)}
                             </div>
+                            {Number(pkg.gst_amount || 0) > 0 && (
+                              <div className="text-[10px] text-slate-500">
+                                {formatCurrency(pkg.subtotal_amount)} + {Number(pkg.gst_percentage || 0)}% GST (
+                                {formatCurrency(pkg.gst_amount)})
+                              </div>
+                            )}
                           </div>
                           <div className="text-right">
                             <div className="text-[11px] text-slate-500 font-semibold">Paid</div>
@@ -784,7 +804,7 @@ export default function AdminCustomerDetailsPage({ role = 'admin' }) {
                               {formatCurrency(pkg.balance_remaining)}
                             </div>
                           </div>
-                          {!isSuperAdmin && (
+                          {canOpenBookingDetail(pkg.clinic_id) && (
                             <Link
                               to={detailRoute}
                               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-blue-50 hover:border-blue-200 text-xs font-bold text-slate-700 hover:text-blue-700 transition-all"
@@ -1155,7 +1175,7 @@ export default function AdminCustomerDetailsPage({ role = 'admin' }) {
                     </dd>
                   </div>
                   <div className="sm:col-span-2 pt-2 border-t border-slate-100 flex flex-wrap gap-2">
-                    {!isSuperAdmin && (
+                    {canEditCustomer && (
                       <Link
                         to={`/admin/customers/${customer.id}/edit`}
                         className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition-all"
