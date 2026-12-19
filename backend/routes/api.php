@@ -23,6 +23,7 @@ use App\Http\Controllers\Api\Admin\StaffBizCommissionController;
 use App\Http\Controllers\Api\Admin\StaffPaymentController;
 use App\Http\Controllers\Api\SuperAdmin\AdminManagementController;
 use App\Http\Controllers\Api\SuperAdmin\ClinicManagementController;
+use App\Http\Controllers\Api\SuperAdmin\CustomerManagementController;
 use App\Http\Controllers\Api\SuperAdmin\PayoutController;
 use App\Http\Controllers\Api\SuperAdmin\SalesMemberManagementController;
 use App\Http\Controllers\Api\SuperAdmin\StaffManagementController;
@@ -225,6 +226,12 @@ Route::prefix('superadmin')
             Route::get('/filter-options', [RetailReportController::class, 'filterOptions']);
         });
 
+        // Client Management / Patient Directory (SuperAdmin Oversight)
+        Route::get('/customers/stats', [CustomerManagementController::class, 'stats']);
+        Route::get('/customers', [CustomerManagementController::class, 'index']);
+        Route::get('/customers/{id}/account', [CustomerManagementController::class, 'accountDetails']);
+        Route::get('/customers/{id}', [CustomerManagementController::class, 'show']);
+
         // ==========================================
         // CATEGORY, SUB-CATEGORY & SERVICE MANAGEMENT (SUPERADMIN)
         // ==========================================
@@ -334,6 +341,7 @@ Route::prefix('admin')
             Route::get('/customers/stats', [CustomerController::class, 'stats']);
             Route::get('/customers', [CustomerController::class, 'index']);
             Route::post('/customers', [CustomerController::class, 'store']);
+            Route::get('/customers/{id}/account', [CustomerController::class, 'accountDetails']);
             Route::get('/customers/{id}', [CustomerController::class, 'show']);
             Route::match(['put', 'post'], '/customers/{id}', [CustomerController::class, 'update']);
             Route::delete('/customers/{id}', [CustomerController::class, 'destroy']);

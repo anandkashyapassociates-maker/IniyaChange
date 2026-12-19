@@ -21,6 +21,7 @@ import DataTable from '../../components/DataTable';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import PatientOpdCardModal from '../../components/admin/PatientOpdCardModal';
 import adminService from '../../services/adminService';
+import superAdminService from '../../services/superAdminService';
 import { useToast } from '../../context/ToastContext';
 import { useAdminAuth } from '../../features/auth/AdminAuthContext';
 import { getImageUrl } from '../../utils/imageUrl';
@@ -61,7 +62,10 @@ function CustomerAvatar({ customer, size = 'sm' }) {
   );
 }
 
-export default function AdminCustomersPage() {
+export default function AdminCustomersPage({ role = 'admin' }) {
+  const isSuperAdmin = role === 'superadmin';
+  const activeService = isSuperAdmin ? superAdminService : adminService;
+  const basePath = isSuperAdmin ? '/superadmin/customers' : '/admin/customers';
   const toast = useToast();
   const { user } = useAdminAuth();
 
@@ -84,19 +88,19 @@ export default function AdminCustomersPage() {
     isLoading: false,
   });
 
-  const fetchStats = async () => {
+  const fetchStats = useCallback(async () => {
     try {
-      const data = await adminService.getCustomerStats();
+      const data = await activeService.getCustomerStats();
       setStats(data);
     } catch {
       // ignore
     }
-  };
+  }, [activeService]);
 
   const fetchCustomers = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await adminService.getCustomers({
+      const res = await activeService.getCustomers({
         search,
         gender: genderFilter !== 'all' ? genderFilter : undefined,
         status: statusFilter !== 'all' ? statusFilter : undefined,
@@ -116,12 +120,12 @@ export default function AdminCustomersPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [search, genderFilter, statusFilter, page, toast]);
+  }, [activeService, search, genderFilter, statusFilter, page, toast]);
 
   useEffect(() => {
     fetchCustomers();
     fetchStats();
-  }, [fetchCustomers]);
+  }, [fetchCustomers, fetchStats]);
 
   const handleDelete = async () => {
     const { customer } = deleteDialog;
@@ -166,14 +170,13 @@ export default function AdminCustomersPage() {
         <div className="flex items-center gap-3.5 py-1">
           <CustomerAvatar customer={c} size="sm" />
           <div className="min-w-0">
-            <button
-              type="button"
-              onClick={() => setSelectedCustomer(c)}
-              className="text-left font-bold text-slate-900 text-xs sm:text-[13px] hover:text-blue-600 transition-colors block truncate w-full cursor-pointer leading-snug tracking-tight"
-              title={c.name}
+            <Link
+              to={`${basePath}/${c.id}`}
+              className="text-left font-bold text-slate-900 text-xs sm:text-[13px] hover:text-blue-600 transition-colors block truncate w-full leading-snug tracking-tight"
+              title={`View ${c.name}'s Account`}
             >
               {c.name}
-            </button>
+            </Link>
             <div className="flex items-center gap-1.5 mt-1">
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200/70 shadow-2xs">
                 <FileText className="w-3 h-3 text-blue-500 shrink-0" />
@@ -325,12 +328,29 @@ export default function AdminCustomersPage() {
         return (
           <div className="flex items-center justify-end gap-1.5 py-1">
             <Link
-              to={`/admin/customers/${c.id}/edit`}
-              className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-indigo-50 hover:border-indigo-200 text-slate-600 hover:text-indigo-600 transition-all shadow-2xs hover:shadow-xs cursor-pointer group/btn"
-              title="Edit Patient Record"
+              to={`${basePath}/${c.id}`}
+              className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-blue-50 hover:border-blue-200 text-slate-600 hover:text-blue-600 transition-all shadow-2xs hover:shadow-xs cursor-pointer group/btn"
+              title="View Client Account (Payments, Packages & Details)"
             >
-              <Edit className="w-4 h-4 text-slate-500 group-hover/btn:text-indigo-600 transition-colors" />
+              <Eye className="w-4 h-4 text-slate-500 group-hover/btn:text-blue-600 transition-colors" />
             </Link>
+            <button
+              type="button"
+              onClick={() => setSelectedCustomer(c)}
+              className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-emerald-50 hover:border-emerald-200 text-slate-600 hover:text-emerald-600 transition-all shadow-2xs hover:shadow-xs cursor-pointer group/btn"
+              title="View OPD Card"
+            >
+              <FileText className="w-4 h-4 text-slate-500 group-hover/btn:text-emerald-600 transition-colors" />
+            </button>
+            {!isSuperAdmin && (
+              <Link
+                to={`/admin/customers/${c.id}/edit`}
+                className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-indigo-50 hover:border-indigo-200 text-slate-600 hover:text-indigo-600 transition-all shadow-2xs hover:shadow-xs cursor-pointer group/btn"
+                title="Edit Patient Record"
+              >
+                <Edit className="w-4 h-4 text-slate-500 group-hover/btn:text-indigo-600 transition-colors" />
+              </Link>
+            )}
             {/* <button
               type="button"
               onClick={() =>
@@ -352,7 +372,7 @@ export default function AdminCustomersPage() {
   ];
 
   // Patients section is restricted to Admin only (Staff ko show nahi hoga)
-  if (user && user.role === 'staff') {
+  if (!isSuperAdmin && user && user.role === 'staff') {
     return <Navigate to="/admin/my-appointments" replace />;
   }
 
@@ -387,15 +407,17 @@ export default function AdminCustomersPage() {
           </div>
         </div>
 
-        <div className="relative z-10 flex items-center gap-3 shrink-0">
-          <Link
-            to="/admin/customers/create"
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-700 hover:to-indigo-800 text-white text-xs font-medium transition-all shadow-md shadow-blue-500/25 hover:shadow-lg hover:shadow-blue-500/30 cursor-pointer"
-          >
-            <UserPlus className="w-4 h-4" />
-            <span>Add New Patient</span>
-          </Link>
-        </div>
+        {!isSuperAdmin && (
+          <div className="relative z-10 flex items-center gap-3 shrink-0">
+            <Link
+              to="/admin/customers/create"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-700 hover:to-indigo-800 text-white text-xs font-medium transition-all shadow-md shadow-blue-500/25 hover:shadow-lg hover:shadow-blue-500/30 cursor-pointer"
+            >
+              <UserPlus className="w-4 h-4" />
+              <span>Add New Patient</span>
+            </Link>
+          </div>
+        )}
       </div>
 
       {/* Metrics Banner (Mobile Responsive 1 to 4 cols) */}

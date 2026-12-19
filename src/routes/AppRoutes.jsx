@@ -53,6 +53,7 @@ import AdminResetPasswordPage from '../pages/admin/AdminResetPasswordPage';
 import AdminDashboardPage from '../pages/admin/AdminDashboardPage';
 import AdminCustomersPage from '../pages/admin/AdminCustomersPage';
 import AdminCustomerCreatePage from '../pages/admin/AdminCustomerCreatePage';
+import AdminCustomerDetailsPage from '../pages/admin/AdminCustomerDetailsPage';
 import AdminCustomerEditPage from '../pages/admin/AdminCustomerEditPage';
 import AdminProfilePage from '../pages/admin/AdminProfilePage';
 import AdminChangePasswordPage from '../pages/admin/AdminChangePasswordPage';
@@ -227,6 +228,11 @@ export default function AppRoutes() {
           <Route path="/superadmin/services" element={<AdminServicesManagementPage />} />
           <Route path="/superadmin/create-services" element={<Navigate to="/superadmin/services" replace />} />
           <Route path="/superadmin/appointments/services" element={<Navigate to="/superadmin/services" replace />} />
+
+          {/* Super Admin Client Management / Patient Directory */}
+          <Route path="/superadmin/customers" element={<AdminCustomersPage role="superadmin" />} />
+          <Route path="/superadmin/customers/:id" element={<AdminCustomerDetailsPage role="superadmin" />} />
+          <Route path="/superadmin/clients" element={<Navigate to="/superadmin/customers" replace />} />
         </Route>
       </Route>
 
@@ -294,9 +300,10 @@ export default function AppRoutes() {
             <Route path="/admin/counselling/:id/collection" element={<AdminAppointmentCollectionPage />} />
             <Route path="/admin/counselling/:id/edit" element={<AdminMasterAppointmentEditPage />} />
 
-            {/* Patient Directory */}
+            {/* Patient Directory & Client Management */}
             <Route path="/admin/customers" element={<AdminCustomersPage />} />
             <Route path="/admin/customers/create" element={<AdminCustomerCreatePage />} />
+            <Route path="/admin/customers/:id" element={<AdminCustomerDetailsPage />} />
             <Route path="/admin/customers/:id/edit" element={<AdminCustomerEditPage />} />
 
             {/* Inventory Management & Stocks */}
