@@ -488,6 +488,7 @@ class MasterAppointmentController extends Controller
             'consumable_fillers.*.product_id' => ['required', 'integer', 'exists:inventory_products,id'],
             'consumable_fillers.*.quantity' => ['required', 'integer', 'min:1'],
             'consumable_fillers.*.unit_price' => ['nullable', 'numeric', 'min:0'],
+            'consumable_fillers.*.discount' => ['nullable', 'numeric', 'min:0'],
             'consumable_fillers.*.notes' => ['nullable', 'string', 'max:500'],
             'sessions' => ['required_without_all:package_services,consumable_fillers', 'array', 'min:1'],
             'sessions.*.service_id' => [$isCounselling ? 'nullable' : 'required', 'exists:services,id'],
@@ -669,7 +670,11 @@ class MasterAppointmentController extends Controller
                 $unitPrice = isset($cfData['unit_price']) && $cfData['unit_price'] !== ''
                     ? round((float) $cfData['unit_price'], 2)
                     : round((float) ($product->mrp ?? $product->selling_price ?? $product->buy_price ?? 0), 2);
-                $totalPrice = round($unitPrice * $qty, 2);
+                $discount = isset($cfData['discount']) && $cfData['discount'] !== ''
+                    ? max(0.0, round((float) $cfData['discount'], 2))
+                    : 0.0;
+                $grossPrice = round($unitPrice * $qty, 2);
+                $totalPrice = round(max(0.0, $grossPrice - min($discount, $grossPrice)), 2);
 
                 $product->decrement('quantity', $qty);
                 if (! $product->is_used) {
