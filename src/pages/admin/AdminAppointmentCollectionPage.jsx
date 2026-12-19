@@ -610,6 +610,11 @@ export default function AdminAppointmentCollectionPage() {
             <div className="text-xl font-black text-slate-900 font-mono mt-1">
               ₹{totalFees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </div>
+            {Number(appointment.gst_amount || 0) > 0 && (
+              <span className="text-[10px] font-mono text-slate-500 block mt-0.5">
+                Base: ₹{Number(appointment.subtotal_amount ?? (totalFees - Number(appointment.gst_amount || 0))).toLocaleString('en-IN', { minimumFractionDigits: 2 })} + GST ({Number(appointment.gst_percentage || 0)}%): ₹{Number(appointment.gst_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              </span>
+            )}
             <span className="text-[11px] text-slate-500 block mt-0.5">
               {sessions.length} {isCounselling ? 'Counselling Session(s)' : 'Service Session(s)'}
             </span>

@@ -238,6 +238,7 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
 
   const getRowTotalFee = (row) => {
     const baseFee = Number(row?.appointment_fees || 0);
+    const gstPct = Number(row?.gst_percentage || 0);
     if (Array.isArray(row?.package_services) && row.package_services.length > 0) {
       const pkgSum = row.package_services.reduce((acc, ps) => {
         const fee = Number(ps?.service_fee ?? ps?.service?.price ?? 0);
@@ -251,16 +252,22 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
       const productSum = Array.isArray(row?.products)
         ? row.products.reduce((acc, p) => acc + Number(p?.total_price ?? 0), 0)
         : 0;
-      const total = pkgSum + extraSessionsSum + productSum;
+      const serviceSubtotal = pkgSum + extraSessionsSum;
+      const gstAmt = gstPct > 0 ? Number(((serviceSubtotal * gstPct) / 100).toFixed(2)) : 0;
+      const total = Number((serviceSubtotal + gstAmt + productSum).toFixed(2));
       if (total > 0) return total;
+    }
+    if (baseFee > 0 && (gstPct > 0 || Number(row?.gst_amount || 0) > 0)) {
+      return baseFee;
     }
     if (Array.isArray(row?.sessions) && row.sessions.length > 0) {
       const sessionsSum = row.sessions.reduce((acc, s) => {
         const fee = Number(s?.consultation_fee ?? s?.service?.price ?? s?.payment_amount ?? 0);
         return acc + (Number.isNaN(fee) ? 0 : fee);
       }, 0);
+      const gstAmt = gstPct > 0 ? Number(((sessionsSum * gstPct) / 100).toFixed(2)) : 0;
       if (sessionsSum > 0) {
-        return sessionsSum;
+        return Number((sessionsSum + gstAmt).toFixed(2));
       }
     }
     return Number.isNaN(baseFee) ? 0 : baseFee;
@@ -341,10 +348,19 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
       className: 'text-right',
       render: (row) => {
         const totalFee = getRowTotalFee(row);
+        const gstAmt = Number(row?.gst_amount || 0);
+        const gstPct = Number(row?.gst_percentage || 0);
         return (
-          <span className="font-bold text-slate-900 text-sm font-mono">
-            ₹{totalFee.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-          </span>
+          <div className="flex flex-col items-end">
+            <span className="font-bold text-slate-900 text-sm font-mono">
+              ₹{totalFee.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            </span>
+            {gstAmt > 0 && (
+              <span className="text-[10px] font-semibold text-slate-400 font-mono">
+                Incl. {gstPct}% GST
+              </span>
+            )}
+          </div>
         );
       },
     },

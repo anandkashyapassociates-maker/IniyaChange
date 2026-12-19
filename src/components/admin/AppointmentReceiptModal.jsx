@@ -177,6 +177,14 @@ export default function AppointmentReceiptModal({
     : (packageServicesFee + retailProductsFee > 0 ? packageServicesFee + retailProductsFee : sessionsSumFee);
   const totalAmount = isSessionType ? sessionFee : masterFee;
 
+  const gstPercentage = Number(appointment.gst_percentage || 0);
+  const gstAmount = Number(appointment.gst_amount || 0);
+  const subtotalAmount = Number(
+    appointment.subtotal_amount !== undefined && appointment.subtotal_amount !== null
+      ? appointment.subtotal_amount
+      : Math.max(0, totalAmount - gstAmount)
+  );
+
   // Compute cumulative paid and due balance for the whole master appointment
   const appointmentTotalPaid = Number(
     appointment.total_paid !== undefined && appointment.total_paid !== null
@@ -809,7 +817,13 @@ export default function AppointmentReceiptModal({
                     </strong>
                   </span>
                   <span>&bull;</span>
-                  <span>Tax: <strong>Inclusive</strong></span>
+                  <span>
+                    {!isSessionType && gstAmount > 0 ? (
+                      <>GST ({gstPercentage}%): <strong>₹{gstAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong></>
+                    ) : (
+                      <>Tax: <strong>Inclusive</strong></>
+                    )}
+                  </span>
                   {payment?.payment_notes && (
                     <>
                       <span>&bull;</span>
@@ -820,8 +834,28 @@ export default function AppointmentReceiptModal({
               </div>
 
               <div className="w-full sm:w-64 bg-slate-50 p-2.5 rounded-xl border border-slate-200 space-y-1.5">
+                {!isSessionType && gstAmount > 0 && (
+                  <>
+                    <div className="flex items-center justify-between text-[11px] text-slate-600">
+                      <span>Subtotal (Before GST):</span>
+                      <span className="font-mono font-semibold text-slate-800">
+                        ₹{subtotalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-indigo-700 font-medium">
+                      <span>Add GST ({gstPercentage}%):</span>
+                      <span className="font-mono font-semibold">
+                        + ₹{gstAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                  </>
+                )}
                 <div className="flex items-center justify-between text-[11px] text-slate-600">
-                  <span>{!isSessionType && !isCounselling ? 'Total Package Fees:' : 'Gross Consultation Fees:'}</span>
+                  <span>
+                    {!isSessionType && !isCounselling
+                      ? `Total Package Fees${gstAmount > 0 ? ' (Incl. GST)' : ''}:`
+                      : `Gross Consultation Fees${gstAmount > 0 ? ' (Incl. GST)' : ''}:`}
+                  </span>
                   <span className="font-mono font-semibold text-slate-800">
                     ₹{Number(totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>

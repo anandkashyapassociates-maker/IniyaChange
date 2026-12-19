@@ -52,6 +52,7 @@ export default function AdminMasterAppointmentCreatePage() {
   const [staffList, setStaffList] = useState([]);
   const [servicesTree, setServicesTree] = useState([]);
   const [fillerProducts, setFillerProducts] = useState([]);
+  const [gstPercentage, setGstPercentage] = useState(0);
 
   // Accordion section states
   const [servicesAccordionOpen, setServicesAccordionOpen] = useState(true);
@@ -139,6 +140,10 @@ export default function AdminMasterAppointmentCreatePage() {
           setStaffList(stfs);
           setServicesTree(tree);
           setFillerProducts(fillers);
+          if (res.data.service_gst_percentage !== undefined && res.data.service_gst_percentage !== null) {
+            const g = Number(res.data.service_gst_percentage);
+            if (!Number.isNaN(g)) setGstPercentage(g);
+          }
 
           // Auto pre-fill staff_id for draft service if not already chosen
           if (stfs.length > 0) {
@@ -400,7 +405,7 @@ export default function AdminMasterAppointmentCreatePage() {
     setAddedFillers((prev) => prev.filter((_, idx) => idx !== index));
   };
 
-  // Aggregated live financial calculations
+  // Aggregated live financial calculations (Service Price is Before GST; Fillers have no extra service GST)
   const addedServicesTotal = useMemo(() => {
     return addedServices.reduce((sum, s) => sum + Number(s.service_price || 0), 0);
   }, [addedServices]);
@@ -428,10 +433,22 @@ export default function AdminMasterAppointmentCreatePage() {
     return Math.max(0, Number(draftFiller.quantity || 0) * Number(draftFiller.unit_price || 0));
   }, [draftFiller.product_id, draftFiller.quantity, draftFiller.unit_price]);
 
-  const totalAppointmentFees = useMemo(() => {
+  const serviceSubtotalFees = useMemo(() => {
     const draftSvcFee = draftService.service_id ? Number(draftService.service_price || 0) : 0;
-    return addedServicesTotal + draftSvcFee + addedFillersTotal + draftFillerLineTotal;
-  }, [addedServicesTotal, draftService.service_id, draftService.service_price, addedFillersTotal, draftFillerLineTotal]);
+    return Number((addedServicesTotal + draftSvcFee).toFixed(2));
+  }, [addedServicesTotal, draftService.service_id, draftService.service_price]);
+
+  const fillersSubtotalFees = useMemo(() => {
+    return Number((addedFillersTotal + draftFillerLineTotal).toFixed(2));
+  }, [addedFillersTotal, draftFillerLineTotal]);
+
+  const gstAmount = useMemo(() => {
+    return Number(((serviceSubtotalFees * Number(gstPercentage || 0)) / 100).toFixed(2));
+  }, [serviceSubtotalFees, gstPercentage]);
+
+  const totalAppointmentFees = useMemo(() => {
+    return Number((serviceSubtotalFees + gstAmount + fillersSubtotalFees).toFixed(2));
+  }, [serviceSubtotalFees, gstAmount, fillersSubtotalFees]);
 
   const effectiveServicesCount = addedServices.length + (draftService.service_id ? 1 : 0);
   const effectiveFillersCount = addedFillers.length + (draftFiller.product_id ? 1 : 0);
@@ -526,14 +543,23 @@ export default function AdminMasterAppointmentCreatePage() {
         notes: (f.notes || '').trim(),
       }));
 
-      const finalTotalFee =
-        processedPackageServices.reduce((sum, s) => sum + Number(s.service_fee || 0), 0) +
-        processedFillers.reduce((sum, f) => sum + Number(f.quantity || 0) * Number(f.unit_price || 0), 0);
+      const finalServicesSubtotal = processedPackageServices.reduce(
+        (sum, s) => sum + Number(s.service_fee || 0),
+        0
+      );
+      const finalFillersSubtotal = processedFillers.reduce(
+        (sum, f) => sum + Number(f.quantity || 0) * Number(f.unit_price || 0),
+        0
+      );
+      const finalGstAmount = Number(((finalServicesSubtotal * Number(gstPercentage || 0)) / 100).toFixed(2));
+      const finalTotalFee = Number((finalServicesSubtotal + finalGstAmount + finalFillersSubtotal).toFixed(2));
 
       const formData = new FormData();
       formData.append('customer_id', String(Number(customerId)));
       formData.append('appointment_date', appointmentDate);
       formData.append('appointment_fees', String(finalTotalFee));
+      formData.append('apply_gst', '1');
+      formData.append('gst_percentage', String(gstPercentage));
       if (imageFile) {
         formData.append('image', imageFile);
       }
@@ -937,10 +963,10 @@ export default function AdminMasterAppointmentCreatePage() {
                   </select>
                 </div>
 
-                {/* 4. Service Fee */}
+                {/* 4. Service Fee (Before GST) */}
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Service Fee (₹) <span className="text-rose-500">*</span>
+                    Service Price (Before GST) (₹) <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative">
                     <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-500 font-bold text-xs sm:text-sm pointer-events-none select-none">
@@ -1377,7 +1403,11 @@ export default function AdminMasterAppointmentCreatePage() {
                 <Coins className="w-4 h-4 sm:w-5 sm:h-5 drop-shadow" />
               </div>
               <div>
-                <div className="text-[11px] sm:text-xs text-slate-500 font-medium">Total Package Fee</div>
+                <div className="text-[11px] sm:text-xs text-slate-500 font-medium">
+                  {Number(gstPercentage || 0) > 0
+                    ? `Total Package Billing (Incl. ${gstPercentage}% GST)`
+                    : 'Total Package Fee'}
+                </div>
                 <div className="text-base sm:text-xl font-bold text-slate-900 font-mono">
                   ₹{totalAppointmentFees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   <span className="text-[11px] sm:text-xs font-normal text-slate-500 ml-1.5">
@@ -1385,6 +1415,17 @@ export default function AdminMasterAppointmentCreatePage() {
                     {effectiveFillersCount > 0 ? ` • ${effectiveFillersCount} ${effectiveFillersCount === 1 ? 'filler' : 'fillers'}` : ''})
                   </span>
                 </div>
+                {(gstAmount > 0 || fillersSubtotalFees > 0) && (
+                  <div className="text-[11px] text-slate-500 font-mono">
+                    Services: ₹{serviceSubtotalFees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    {gstAmount > 0
+                      ? ` + GST (${gstPercentage}%): ₹${gstAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                      : ''}
+                    {fillersSubtotalFees > 0
+                      ? ` + Fillers: ₹${fillersSubtotalFees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                      : ''}
+                  </div>
+                )}
               </div>
             </div>
           </div>

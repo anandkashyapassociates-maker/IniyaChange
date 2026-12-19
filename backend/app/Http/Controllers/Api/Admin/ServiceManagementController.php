@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AppointmentSession;
 use App\Models\Service;
 use App\Models\ServiceCategory;
+use App\Models\SystemSetting;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -46,6 +47,7 @@ class ServiceManagementController extends Controller
         return response()->json([
             'success' => true,
             'data' => $tree,
+            'service_gst_percentage' => SystemSetting::getServiceGstPercentage(),
         ]);
     }
 
@@ -296,6 +298,7 @@ class ServiceManagementController extends Controller
         return response()->json([
             'success' => true,
             'data' => $services,
+            'service_gst_percentage' => SystemSetting::getServiceGstPercentage(),
         ]);
     }
 
@@ -313,26 +316,26 @@ class ServiceManagementController extends Controller
             ],
             'name' => ['required', 'string', 'max:150'],
             'price' => ['required', 'numeric', 'min:0'],
-            'slots' => ['nullable', 'integer', 'min:1'],
-            'per_slot_price' => ['nullable', 'numeric', 'min:0'],
+            'slots' => ['required', 'integer', 'min:1'],
             'description' => ['nullable', 'string', 'max:2000'],
-            'status' => ['required', Rule::in(['active', 'inactive'])],
+            'status' => ['nullable', Rule::in(['active', 'inactive'])],
         ]);
 
         $service = Service::create([
             'service_category_id' => $validated['service_category_id'],
             'name' => $validated['name'],
             'price' => $validated['price'],
-            'slots' => $validated['slots'] ?? 1,
-            'per_slot_price' => $validated['per_slot_price'] ?? null,
+            'slots' => max(1, (int) ($validated['slots'] ?? 1)),
+            'per_slot_price' => null,
             'description' => $validated['description'] ?? null,
-            'status' => $validated['status'],
+            'status' => $validated['status'] ?? 'active',
         ]);
 
         return response()->json([
             'success' => true,
             'message' => 'Service created successfully.',
             'data' => $service->load(['category.parent']),
+            'service_gst_percentage' => SystemSetting::getServiceGstPercentage(),
         ], 201);
     }
 
@@ -352,26 +355,26 @@ class ServiceManagementController extends Controller
             ],
             'name' => ['required', 'string', 'max:150'],
             'price' => ['required', 'numeric', 'min:0'],
-            'slots' => ['nullable', 'integer', 'min:1'],
-            'per_slot_price' => ['nullable', 'numeric', 'min:0'],
+            'slots' => ['required', 'integer', 'min:1'],
             'description' => ['nullable', 'string', 'max:2000'],
-            'status' => ['required', Rule::in(['active', 'inactive'])],
+            'status' => ['nullable', Rule::in(['active', 'inactive'])],
         ]);
 
         $service->update([
             'service_category_id' => $validated['service_category_id'],
             'name' => $validated['name'],
             'price' => $validated['price'],
-            'slots' => $validated['slots'] ?? 1,
-            'per_slot_price' => $validated['per_slot_price'] ?? null,
+            'slots' => max(1, (int) ($validated['slots'] ?? 1)),
+            'per_slot_price' => null,
             'description' => $validated['description'] ?? null,
-            'status' => $validated['status'],
+            'status' => $validated['status'] ?? $service->status ?? 'active',
         ]);
 
         return response()->json([
             'success' => true,
             'message' => 'Service updated successfully.',
             'data' => $service->fresh(['category.parent']),
+            'service_gst_percentage' => SystemSetting::getServiceGstPercentage(),
         ]);
     }
 
