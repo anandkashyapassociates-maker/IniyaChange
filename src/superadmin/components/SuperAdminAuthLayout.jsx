@@ -1,6 +1,5 @@
 import React from 'react';
 import { Shield, Lock, CheckCircle2, Stethoscope, HeartPulse } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import { ClinicAuthIllustration } from '../../components/ClinicArtwork';
 
 export default function SuperAdminAuthLayout({
@@ -79,13 +78,6 @@ export default function SuperAdminAuthLayout({
                 Superadmin Workspace
               </span>
             </div>
-
-            <Link
-              to="/admin"
-              className="text-xs font-medium text-slate-500 hover:text-purple-600 transition-colors"
-            >
-              Switch to Standard Admin &rarr;
-            </Link>
           </div>
 
           {/* Card Header */}

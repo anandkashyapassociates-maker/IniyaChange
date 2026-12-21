@@ -72,85 +72,6 @@ export default function LoginForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      {/* Demo Credentials Quick Fill Banner */}
-      <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2 text-xs text-slate-300">
-        <div className="flex items-center justify-between">
-          <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest block micro-label">
-            {isSuperAdmin
-              ? 'Demo Credentials'
-              : accountType === 'staff'
-              ? 'Staff Demo Credentials'
-              : 'Admin Demo Credentials'}
-          </span>
-          <span className="text-[10px] text-emerald-400 font-medium">
-            Password: 12345678
-          </span>
-        </div>
-
-        {isSuperAdmin ? (
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-[11px] text-slate-200">
-              superadmin@gmail.com / 12345678
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setEmail('superadmin@gmail.com');
-                setPassword('12345678');
-                setErrors({});
-              }}
-              className="px-3 py-1.5 text-xs font-semibold rounded-xl text-white transition-all cursor-pointer shadow-xs font-display bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500"
-            >
-              Auto-fill
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => {
-                setAccountType('admin');
-                setEmail('admin@gmail.com');
-                setPassword('12345678');
-                setErrors({});
-              }}
-              className={`p-2 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-                accountType === 'admin'
-                  ? 'bg-blue-950/70 border-blue-500/70 ring-1 ring-blue-500/40 text-white'
-                  : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-              }`}
-            >
-              <div className="flex items-center justify-between w-full">
-                <span className="text-[10px] font-bold text-blue-400 uppercase tracking-wider">ADMIN FILL</span>
-                <ShieldCheck className="w-3.5 h-3.5 text-blue-400" />
-              </div>
-              <span className="font-mono text-[11px] text-slate-200 mt-1 truncate">admin@gmail.com</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setAccountType('staff');
-                setEmail('ramesh@iniya.com');
-                setPassword('12345678');
-                setErrors({});
-              }}
-              className={`p-2 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-                accountType === 'staff'
-                  ? 'bg-teal-950/70 border-teal-500/70 ring-1 ring-teal-500/40 text-white'
-                  : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-              }`}
-            >
-              <div className="flex items-center justify-between w-full">
-                <span className="text-[10px] font-bold text-teal-400 uppercase tracking-wider">STAFF FILL</span>
-                <Users className="w-3.5 h-3.5 text-teal-400" />
-              </div>
-              <span className="font-mono text-[11px] text-slate-200 mt-1 truncate">ramesh@iniya.com</span>
-            </button>
-          </div>
-        )}
-      </div>
-
       {/* General error message banner */}
       {errors.general && (
         <div className="p-3.5 rounded-xl bg-rose-950/50 border border-rose-800/80 text-rose-300 text-xs font-medium leading-relaxed animate-in fade-in">
@@ -178,7 +99,6 @@ export default function LoginForm({
               type="button"
               onClick={() => {
                 setAccountType('admin');
-                if (email === 'staff@example.com' || email === 'ramesh@iniya.com') setEmail('');
                 setErrors({});
               }}
               className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer font-display ${
@@ -195,7 +115,6 @@ export default function LoginForm({
               type="button"
               onClick={() => {
                 setAccountType('staff');
-                if (email === 'admin@gmail.com') setEmail('');
                 setErrors({});
               }}
               className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer font-display ${
