@@ -50,6 +50,7 @@ export default function AdminCounsellingCreatePage() {
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [customers, setCustomers] = useState([]);
   const [staffList, setStaffList] = useState([]);
+  const [gstPercentage, setGstPercentage] = useState(0);
 
   const [customerId, setCustomerId] = useState('');
   const [appointmentDate, setAppointmentDate] = useState(
@@ -73,9 +74,19 @@ export default function AdminCounsellingCreatePage() {
     [customers, customerId]
   );
 
-  const totalCounsellingFee = useMemo(
-    () => sessions.reduce((sum, s) => sum + Number(s.service_price || 0), 0),
+  const subtotalCounsellingFee = useMemo(
+    () => Number(sessions.reduce((sum, s) => sum + Number(s.service_price || 0), 0).toFixed(2)),
     [sessions]
+  );
+
+  const gstAmount = useMemo(
+    () => (subtotalCounsellingFee > 0 ? Number(((subtotalCounsellingFee * Number(gstPercentage || 0)) / 100).toFixed(2)) : 0),
+    [subtotalCounsellingFee, gstPercentage]
+  );
+
+  const totalCounsellingFee = useMemo(
+    () => Number((subtotalCounsellingFee + gstAmount).toFixed(2)),
+    [subtotalCounsellingFee, gstAmount]
   );
 
   useEffect(() => {
@@ -90,6 +101,10 @@ export default function AdminCounsellingCreatePage() {
 
           setCustomers(custs);
           setStaffList(stfs);
+          if (res.data.service_gst_percentage !== undefined && res.data.service_gst_percentage !== null) {
+            const g = Number(res.data.service_gst_percentage);
+            if (!Number.isNaN(g)) setGstPercentage(g);
+          }
 
           if (custs.length > 0) setCustomerId(String(custs[0].id));
           if (stfs.length > 0) {
@@ -191,6 +206,8 @@ export default function AdminCounsellingCreatePage() {
       formData.append('customer_id', String(Number(customerId)));
       formData.append('appointment_date', appointmentDate);
       formData.append('appointment_fees', String(totalCounsellingFee));
+      formData.append('apply_gst', '1');
+      formData.append('gst_percentage', String(gstPercentage));
       if (notes && notes.trim()) {
         formData.append('notes', notes.trim());
       }
@@ -406,10 +423,10 @@ export default function AdminCounsellingCreatePage() {
 
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {/* 1. Consultation Fee */}
+                    {/* 1. Consultation Fee (Before GST) */}
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                        Consultation Fee (₹) <span className="text-rose-500">*</span>
+                        Consultation Fee (Before GST) (₹) <span className="text-rose-500">*</span>
                       </label>
                       <div className="relative">
                         <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-500 font-bold text-xs sm:text-sm pointer-events-none select-none">
@@ -475,13 +492,20 @@ export default function AdminCounsellingCreatePage() {
               <Coins className="w-5 h-5 sm:w-6 sm:h-6 drop-shadow" />
             </div>
             <div>
-              <div className="text-[11px] sm:text-xs text-slate-500 font-medium">Total Counselling Fee</div>
+              <div className="text-[11px] sm:text-xs text-slate-500 font-medium">
+                Total Counselling Fee {subtotalCounsellingFee > 0 && gstPercentage > 0 ? `(Incl. ${gstPercentage}% GST)` : ''}
+              </div>
               <div className="text-base sm:text-xl font-bold text-slate-900 font-mono">
                 ₹{totalCounsellingFee.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                 <span className="text-[11px] sm:text-xs font-normal text-slate-500 ml-1.5">
                   ({sessions.length} {sessions.length === 1 ? 'session' : 'sessions'})
                 </span>
               </div>
+              {subtotalCounsellingFee > 0 && gstAmount > 0 && (
+                <div className="text-[11px] text-slate-500 font-mono">
+                  Base: ₹{subtotalCounsellingFee.toLocaleString('en-IN', { minimumFractionDigits: 2 })} + GST ({gstPercentage}%): ₹{gstAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </div>
+              )}
             </div>
           </div>
 

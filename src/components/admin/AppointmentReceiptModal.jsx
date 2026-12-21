@@ -177,6 +177,14 @@ export default function AppointmentReceiptModal({
     : (packageServicesFee + retailProductsFee > 0 ? packageServicesFee + retailProductsFee : sessionsSumFee);
   const totalAmount = isSessionType ? sessionFee : masterFee;
 
+  const gstPercentage = Number(appointment.gst_percentage || 0);
+  const gstAmount = Number(appointment.gst_amount || 0);
+  const subtotalAmount = Number(
+    appointment.subtotal_amount !== undefined && appointment.subtotal_amount !== null
+      ? appointment.subtotal_amount
+      : Math.max(0, totalAmount - gstAmount)
+  );
+
   // Compute cumulative paid and due balance for the whole master appointment
   const appointmentTotalPaid = Number(
     appointment.total_paid !== undefined && appointment.total_paid !== null
@@ -523,9 +531,7 @@ export default function AppointmentReceiptModal({
                       ? `Session #${session.session_number} Procedure Breakdown`
                       : isCounselling
                         ? `Counselling Breakdown (${sessions.length || 1})`
-                        : packageServices.length > 0
-                          ? `Package Summary & Fee Breakdown (${packageServices.length} Service${packageServices.length === 1 ? '' : 's'})`
-                          : 'Package Summary & Fee Breakdown'}
+                        : 'Package Billing Summary'}
                   </span>
                 </h4>
               </div>
@@ -533,18 +539,24 @@ export default function AppointmentReceiptModal({
               <div className="overflow-x-auto rounded-xl border border-slate-200">
                 <table className="w-full text-left text-[11px]">
                   <thead className="bg-slate-50 text-[10px] font-bold text-slate-600 uppercase tracking-wider border-b border-slate-200">
-                    <tr>
-                      <th className="py-2 px-2.5 text-center w-12 whitespace-nowrap">S.NO.</th>
-                      <th className="py-2 px-3">
-                        {!isSessionType && !isCounselling ? 'Package / Service Details' : 'Treatment / Procedure Details'}
-                      </th>
-                      <th className="py-2 px-3">
-                        {!isSessionType && !isCounselling ? 'Booked Date / Slots' : 'Scheduled Date & Time'}
-                      </th>
-                      {isSessionType && <th className="py-2 px-3">Doctor / Specialist</th>}
-                      <th className="py-2 px-2.5 text-center">Status</th>
-                      <th className="py-2 px-3 text-right">Fee (₹)</th>
-                    </tr>
+                    {!isSessionType && !isCounselling ? (
+                      <tr>
+                        <th className="py-2 px-2.5 text-center w-10 whitespace-nowrap">S.NO.</th>
+                        <th className="py-2 px-3 w-[42%]">Package Name</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">Price (₹)</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">Discount (₹)</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">Final Price (₹)</th>
+                      </tr>
+                    ) : (
+                      <tr>
+                        <th className="py-2 px-2.5 text-center w-12 whitespace-nowrap">S.NO.</th>
+                        <th className="py-2 px-3">Treatment / Procedure Details</th>
+                        <th className="py-2 px-3">Scheduled Date &amp; Time</th>
+                        {isSessionType && <th className="py-2 px-3">Doctor / Specialist</th>}
+                        <th className="py-2 px-2.5 text-center">Status</th>
+                        <th className="py-2 px-3 text-right">Fee (₹)</th>
+                      </tr>
+                    )}
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {isSessionType ? (
@@ -620,121 +632,40 @@ export default function AppointmentReceiptModal({
                         </td>
                       </tr>
                     ) : !isCounselling ? (
-                      /* Package-Wise Breakdown (Reconciles cleanly to Total Package Fees) */
-                      <>
-                        {packageServices.length > 0 ? (
-                          packageServices.map((ps, idx) => {
-                            const psFee = Number(ps.service_fee || 0);
-                            const psSlots = Math.max(1, Number(ps.slots || 1));
-                            const linkedSessions = sessions.filter(
-                              (s) => Number(s.master_appointment_service_id || 0) === Number(ps.id)
-                            );
-                            const completedCnt = linkedSessions.filter((s) => s.status === 'completed').length;
-                            const psStatus =
-                              completedCnt >= psSlots
-                                ? 'Completed'
-                                : completedCnt > 0 || linkedSessions.some((s) => s.status === 'in_progress')
-                                  ? 'In Progress'
-                                  : 'Scheduled';
-                            return (
-                              <tr key={ps.id || idx}>
-                                <td className="py-2 px-2.5 text-center font-bold text-slate-700">{idx + 1}</td>
-                                <td className="py-2 px-3">
-                                  <div className="font-semibold text-slate-900">
-                                    {ps.service?.name || ps.treatment_details || 'Package Service'}
-                                  </div>
-                                  {ps.staff?.name && (
-                                    <div className="text-[10px] text-slate-500 mt-0.5">
-                                      Practitioner: {ps.staff.name}
-                                    </div>
-                                  )}
-                                </td>
-                                <td className="py-2 px-3">
-                                  <div className="font-medium text-slate-800">{apptDateFormatted}</div>
-                                  <div className="text-slate-500 font-mono text-[10px]">
-                                    {psSlots} slot{psSlots === 1 ? '' : 's'}
-                                  </div>
-                                </td>
-                                <td className="py-2 px-2.5 text-center">
-                                  <span
-                                    className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold ${
-                                      psStatus === 'Completed'
-                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                        : psStatus === 'In Progress'
-                                          ? 'bg-purple-50 text-purple-700 border border-purple-200'
-                                          : 'bg-amber-50 text-amber-700 border border-amber-200'
-                                    }`}
-                                  >
-                                    {psStatus}
-                                  </span>
-                                </td>
-                                <td className="py-2 px-3 text-right font-semibold text-slate-900 font-mono">
-                                  ₹{psFee.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                                </td>
-                              </tr>
-                            );
-                          })
-                        ) : (
+                      /* Package Summary Row: Package Name, Price, Discount, Final Price (No individual items list) */
+                      (() => {
+                        const baseFinalPrice = Number(gstAmount > 0 ? subtotalAmount : totalAmount);
+                        const pkgDiscount = Number(displayDiscountAmount || 0);
+                        const grossPrice = Number((baseFinalPrice + pkgDiscount).toFixed(2));
+                        return (
                           <tr>
-                            <td className="py-2 px-2.5 text-center font-bold text-slate-700">1</td>
-                            <td className="py-2 px-3">
-                              <div className="font-semibold text-slate-900">
-                                {sessions.length > 0
-                                  ? Array.from(new Set(sessions.map((s) => s.service?.name || s.treatment_details).filter(Boolean))).join(', ') || 'Package Treatment Plan'
-                                  : appointment.treatment_details || 'Clinical Package Plan'}
+                            <td className="py-2.5 px-2.5 text-center font-bold text-slate-700">1</td>
+                            <td className="py-2.5 px-3 max-w-[220px]">
+                              <div className="font-bold text-slate-900 text-xs truncate" title={appointment.notes || appointment.treatment_details || 'Clinical Package Plan'}>
+                                {appointment.notes || appointment.treatment_details || 'Clinical Package Plan'}
                               </div>
-                              <div className="text-[10px] text-emerald-700 font-medium mt-0.5">
-                                Package #{appointment.appointment_number}
-                              </div>
-                            </td>
-                            <td className="py-2 px-3">
-                              <div className="font-medium text-slate-800">{apptDateFormatted}</div>
-                              <div className="text-slate-500 font-mono text-[10px]">
-                                {sessions.length > 0 ? `${sessions.length} Scheduled Session(s)` : 'Full Package'}
+                              <div className="text-[10px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-1.5">
+                                <span className="text-emerald-700 font-semibold">
+                                  Package #{appointment.appointment_number}
+                                </span>
+                                <span>&bull;</span>
+                                <span>Booked: {apptDateFormatted}</span>
                               </div>
                             </td>
-                            <td className="py-2 px-2.5 text-center">
-                              <span
-                                className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase ${
-                                  balanceRemaining <= 0 && totalAmount > 0
-                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                    : 'bg-amber-50 text-amber-700 border border-amber-200'
-                                }`}
-                              >
-                                {balanceRemaining <= 0 && totalAmount > 0 ? 'Cleared' : 'Active'}
-                              </span>
+                            <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-800 whitespace-nowrap">
+                              {grossPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                             </td>
-                            <td className="py-2 px-3 text-right font-semibold text-slate-900 font-mono">
-                              ₹{Number(totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            <td className="py-2.5 px-3 text-right font-mono font-semibold text-amber-700 whitespace-nowrap">
+                              {pkgDiscount > 0
+                                ? pkgDiscount.toLocaleString('en-IN', { minimumFractionDigits: 2 })
+                                : '0.00'}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-bold text-slate-900 font-mono whitespace-nowrap">
+                              {baseFinalPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                             </td>
                           </tr>
-                        )}
-                        {retailProducts.map((pr, pIdx) => (
-                          <tr key={`prod-${pr.id || pIdx}`}>
-                            <td className="py-2 px-2.5 text-center font-bold text-slate-700">
-                              {(packageServices.length > 0 ? packageServices.length : 1) + pIdx + 1}
-                            </td>
-                            <td className="py-2 px-3">
-                              <div className="font-semibold text-slate-900">{pr.product_name || 'Retail Product'}</div>
-                              <div className="text-[10px] text-indigo-700 font-medium mt-0.5">
-                                Qty: {pr.quantity} {pr.business_unit || 'Unit'}
-                              </div>
-                            </td>
-                            <td className="py-2 px-3">
-                              <div className="font-medium text-slate-800">{apptDateFormatted}</div>
-                              <div className="text-slate-500 font-mono text-[10px]">Retail Add-on</div>
-                            </td>
-                            <td className="py-2 px-2.5 text-center">
-                              <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                                Product
-                              </span>
-                            </td>
-                            <td className="py-2 px-3 text-right font-semibold text-slate-900 font-mono">
-                              ₹{Number(pr.total_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                            </td>
-                          </tr>
-                        ))}
-                      </>
+                        );
+                      })()
                     ) : (
                       /* Counselling Breakdown */
                       sessions.map((ses) => {
@@ -809,7 +740,13 @@ export default function AppointmentReceiptModal({
                     </strong>
                   </span>
                   <span>&bull;</span>
-                  <span>Tax: <strong>Inclusive</strong></span>
+                  <span>
+                    {!isSessionType && gstAmount > 0 ? (
+                      <>GST ({gstPercentage}%): <strong>₹{gstAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong></>
+                    ) : (
+                      <>Tax: <strong>Inclusive</strong></>
+                    )}
+                  </span>
                   {payment?.payment_notes && (
                     <>
                       <span>&bull;</span>
@@ -819,10 +756,47 @@ export default function AppointmentReceiptModal({
                 </div>
               </div>
 
-              <div className="w-full sm:w-64 bg-slate-50 p-2.5 rounded-xl border border-slate-200 space-y-1.5">
-                <div className="flex items-center justify-between text-[11px] text-slate-600">
-                  <span>{!isSessionType && !isCounselling ? 'Total Package Fees:' : 'Gross Consultation Fees:'}</span>
-                  <span className="font-mono font-semibold text-slate-800">
+              <div className="w-full sm:w-72 bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1.5">
+                {!isSessionType && gstAmount > 0 && (() => {
+                  const halfGstPct = Number((gstPercentage / 2).toFixed(2));
+                  const cgstAmt = Number((gstAmount / 2).toFixed(2));
+                  const sgstAmt = Number((gstAmount - cgstAmt).toFixed(2));
+                  return (
+                    <>
+                      <div className="flex items-center justify-between text-[11px] text-slate-600">
+                        <span>Sub Total:</span>
+                        <span className="font-mono font-semibold text-slate-800">
+                          ₹{subtotalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] text-slate-600">
+                        <span>CGST {halfGstPct}%:</span>
+                        <span className="font-mono font-semibold text-slate-800">
+                          ₹{cgstAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] text-slate-600">
+                        <span>SGST {halfGstPct}%:</span>
+                        <span className="font-mono font-semibold text-slate-800">
+                          ₹{sgstAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] text-indigo-700 font-semibold border-t border-slate-200/70 pt-1">
+                        <span>Total Tax ({gstPercentage}%):</span>
+                        <span className="font-mono">
+                          ₹{gstAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                    </>
+                  );
+                })()}
+                <div className="flex items-center justify-between text-[11px] text-slate-700 font-bold border-t border-slate-200/80 pt-1">
+                  <span>
+                    {!isSessionType && !isCounselling
+                      ? 'Total:'
+                      : `Gross Consultation Fees${gstAmount > 0 ? ' (Incl. GST)' : ''}:`}
+                  </span>
+                  <span className="font-mono font-bold text-slate-900">
                     ₹{Number(totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>
                 </div>
@@ -858,6 +832,55 @@ export default function AppointmentReceiptModal({
                 </div>
               </div>
             </div>
+
+            {/* PREVIOUS PAYMENTS LEDGER (Shown when payments exist) */}
+            {!isSessionType && Array.isArray(appointment.payments) && appointment.payments.length > 0 && (
+              <div className="pt-2 border-t border-slate-200 space-y-1.5">
+                <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-600 font-display">
+                  Payments
+                </h4>
+                <div className="overflow-x-auto rounded-xl border border-slate-200">
+                  <table className="w-full text-left text-[11px]">
+                    <thead className="bg-slate-50 text-[10px] font-bold text-slate-600 uppercase tracking-wider border-b border-slate-200">
+                      <tr>
+                        <th className="py-1.5 px-2.5 w-10 text-center">#</th>
+                        <th className="py-1.5 px-3">Payment Mode</th>
+                        <th className="py-1.5 px-3 text-right">Amount (₹)</th>
+                        <th className="py-1.5 px-3">Paid On</th>
+                        <th className="py-1.5 px-3">Sequence Number</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {[...appointment.payments]
+                        .sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0))
+                        .map((p, idx) => (
+                          <tr key={p.id || idx}>
+                            <td className="py-1.5 px-2.5 text-center font-mono text-slate-500">{idx + 1}</td>
+                            <td className="py-1.5 px-3 font-semibold text-slate-800 uppercase">
+                              {p.payment_mode || 'Cash'}
+                            </td>
+                            <td className="py-1.5 px-3 text-right font-mono font-bold text-emerald-700">
+                              ₹{Number(p.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            </td>
+                            <td className="py-1.5 px-3 font-mono text-slate-700">
+                              {p.payment_date
+                                ? new Date(p.payment_date).toLocaleDateString('en-GB', {
+                                    day: '2-digit',
+                                    month: '2-digit',
+                                    year: 'numeric',
+                                  })
+                                : '—'}
+                            </td>
+                            <td className="py-1.5 px-3 font-mono font-semibold text-slate-800">
+                              {p.receipt_number || '—'}
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
 
             {/* 6. AUTHENTICATION & FOOTER */}
             <div className="pt-3.5 border-t border-dashed border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4 text-[10px] text-slate-400">

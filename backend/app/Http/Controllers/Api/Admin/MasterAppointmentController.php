@@ -17,6 +17,7 @@ use App\Models\SalesMember;
 use App\Models\Service;
 use App\Models\ServiceCategory;
 use App\Models\Staff;
+use App\Models\SystemSetting;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -147,26 +148,7 @@ class MasterAppointmentController extends Controller
 
             // Self-heal BEFORE assigning non-DB virtual attributes so saveQuietly() never includes them
             if ($packageServices->isNotEmpty() || $sessions->isNotEmpty() || $products->isNotEmpty()) {
-                $serviceFee = $packageServices->isNotEmpty()
-                    ? (float) $packageServices->sum(fn ($ps) => (float) ($ps->service_fee ?? 0))
-                        + (float) $sessions->whereNull('master_appointment_service_id')->reduce(function ($sum, $s) {
-                            $price = $s->consultation_fee ?? $s->service?->price ?? $s->payment_amount ?? 0;
-
-                            return $sum + (float) $price;
-                        }, 0.0)
-                    : (float) $sessions->reduce(function ($sum, $s) {
-                        $price = $s->consultation_fee ?? $s->service?->price ?? $s->payment_amount ?? 0;
-
-                        return $sum + (float) $price;
-                    }, 0.0);
-                $productFee = $products->reduce(function ($sum, $p) {
-                    return $sum + (float) ($p->total_price ?? 0);
-                }, 0.0);
-                $computedFee = $serviceFee + $productFee;
-                if ($computedFee > 0 && abs((float) $appt->appointment_fees - $computedFee) > 0.001) {
-                    $appt->appointment_fees = $computedFee;
-                    $appt->saveQuietly();
-                }
+                $appt->recalculateFees();
             }
 
             $appt->total_sessions_count = $sessions->count();
@@ -185,23 +167,31 @@ class MasterAppointmentController extends Controller
 
             $activeSessionsCount = $sessions->where('status', '!=', AppointmentSession::STATUS_CANCELLED)->count();
             if ($packageServices->isNotEmpty()) {
-                $totalPurchasedSlots = (int) $packageServices->sum(fn ($ps) => max(1, (int) ($ps->slots ?? 1)));
-                $scheduledPackageSlots = (int) $packageServices->sum(function ($ps) use ($sessions) {
-                    $psTotal = max(1, (int) ($ps->slots ?? 1));
-                    $activeForPs = $sessions
+                $totalPurchasedQty = (int) $packageServices->sum(fn ($ps) => $ps->resolveQuantity());
+                $scheduledPackageQty = (int) $packageServices->sum(function ($ps) use ($sessions) {
+                    $psTotal = $ps->resolveQuantity();
+                    $slotsPerUnit = max(1, (int) ($ps->service?->slots ?? 1));
+                    $completedForPs = $sessions
                         ->where('master_appointment_service_id', $ps->id)
-                        ->where('status', '!=', AppointmentSession::STATUS_CANCELLED);
+                        ->where('status', AppointmentSession::STATUS_COMPLETED);
 
-                    return min($psTotal, $ps->scheduledSlotsCount($activeForPs));
+                    if ($slotsPerUnit > 1) {
+                        $usedSlots = (int) $completedForPs->sum(fn ($s) => max(1, (int) ($s->slots_used ?? 1)));
+                        return min($psTotal, intdiv($usedSlots, $slotsPerUnit));
+                    }
+
+                    $completedQty = (int) $completedForPs->sum(fn ($s) => max(1, (int) ($s->quantity_used ?? 1)));
+
+                    return min($psTotal, $completedQty);
                 });
                 $closedSessionsCount = $appt->completed_sessions_count + $appt->cancelled_sessions_count;
-                $appt->total_purchased_slots = $totalPurchasedSlots;
-                $appt->scheduled_slots_count = $scheduledPackageSlots;
-                $appt->remaining_slots_count = max(0, $totalPurchasedSlots - $scheduledPackageSlots);
+                $appt->total_purchased_slots = $totalPurchasedQty;
+                $appt->scheduled_slots_count = $scheduledPackageQty;
+                $appt->remaining_slots_count = max(0, $totalPurchasedQty - $scheduledPackageQty);
                 $appt->is_running_package = $sessions->isEmpty()
                     || $appt->pending_sessions_count > 0
                     || $appt->in_progress_sessions_count > 0
-                    || $totalPurchasedSlots > $closedSessionsCount;
+                    || $totalPurchasedQty > $closedSessionsCount;
             } else {
                 $appt->total_purchased_slots = $sessions->count();
                 $appt->scheduled_slots_count = $activeSessionsCount;
@@ -298,12 +288,15 @@ class MasterAppointmentController extends Controller
             $totalRevenue = (float) (clone $masterQuery)->sum('appointment_fees');
         }
 
-        $totalPurchasedSlots = (int) MasterAppointmentService::whereIn('master_appointment_id', (clone $masterQuery)->select('id'))->sum('slots');
+        $pkgServiceRows = MasterAppointmentService::with('service:id,slots')
+            ->whereIn('master_appointment_id', (clone $masterQuery)->select('id'))
+            ->get();
+        $totalPurchasedSlots = (int) $pkgServiceRows->sum(fn (MasterAppointmentService $ps) => $ps->resolveQuantity());
         $scheduledPackageSlots = (int) (clone $sessionsQuery)
-            ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
-            ->with(['packageService', 'service'])
+            ->whereNotNull('master_appointment_service_id')
+            ->where('status', AppointmentSession::STATUS_COMPLETED)
             ->get()
-            ->sum(fn (AppointmentSession $s) => $s->resolveSlotsConsumed());
+            ->sum(fn (AppointmentSession $s) => max(1, (int) ($s->quantity_used ?? 1)));
         $remainingPackageSlots = max(0, $totalPurchasedSlots - $scheduledPackageSlots);
 
         return response()->json([
@@ -323,6 +316,9 @@ class MasterAppointmentController extends Controller
                 'total_purchased_slots' => $totalPurchasedSlots,
                 'scheduled_slots' => $scheduledPackageSlots,
                 'remaining_slots' => $remainingPackageSlots,
+                'total_quantities' => $totalPurchasedSlots,
+                'used_quantities' => $scheduledPackageSlots,
+                'pending_quantities' => $remainingPackageSlots,
             ],
         ]);
     }
@@ -386,6 +382,38 @@ class MasterAppointmentController extends Controller
             ->orderBy('product_name')
             ->get();
 
+        $consumableFillersQuery = InventoryProduct::where('status', 'active')
+            ->whereHas('category', function ($q) {
+                $q->where('product_type', 'Consumables Fillers')
+                    ->orWhere('name', 'like', '%filler%')
+                    ->orWhere('slug', 'like', '%filler%');
+            })
+            ->with([
+                'category:id,name,slug,product_type',
+                'brand:id,name',
+            ]);
+        if ($clinicId) {
+            $consumableFillersQuery->where(function ($q) use ($clinicId) {
+                $q->where('clinic_id', $clinicId)->orWhereNull('clinic_id');
+            });
+        }
+        $consumableFillers = $consumableFillersQuery
+            ->orderBy('product_name')
+            ->get([
+                'id',
+                'clinic_id',
+                'category_id',
+                'brand_id',
+                'product_name',
+                'business_unit',
+                'product_unit',
+                'quantity',
+                'buy_price',
+                'mrp',
+                'selling_price',
+                'product_type',
+            ]);
+
         $servicesTree = ServiceCategory::categories()
             ->where('status', 'active')
             ->with([
@@ -416,8 +444,10 @@ class MasterAppointmentController extends Controller
                 'sales_teams' => $salesMembers,
                 'staff' => $staff,
                 'inventory_products' => $inventoryProducts,
+                'consumable_fillers' => $consumableFillers,
                 'services_tree' => $servicesTree,
                 'clinics' => $clinics,
+                'service_gst_percentage' => SystemSetting::getServiceGstPercentage(),
             ],
         ]);
     }
@@ -439,6 +469,12 @@ class MasterAppointmentController extends Controller
                 $request->merge(['package_services' => $decodedPackageServices]);
             }
         }
+        if (is_string($request->input('consumable_fillers'))) {
+            $decodedFillers = json_decode($request->input('consumable_fillers'), true);
+            if (is_array($decodedFillers)) {
+                $request->merge(['consumable_fillers' => $decodedFillers]);
+            }
+        }
 
         $bookingType = $request->input('booking_type', 'appointment');
         if (! in_array($bookingType, ['appointment', 'counselling'], true)) {
@@ -453,14 +489,28 @@ class MasterAppointmentController extends Controller
             'sales_team_id' => ['nullable', 'exists:sales_members,id'],
             'sales_commission' => ['nullable', 'numeric', 'min:0'],
             'appointment_fees' => ['required', 'numeric', 'min:0'],
+            'subtotal_amount' => ['nullable', 'numeric', 'min:0'],
+            'gst_amount' => ['nullable', 'numeric', 'min:0'],
+            'is_custom_pricing' => ['nullable', 'boolean'],
+            'apply_gst' => ['nullable', 'boolean'],
+            'gst_percentage' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'notes' => ['nullable', 'string', 'max:5000'],
-            'package_services' => ['required_without:sessions', 'array', 'min:1'],
+            'package_services' => ['required_without_all:sessions,consumable_fillers', 'array', 'min:1'],
             'package_services.*.service_id' => ['required', 'exists:services,id'],
+            'package_services.*.quantity' => ['nullable', 'integer', 'min:1'],
             'package_services.*.slots' => ['nullable', 'integer', 'min:1'],
+            'package_services.*.unit_price' => ['nullable', 'numeric', 'min:0'],
+            'package_services.*.discount' => ['nullable', 'numeric', 'min:0'],
             'package_services.*.service_fee' => ['required', 'numeric', 'min:0'],
             'package_services.*.staff_id' => ['required', 'exists:staff,id'],
             'package_services.*.treatment_details' => ['nullable', 'string', 'max:5000'],
-            'sessions' => ['required_without:package_services', 'array', 'min:1'],
+            'consumable_fillers' => ['nullable', 'array'],
+            'consumable_fillers.*.product_id' => ['required', 'integer', 'exists:inventory_products,id'],
+            'consumable_fillers.*.quantity' => ['required', 'integer', 'min:1'],
+            'consumable_fillers.*.unit_price' => ['nullable', 'numeric', 'min:0'],
+            'consumable_fillers.*.discount' => ['nullable', 'numeric', 'min:0'],
+            'consumable_fillers.*.notes' => ['nullable', 'string', 'max:500'],
+            'sessions' => ['required_without_all:package_services,consumable_fillers', 'array', 'min:1'],
             'sessions.*.service_id' => [$isCounselling ? 'nullable' : 'required', 'exists:services,id'],
             'sessions.*.consultation_fee' => ['required', 'numeric', 'min:0'],
             'sessions.*.treatment_details' => [$isCounselling ? 'required' : 'nullable', 'string', 'max:5000'],
@@ -572,8 +622,24 @@ class MasterAppointmentController extends Controller
             }
         }
 
-        $masterAppointment = DB::transaction(function () use ($validated, $request, $imagePath, $clinicId, $bookingType, $apptDate) {
+        $shouldApplyGst = $request->boolean('apply_gst') || $request->has('gst_percentage');
+        $effectiveGstPct = $shouldApplyGst
+            ? ($request->filled('gst_percentage') && ! $request->boolean('apply_gst')
+                ? round(max(0.0, min(100.0, (float) $validated['gst_percentage'])), 2)
+                : SystemSetting::getServiceGstPercentage())
+            : 0.0;
+
+        $masterAppointment = DB::transaction(function () use ($validated, $request, $imagePath, $clinicId, $bookingType, $apptDate, $effectiveGstPct) {
             $appointmentNumber = MasterAppointment::generateUniqueNumber($apptDate, $bookingType);
+
+            $isCustomPricing = ! empty($validated['is_custom_pricing']);
+            $finalAppointmentFees = round((float) $validated['appointment_fees'], 2);
+            $finalSubtotalAmount = isset($validated['subtotal_amount']) && $validated['subtotal_amount'] !== ''
+                ? round((float) $validated['subtotal_amount'], 2)
+                : $finalAppointmentFees;
+            $finalGstAmount = isset($validated['gst_amount']) && $validated['gst_amount'] !== ''
+                ? round((float) $validated['gst_amount'], 2)
+                : round(max(0.0, $finalAppointmentFees - $finalSubtotalAmount), 2);
 
             $master = MasterAppointment::create([
                 'clinic_id' => $clinicId,
@@ -583,7 +649,11 @@ class MasterAppointmentController extends Controller
                 'appointment_date' => $apptDate,
                 'sales_team_id' => $validated['sales_team_id'] ?? null,
                 'sales_commission' => $validated['sales_commission'] ?? 0.00,
-                'appointment_fees' => $validated['appointment_fees'],
+                'appointment_fees' => $finalAppointmentFees,
+                'subtotal_amount' => $finalSubtotalAmount,
+                'gst_percentage' => $effectiveGstPct,
+                'gst_amount' => $finalGstAmount,
+                'is_custom_pricing' => $isCustomPricing,
                 'notes' => $validated['notes'] ?? null,
                 'image' => $imagePath,
                 'admin_id' => $request->user()?->id,
@@ -591,19 +661,93 @@ class MasterAppointmentController extends Controller
 
             foreach (($validated['package_services'] ?? []) as $psData) {
                 $serviceModel = Service::find($psData['service_id']);
-                $slotsCount = max(1, (int) ($psData['slots'] ?? $serviceModel?->slots ?? 1));
+                $qtyCount = max(1, (int) ($psData['quantity'] ?? $psData['slots'] ?? 1));
+                $slotsCount = max(1, (int) ($psData['quantity'] ?? $psData['slots'] ?? $serviceModel?->slots ?? 1));
                 $serviceFee = (float) ($psData['service_fee'] ?? $serviceModel?->price ?? 0);
+                $unitPrice = isset($psData['unit_price']) && $psData['unit_price'] !== ''
+                    ? round((float) $psData['unit_price'], 2)
+                    : round($serviceFee / $qtyCount, 2);
+                $discount = isset($psData['discount']) && $psData['discount'] !== ''
+                    ? max(0.0, round((float) $psData['discount'], 2))
+                    : 0.0;
                 $perSlotFee = round($serviceFee / $slotsCount, 2);
 
                 MasterAppointmentService::create([
                     'master_appointment_id' => $master->id,
                     'service_id' => $psData['service_id'],
                     'staff_id' => $psData['staff_id'],
+                    'quantity' => $qtyCount,
                     'slots' => $slotsCount,
+                    'unit_price' => $unitPrice,
+                    'discount' => $discount,
                     'service_fee' => $serviceFee,
                     'per_slot_fee' => $perSlotFee,
                     'treatment_details' => ! empty(trim((string) ($psData['treatment_details'] ?? '')))
                         ? trim((string) $psData['treatment_details'])
+                        : null,
+                ]);
+            }
+
+            foreach (($validated['consumable_fillers'] ?? []) as $cfData) {
+                $qty = (int) $cfData['quantity'];
+                $product = InventoryProduct::where('id', $cfData['product_id'])
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($clinicId && ! empty($product->clinic_id) && (int) $product->clinic_id !== (int) $clinicId) {
+                    throw ValidationException::withMessages([
+                        'consumable_fillers' => ["Product '{$product->product_name}' does not belong to your assigned clinic."],
+                    ]);
+                }
+
+                $available = (int) ($product->quantity ?? 0);
+                if ($qty > $available) {
+                    throw ValidationException::withMessages([
+                        'consumable_fillers' => ["Insufficient stock for '{$product->product_name}'. Available: {$available}, Requested: {$qty}."],
+                    ]);
+                }
+
+                $unitPrice = isset($cfData['unit_price']) && $cfData['unit_price'] !== ''
+                    ? round((float) $cfData['unit_price'], 2)
+                    : round((float) ($product->mrp ?? $product->selling_price ?? $product->buy_price ?? 0), 2);
+                $discount = isset($cfData['discount']) && $cfData['discount'] !== ''
+                    ? max(0.0, round((float) $cfData['discount'], 2))
+                    : 0.0;
+                $grossPrice = round($unitPrice * $qty, 2);
+                $totalPrice = round(max(0.0, $grossPrice - min($discount, $grossPrice)), 2);
+
+                $product->decrement('quantity', $qty);
+                if (! $product->is_used) {
+                    $product->is_used = true;
+                    $product->saveQuietly();
+                }
+
+                InventoryStockLog::create([
+                    'product_id' => $product->id,
+                    'vendor_id' => null,
+                    'admin_id' => $request->user()?->id,
+                    'customer_id' => $validated['customer_id'],
+                    'quantity' => -$qty,
+                    'business_unit' => $product->business_unit ?? 'Piece',
+                    'buy_price' => $product->buy_price,
+                    'mrp' => $unitPrice,
+                    'average_price' => $product->average_price,
+                    'type' => 'issue',
+                    'notes' => "Consumable filler added to Package #{$master->appointment_number}",
+                ]);
+
+                AppointmentProduct::create([
+                    'master_appointment_id' => $master->id,
+                    'inventory_product_id' => $product->id,
+                    'product_name' => $product->product_name,
+                    'business_unit' => $product->business_unit ?? 'Piece',
+                    'quantity' => $qty,
+                    'unit_price' => $unitPrice,
+                    'total_price' => $totalPrice,
+                    'paid_amount' => 0,
+                    'admin_id' => $request->user()?->id,
+                    'notes' => ! empty(trim((string) ($cfData['notes'] ?? '')))
+                        ? trim((string) $cfData['notes'])
                         : null,
                 ]);
             }
@@ -655,13 +799,16 @@ class MasterAppointmentController extends Controller
                 ]);
             }
 
-            $master->recalculateFees();
+            if (! $master->is_custom_pricing) {
+                $master->recalculateFees();
+            }
 
             return $master->load([
                 'customer:id,name,mobile,email',
                 'salesTeam:id,sales_code,name,department',
                 'packageServices.staff:id,staff_code,name,department',
                 'packageServices.service.category.parent',
+                'products',
                 'sessions.staff:id,staff_code,name,department',
                 'sessions.executedBy:id,staff_code,name,department',
                 'sessions.inventoryProduct:id,product_name',
@@ -722,25 +869,8 @@ class MasterAppointmentController extends Controller
         }
 
         if ($master->packageServices->isNotEmpty() || $master->sessions->isNotEmpty() || $master->products->isNotEmpty()) {
-            $serviceFee = $master->packageServices->isNotEmpty()
-                ? (float) $master->packageServices->sum(fn ($ps) => (float) ($ps->service_fee ?? 0))
-                    + (float) $master->sessions->whereNull('master_appointment_service_id')->reduce(function ($sum, $s) {
-                        $price = $s->consultation_fee ?? $s->service?->price ?? $s->payment_amount ?? 0;
-
-                        return $sum + (float) $price;
-                    }, 0.0)
-                : (float) $master->sessions->reduce(function ($sum, $s) {
-                    $price = $s->consultation_fee ?? $s->service?->price ?? $s->payment_amount ?? 0;
-
-                    return $sum + (float) $price;
-                }, 0.0);
-            $productFee = $master->products->reduce(function ($sum, $p) {
-                return $sum + (float) ($p->total_price ?? 0);
-            }, 0.0);
-            $computedFee = $serviceFee + $productFee;
-            if ($computedFee > 0 && abs((float) $master->appointment_fees - $computedFee) > 0.001) {
-                $master->appointment_fees = $computedFee;
-                $master->saveQuietly();
+            if (! $master->is_custom_pricing) {
+                $master->recalculateFees();
             }
         }
 
@@ -869,7 +999,9 @@ class MasterAppointmentController extends Controller
         }
 
         if ($master->packageServices->isNotEmpty() || $master->sessions->isNotEmpty() || $master->products->isNotEmpty()) {
-            $master->recalculateFees();
+            if (! $master->is_custom_pricing) {
+                $master->recalculateFees();
+            }
         }
 
         $admin = $request->user();

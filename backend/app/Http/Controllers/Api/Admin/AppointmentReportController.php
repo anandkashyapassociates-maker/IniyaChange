@@ -316,7 +316,8 @@ class AppointmentReportController extends Controller
             'executedBy:id,staff_code,name,department,designation,mobile',
             'service:id,service_category_id,name,price,slots,per_slot_price',
             'service.category:id,name',
-            'packageService:id,slots,service_fee,per_slot_fee',
+            'packageService:id,service_id,quantity,slots,service_fee,per_slot_fee',
+            'packageService.service:id,name,slots',
             'inventoryProduct:id,product_name,business_unit',
         ]);
 
@@ -454,32 +455,51 @@ class AppointmentReportController extends Controller
 
         $totalSlotsSum = 0;
         $completedSlotsSum = 0;
+        $totalQtySum = 0;
+        $completedQtySum = 0;
+        $seenPkgIds = [];
         foreach ($allFilteredSessions as $fs) {
             $pkg = $fs->packageService;
             $svc = $fs->service;
-            $sTotal = max(1, (int) ($pkg?->slots ?? $svc?->slots ?? $fs->slot_number ?? 1));
-            $perSlot = $pkg?->per_slot_fee !== null
-                ? (float) $pkg->per_slot_fee
-                : ($svc?->per_slot_price !== null ? (float) $svc->per_slot_price : 0.0);
-            $fee = (float) ($fs->consultation_fee ?? 0);
-            $sDone = $fs->status === AppointmentSession::STATUS_COMPLETED
-                ? min(
-                    $sTotal,
-                    $perSlot > 0 && $fee > $perSlot
-                        ? max(1, (int) round($fee / $perSlot))
-                        : max(1, (int) ($fs->slot_number ?? 1))
-                )
-                : 0;
-            $totalSlotsSum += $sTotal;
-            $completedSlotsSum += $sDone;
+            $slotsPerUnit = max(1, (int) ($pkg?->service?->slots ?? $svc?->slots ?? 1));
+            if ($pkg) {
+                $qTotal = $pkg->resolveQuantity();
+                $sTotal = $qTotal * $slotsPerUnit;
+                if (! isset($seenPkgIds[$pkg->id])) {
+                    $seenPkgIds[$pkg->id] = true;
+                    $totalQtySum += $qTotal;
+                    $totalSlotsSum += $sTotal;
+                }
+            } else {
+                $qTotal = 1;
+                $sTotal = $slotsPerUnit;
+                $totalQtySum += $qTotal;
+                $totalSlotsSum += $sTotal;
+            }
+
+            if ($fs->status === AppointmentSession::STATUS_COMPLETED) {
+                if ($slotsPerUnit > 1) {
+                    $sDone = max(1, (int) ($fs->slots_used ?? 1));
+                    $qDone = (int) ($fs->quantity_used ?? intdiv($sDone, $slotsPerUnit));
+                } else {
+                    $qDone = max(1, (int) ($fs->quantity_used ?? 1));
+                    $sDone = $qDone;
+                }
+                $completedSlotsSum += $sDone;
+                $completedQtySum += $qDone;
+            }
         }
         $dueSlotsSum = max(0, $totalSlotsSum - $completedSlotsSum);
+        $dueQtySum = max(0, $totalQtySum - $completedQtySum);
 
         $summary = [
             'total_sessions' => (int) ($summaryStats->total_sessions ?? 0),
             'total_slots' => $totalSlotsSum,
             'completed_slots' => $completedSlotsSum,
             'due_slots' => $dueSlotsSum,
+            'total_quantities' => $totalQtySum,
+            'completed_quantities' => $completedQtySum,
+            'due_quantities' => $dueQtySum,
             'total_fees' => $totalPackageFees,
             'completed_sessions' => (int) ($summaryStats->completed_sessions ?? 0),
             'in_progress_sessions' => (int) ($summaryStats->in_progress_sessions ?? 0),
@@ -599,9 +619,9 @@ class AppointmentReportController extends Controller
         $query = MasterAppointment::with([
             'clinic:id,clinic_code,name,branch_name,location,city',
             'customer:id,name,mobile,email,gender,age',
-            'packageServices:id,master_appointment_id,service_id,slots,service_fee,per_slot_fee',
-            'packageServices.service:id,name',
-            'sessions:id,master_appointment_id,master_appointment_service_id,service_id,staff_id,slot_number,consultation_fee,payment_amount,status',
+            'packageServices:id,master_appointment_id,service_id,quantity,slots,unit_price,discount,service_fee,per_slot_fee',
+            'packageServices.service:id,name,slots',
+            'sessions:id,master_appointment_id,master_appointment_service_id,service_id,staff_id,slot_number,quantity_used,slots_used,consultation_fee,payment_amount,status',
             'sessions.service:id,name,slots,per_slot_price',
             'sessions.staff:id,staff_code,name,department',
             'payments:id,master_appointment_id,amount,service_amount,product_amount,service_discount,product_discount,payment_date,payment_mode',
@@ -669,53 +689,66 @@ class AppointmentReportController extends Controller
                 $paymentStatus = 'unpaid';
             }
 
-            // Slots & package progress calculation
-            $totalSlots = 0;
-            $completedSlots = 0;
+            // Quantity & package progress calculation
+            $totalQty = 0;
+            $completedQty = 0;
             $servicesSummary = [];
 
             if ($pkgServices->isNotEmpty()) {
                 foreach ($pkgServices as $ps) {
-                    $psTotal = max(1, (int) ($ps->slots ?? 1));
-                    $psSessions = $sessions->where('master_appointment_service_id', $ps->id)->where('status', '!=', AppointmentSession::STATUS_CANCELLED);
-                    $perSlot = $ps->per_slot_fee !== null ? (float) $ps->per_slot_fee : ($psTotal > 0 ? (float) $ps->service_fee / $psTotal : 0.0);
-                    $psDone = 0;
-                    foreach ($psSessions->where('status', AppointmentSession::STATUS_COMPLETED) as $cs) {
-                        $fee = (float) ($cs->consultation_fee ?? 0);
-                        $psDone += $perSlot > 0 && $fee > $perSlot ? max(1, (int) round($fee / $perSlot)) : 1;
+                    $psTotalQty = $ps->resolveQuantity();
+                    $slotsPerUnit = max(1, (int) ($ps->service?->slots ?? 1));
+                    $psCompleted = $sessions
+                        ->where('master_appointment_service_id', $ps->id)
+                        ->where('status', AppointmentSession::STATUS_COMPLETED);
+
+                    if ($slotsPerUnit > 1) {
+                        $usedSlotsPool = (int) $psCompleted->sum(fn ($cs) => max(1, (int) ($cs->slots_used ?? 1)));
+                        $totalSlotsPool = $psTotalQty * $slotsPerUnit;
+                        $psDoneQty = min($psTotalQty, intdiv($usedSlotsPool, $slotsPerUnit));
+                        $isFullyDone = $usedSlotsPool >= $totalSlotsPool;
+                    } else {
+                        $psDoneQty = min($psTotalQty, (int) $psCompleted->sum(fn ($cs) => max(1, (int) ($cs->quantity_used ?? 1))));
+                        $usedSlotsPool = $psDoneQty;
+                        $totalSlotsPool = $psTotalQty;
+                        $isFullyDone = $psDoneQty >= $psTotalQty;
                     }
-                    $psDone = min($psTotal, $psDone);
-                    $totalSlots += $psTotal;
-                    $completedSlots += $psDone;
+
+                    $totalQty += $psTotalQty;
+                    $completedQty += $psDoneQty;
                     $servicesSummary[] = [
                         'name' => $ps->service?->name ?? 'Service',
-                        'total_slots' => $psTotal,
-                        'completed_slots' => $psDone,
+                        'total_slots' => $psTotalQty,
+                        'completed_slots' => $psDoneQty,
+                        'slots_per_unit' => $slotsPerUnit,
+                        'total_slots_pool' => $totalSlotsPool,
+                        'used_slots_pool' => min($totalSlotsPool, $usedSlotsPool),
+                        'is_fully_done' => $isFullyDone,
                     ];
                 }
             } else {
                 foreach ($sessions as $s) {
-                    $sTotal = max(1, (int) ($s->service?->slots ?? $s->slot_number ?? 1));
-                    $sDone = $s->status === AppointmentSession::STATUS_COMPLETED ? $sTotal : 0;
-                    $totalSlots += $sTotal;
-                    $completedSlots += $sDone;
+                    $sTotal = 1;
+                    $sDone = $s->status === AppointmentSession::STATUS_COMPLETED ? max(1, (int) ($s->quantity_used ?? 1)) : 0;
+                    $totalQty += $sTotal;
+                    $completedQty += min($sTotal, $sDone);
                     $servicesSummary[] = [
                         'name' => $s->service?->name ?? 'Service',
                         'total_slots' => $sTotal,
-                        'completed_slots' => $sDone,
+                        'completed_slots' => min($sTotal, $sDone),
                     ];
                 }
             }
 
-            $dueSlots = max(0, $totalSlots - $completedSlots);
+            $dueQty = max(0, $totalQty - $completedQty);
             $hasInProgress = $sessions->contains('status', AppointmentSession::STATUS_IN_PROGRESS);
             $allCancelled = $sessions->isNotEmpty() && $sessions->every(fn ($s) => $s->status === AppointmentSession::STATUS_CANCELLED);
 
-            if ($totalSlots > 0 && $completedSlots >= $totalSlots) {
+            if ($totalQty > 0 && $completedQty >= $totalQty) {
                 $packageStatus = 'completed';
             } elseif ($allCancelled) {
                 $packageStatus = 'cancelled';
-            } elseif ($hasInProgress || $completedSlots > 0) {
+            } elseif ($hasInProgress || $completedQty > 0 || $sessions->contains('status', AppointmentSession::STATUS_COMPLETED)) {
                 $packageStatus = 'in_progress';
             } else {
                 $packageStatus = 'pending';
@@ -728,9 +761,12 @@ class AppointmentReportController extends Controller
                 'clinic' => $master->clinic,
                 'customer' => $master->customer,
                 'services_summary' => $servicesSummary,
-                'total_slots' => $totalSlots,
-                'completed_slots' => $completedSlots,
-                'due_slots' => $dueSlots,
+                'total_slots' => $totalQty,
+                'completed_slots' => $completedQty,
+                'due_slots' => $dueQty,
+                'total_quantities' => $totalQty,
+                'completed_quantities' => $completedQty,
+                'due_quantities' => $dueQty,
                 'package_amount' => $packageAmount,
                 'received_amount' => $receivedAmount,
                 'discount_amount' => $discountAmount,

@@ -101,6 +101,8 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
 
   // Form State inside Modal
   const [modalStatus, setModalStatus] = useState('completed');
+  const [quantityUsed, setQuantityUsed] = useState('1');
+  const [slotsUsed, setSlotsUsed] = useState('1');
   const [paymentNotes, setPaymentNotes] = useState('');
 
   const fetchDetails = useCallback(async () => {
@@ -186,6 +188,27 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
       );
       if (activeSlotVal > 0) {
         payload.slot_number = activeSlotVal;
+      }
+
+      if (modalStatus === 'completed') {
+        if (slotCtx.slotsPerUnit > 1) {
+          const sUsed = Math.min(
+            Math.max(1, slotCtx.balanceSlotsPool),
+            Math.max(1, parseInt(slotsUsed || '1', 10) || 1)
+          );
+          const qUsed =
+            Math.floor((slotCtx.usedSlotsPool + sUsed) / slotCtx.slotsPerUnit) -
+            Math.floor(slotCtx.usedSlotsPool / slotCtx.slotsPerUnit);
+          payload.slots_used = sUsed;
+          payload.quantity_used = Math.max(0, qUsed);
+        } else {
+          const qUsed = Math.min(
+            Math.max(1, slotCtx.balanceSlots),
+            Math.max(1, parseInt(quantityUsed || '1', 10) || 1)
+          );
+          payload.quantity_used = qUsed;
+          payload.slots_used = qUsed;
+        }
       }
 
       if (paymentNotes && paymentNotes.trim()) {
@@ -594,210 +617,13 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
         </div>
       </div>
 
-      {/* Consumables Fillers Product Usage (Searchable - hidden for Counselling Consultation) */}
-      {!isCounselling && (
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-4">
-          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-            <div className="flex items-center gap-2">
-              <Package className="w-4 h-4 text-indigo-600" />
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                Use Consumables Fillers Product
-              </h3>
-            </div>
-            <span className="text-[11px] text-slate-400">
-              Auto-deducts from clinic inventory
-            </span>
-          </div>
-
-          {hideTopStatusButton && session.status !== 'completed' && session.status !== 'cancelled' && (
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-              <div className="md:col-span-7 relative">
-                <label className="text-[11px] font-semibold text-slate-600 block mb-1">
-                  Select Product (Consumables Fillers)
-                </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsProductDropdownOpen((prev) => !prev);
-                    if (consumableProducts.length === 0) {
-                      staffAppointmentService.getConsumableProducts().then((res) => {
-                        if (res?.success && Array.isArray(res.data)) {
-                          setConsumableProducts(res.data);
-                        }
-                      }).catch(() => { });
-                    }
-                  }}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between text-left hover:border-indigo-400 cursor-pointer"
-                >
-                  <span className="truncate font-medium text-slate-800">
-                    {(() => {
-                      const sel = consumableProducts.find((p) => String(p.id) === String(selectedProductId));
-                      return sel ? `${sel.product_name} (Stock: ${sel.quantity} ${sel.business_unit || ''})` : 'Search & select product...';
-                    })()}
-                  </span>
-                  <span className="text-[10px] text-slate-400">▼</span>
-                </button>
-
-                {isProductDropdownOpen && (
-                  <div className="absolute left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl z-30 overflow-hidden">
-                    <div className="p-2 border-b border-slate-100 bg-slate-50">
-                      <input
-                        type="text"
-                        value={productSearch}
-                        onChange={(e) => setProductSearch(e.target.value)}
-                        placeholder="Search product name..."
-                        autoFocus
-                        className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20"
-                      />
-                    </div>
-                    <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
-                      {(() => {
-                        const usedProductIds = new Set(
-                          (Array.isArray(session.used_products) ? session.used_products : []).map((up) => Number(up.product_id))
-                        );
-                        const filteredProducts = consumableProducts.filter(
-                          (p) =>
-                            !usedProductIds.has(Number(p.id)) &&
-                            (!productSearch.trim() || p.product_name.toLowerCase().includes(productSearch.toLowerCase()))
-                        );
-                        if (filteredProducts.length === 0) {
-                          return (
-                            <div className="p-3 text-center text-[11px] text-slate-400">
-                              {consumableProducts.length > 0 && consumableProducts.every((p) => usedProductIds.has(Number(p.id)))
-                                ? 'All available products have already been added.'
-                                : 'No Consumables Fillers products found.'}
-                            </div>
-                          );
-                        }
-                        return filteredProducts.map((p) => (
-                          <button
-                            key={p.id}
-                            type="button"
-                            onClick={() => {
-                              setSelectedProductId(String(p.id));
-                              setIsProductDropdownOpen(false);
-                              setProductSearch('');
-                            }}
-                            className="w-full px-3 py-2 text-left text-xs hover:bg-indigo-50 flex items-center justify-between gap-2 cursor-pointer"
-                          >
-                            <span className="font-medium text-slate-800 truncate">{p.product_name}</span>
-                            <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded shrink-0">
-                              Stock: {p.quantity} {p.business_unit || ''}
-                            </span>
-                          </button>
-                        ));
-                      })()}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="md:col-span-2">
-                <label className="text-[11px] font-semibold text-slate-600 block mb-1">Qty</label>
-                <input
-                  type="number"
-                  min="1"
-                  value={usedQty}
-                  onChange={(e) => setUsedQty(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20"
-                />
-              </div>
-
-              <div className="md:col-span-3">
-                <button
-                  type="button"
-                  disabled={!selectedProductId || isAddingProduct}
-                  onClick={async () => {
-                    if (!selectedProductId) return;
-                    setIsAddingProduct(true);
-                    try {
-                      const res = await staffAppointmentService.addUsedProduct(id, {
-                        product_id: Number(selectedProductId),
-                        quantity: Math.max(1, parseInt(usedQty, 10) || 1),
-                      });
-                      if (res?.success) {
-                        toast.success(res.message || 'Product deducted & recorded.');
-                        setSessionData((prev) => (prev ? { ...prev, used_products: res.used_products } : prev));
-                        setSelectedProductId('');
-                        setUsedQty('1');
-                        const prodRes = await staffAppointmentService.getConsumableProducts();
-                        if (prodRes?.success && Array.isArray(prodRes.data)) {
-                          setConsumableProducts(prodRes.data);
-                        }
-                      }
-                    } catch (err) {
-                      toast.error(err.response?.data?.message || 'Failed to add product.');
-                    } finally {
-                      setIsAddingProduct(false);
-                    }
-                  }}
-                  className="w-full px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {isAddingProduct ? 'Saving...' : '+ Add Product'}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {!hideTopStatusButton && (!Array.isArray(session.used_products) || session.used_products.length === 0) && (
-            <div className="p-3 rounded-xl border border-slate-200/80 bg-slate-50/50 text-xs text-slate-500">
-              No consumable products recorded for this appointment yet.
-            </div>
-          )}
-
-          {Array.isArray(session.used_products) && session.used_products.length > 0 && (
-            <div className="pt-2 border-t border-slate-100 space-y-1.5">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Used Products ({session.used_products.length})
-              </div>
-              <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-slate-50/50 overflow-hidden">
-                {session.used_products.map((up, idx) => (
-                  <div key={idx} className="px-3 py-2 flex items-center justify-between text-xs">
-                    <span className="font-semibold text-slate-800">{up.product_name}</span>
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-[11px] font-bold text-indigo-700">
-                        {up.quantity} {up.unit || 'Unit'}
-                      </span>
-                      {hideTopStatusButton && session.status !== 'completed' && session.status !== 'cancelled' && (
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            try {
-                              const res = await staffAppointmentService.removeUsedProduct(id, idx);
-                              if (res?.success) {
-                                toast.success(res.message || 'Product removed & stock restored.');
-                                setSessionData((prev) => (prev ? { ...prev, used_products: res.used_products } : prev));
-                                const prodRes = await staffAppointmentService.getConsumableProducts();
-                                if (prodRes?.success && Array.isArray(prodRes.data)) {
-                                  setConsumableProducts(prodRes.data);
-                                }
-                              }
-                            } catch (err) {
-                              toast.error(err.response?.data?.message || 'Failed to remove product.');
-                            }
-                          }}
-                          title="Remove & Restore Stock"
-                          className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
       {/* Clinical Treatment & Consumables Allocated */}
       <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-4">
         <div className="flex items-center justify-between pb-2 border-b border-slate-100">
           <div className="flex items-center gap-2">
             <Stethoscope className="w-4 h-4 text-emerald-600" />
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-              Clinical Treatment Details &amp; Allocated Supplies
+              Clinical Treatment Details
             </h3>
           </div>
           <span
@@ -822,48 +648,105 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
         )}
 
         {!isCounselling && (() => {
-          const { totalSlots, usedSlots, balanceSlots, bookedSlot } = getSessionSlotContext(session, appointmentData);
-          const activeSlotVal = isStatusLocked
-            ? Number(session.slot_number || bookedSlot)
-            : Math.min(totalSlots, Math.max(bookedSlot, Number(slotNumber || bookedSlot)));
-          const slotsSelected = Math.max(1, activeSlotVal - bookedSlot + 1);
+          const {
+            totalSlots: totalQty,
+            usedSlots: usedQty,
+            balanceSlots: balanceQty,
+            slotsPerUnit,
+            totalSlotsPool,
+            usedSlotsPool,
+            balanceSlotsPool,
+          } = getSessionSlotContext(session, appointmentData);
+
+          const isMultiSlot = slotsPerUnit > 1;
+          const displaySlotsUsed = isStatusLocked
+            ? Math.max(1, Number(session.slots_used || 1))
+            : isMultiSlot
+              ? Math.min(Math.max(1, balanceSlotsPool), Math.max(1, parseInt(slotsUsed || '1', 10) || 1))
+              : Math.min(Math.max(1, balanceQty), Math.max(1, parseInt(quantityUsed || '1', 10) || 1));
+
+          const displayQtyUsed = isStatusLocked
+            ? Number(session.quantity_used ?? (isMultiSlot ? 0 : 1))
+            : isMultiSlot
+              ? Math.floor((usedSlotsPool + displaySlotsUsed) / slotsPerUnit) - Math.floor(usedSlotsPool / slotsPerUnit)
+              : displaySlotsUsed;
+
           return (
-            <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <span className="text-[10px] uppercase font-bold text-slate-400 block">Service Slot</span>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Total Slots: <strong className="text-slate-800">{totalSlots}</strong> &bull; Used Slots: <strong className="text-slate-800">{usedSlots}</strong> &bull; Balance Slots: <strong className="text-slate-800">{balanceSlots}</strong>
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <label className="text-xs font-semibold text-slate-600">Slot No.</label>
-                {hideTopStatusButton && !isStatusLocked ? (
-                  <>
+            <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Service Quantity */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Service Quantity</span>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Total Qty: <strong className="text-slate-800">{totalQty}</strong> &bull; Completed: <strong className="text-slate-800">{usedQty}</strong> &bull; Balance: <strong className="text-indigo-700">{balanceQty}</strong>
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <label className="text-xs font-semibold text-slate-600">
+                    {isMultiSlot ? 'Qty (Auto)' : 'Qty Used'}
+                  </label>
+                  {hideTopStatusButton && !isStatusLocked && !isMultiSlot ? (
                     <input
                       type="number"
-                      min={bookedSlot}
-                      max={totalSlots}
-                      value={activeSlotVal}
+                      min={1}
+                      max={Math.max(1, balanceQty)}
+                      value={displayQtyUsed}
                       onChange={(e) => {
                         const val = parseInt(e.target.value, 10);
                         if (isNaN(val)) {
-                          setSlotNumber(String(bookedSlot));
+                          setQuantityUsed('1');
                           return;
                         }
-                        const clamped = Math.min(totalSlots, Math.max(bookedSlot, val));
-                        setSlotNumber(String(clamped));
+                        const clamped = Math.min(Math.max(1, balanceQty), Math.max(1, val));
+                        setQuantityUsed(String(clamped));
                       }}
                       className="w-20 px-2.5 py-1.5 text-center text-xs font-bold font-mono bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20"
                     />
-                    <span className="text-[11px] font-medium text-slate-500 whitespace-nowrap">
-                      ({slotsSelected} {slotsSelected === 1 ? 'slot' : 'slots'})
+                  ) : (
+                    <span className="px-3 py-1.5 text-xs font-bold font-mono bg-white border border-slate-200 rounded-lg text-slate-800">
+                      {displayQtyUsed}
                     </span>
-                  </>
-                ) : (
-                  <span className="px-3 py-1.5 text-xs font-bold font-mono bg-white border border-slate-200 rounded-lg text-slate-800">
-                    {slotsSelected > 1 ? `${bookedSlot} - ${activeSlotVal} (${slotsSelected} slots)` : activeSlotVal}
-                  </span>
-                )}
+                  )}
+                </div>
+              </div>
+
+              {/* Service Slots */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 md:border-l md:border-slate-200 md:pl-4">
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Service Slots</span>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    {isMultiSlot ? (
+                      <>Total Pool: <strong className="text-slate-800">{totalSlotsPool}</strong> &bull; Used: <strong className="text-slate-800">{usedSlotsPool}</strong> &bull; Bal: <strong className="text-indigo-700">{balanceSlotsPool}</strong></>
+                    ) : (
+                      <>Slots per Service: <strong className="text-slate-800">1</strong></>
+                    )}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <label className="text-xs font-semibold text-slate-600">Slots Used</label>
+                  {hideTopStatusButton && !isStatusLocked && isMultiSlot ? (
+                    <input
+                      type="number"
+                      min={1}
+                      max={Math.max(1, balanceSlotsPool)}
+                      value={displaySlotsUsed}
+                      onChange={(e) => {
+                        const val = parseInt(e.target.value, 10);
+                        if (isNaN(val)) {
+                          setSlotsUsed('1');
+                          return;
+                        }
+                        const clamped = Math.min(Math.max(1, balanceSlotsPool), Math.max(1, val));
+                        setSlotsUsed(String(clamped));
+                      }}
+                      className="w-20 px-2.5 py-1.5 text-center text-xs font-bold font-mono bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                  ) : (
+                    <span className="px-3 py-1.5 text-xs font-bold font-mono bg-slate-100 border border-slate-200 rounded-lg text-slate-800">
+                      {displaySlotsUsed}
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
           );
@@ -926,7 +809,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                 <tr className="bg-slate-50/80 text-slate-500 border-b border-slate-200/80 uppercase font-semibold text-[10px] tracking-wider">
                   <th className="py-2.5 px-3">Counselling #</th>
                   <th className="py-2.5 px-3">Counselling / Topic</th>
-                  <th className="py-2.5 px-3 text-right">Fee (₹)</th>
+                  <th className="py-2.5 px-3 text-right">Fee (â‚¹)</th>
                   {!isStaff && <th className="py-2.5 px-3 text-center">Commission</th>}
                 </tr>
               </thead>
@@ -948,7 +831,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                           {s.treatment_details || s.service?.name || 'Counselling Consultation'}
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900">
-                          ₹{fee.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          â‚¹{fee.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
                         {!isStaff && (
                           <td className="py-2.5 px-3 text-center">
@@ -1153,7 +1036,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
               </strong>
               {isStatusLocked && (
                 <span className="text-slate-400 ml-1.5 font-medium">
-                  (Finalized • Cannot be modified)
+                  (Finalized â€¢ Cannot be modified)
                 </span>
               )}
             </p>
@@ -1194,7 +1077,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                     {isCounselling ? 'Update Counselling Status' : 'Update Service Status'}
                   </h3>
                   <p className="text-[11px] text-slate-400">
-                    {isCounselling ? `Counselling #${session.session_number}` : `Service #${session.session_number}`} • {master.appointment_number} • {customer.name || 'Patient'}
+                    {isCounselling ? `Counselling #${session.session_number}` : `Service #${session.session_number}`} â€¢ {master.appointment_number} â€¢ {customer.name || 'Patient'}
                   </p>
                 </div>
               </div>
@@ -1277,6 +1160,97 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                   </div>
                 )}
               </div>
+
+              {/* Quantity & Slots Used when Closing (Completed) */}
+              {modalStatus === 'completed' && (() => {
+                const {
+                  balanceSlots: balanceQty,
+                  slotsPerUnit,
+                  usedSlotsPool,
+                  balanceSlotsPool,
+                } = getSessionSlotContext(session, appointmentData);
+                const isMultiSlot = slotsPerUnit > 1;
+                const currentSlotsUsed = isMultiSlot
+                  ? Math.min(Math.max(1, balanceSlotsPool), Math.max(1, parseInt(slotsUsed || '1', 10) || 1))
+                  : Math.min(Math.max(1, balanceQty), Math.max(1, parseInt(quantityUsed || '1', 10) || 1));
+                const autoQtyUsed = isMultiSlot
+                  ? Math.floor((usedSlotsPool + currentSlotsUsed) / slotsPerUnit) - Math.floor(usedSlotsPool / slotsPerUnit)
+                  : currentSlotsUsed;
+
+                return (
+                  <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-teal-50/50 border border-teal-200/80">
+                    {isMultiSlot ? (
+                      <>
+                        <div>
+                          <label className="text-[11px] font-bold uppercase tracking-wider text-teal-800 block mb-1">
+                            Slots Used (Bal: {balanceSlotsPool})
+                          </label>
+                          <input
+                            type="number"
+                            min="1"
+                            max={Math.max(1, balanceSlotsPool)}
+                            value={slotsUsed}
+                            onChange={(e) => {
+                              const val = parseInt(e.target.value, 10);
+                              if (isNaN(val)) {
+                                setSlotsUsed('1');
+                                return;
+                              }
+                              setSlotsUsed(String(Math.min(Math.max(1, balanceSlotsPool), Math.max(1, val))));
+                            }}
+                            className="w-full px-3 py-2 text-xs font-mono font-bold bg-white border border-teal-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 text-slate-900"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-bold uppercase tracking-wider text-teal-800 block mb-1">
+                            Qty Completed (Auto)
+                          </label>
+                          <input
+                            type="number"
+                            readOnly
+                            value={autoQtyUsed}
+                            className="w-full px-3 py-2 text-xs font-mono font-bold bg-slate-100 border border-slate-200 rounded-xl text-slate-700 cursor-not-allowed"
+                          />
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div>
+                          <label className="text-[11px] font-bold uppercase tracking-wider text-teal-800 block mb-1">
+                            Quantity Used (Bal: {balanceQty})
+                          </label>
+                          <input
+                            type="number"
+                            min="1"
+                            max={Math.max(1, balanceQty)}
+                            value={quantityUsed}
+                            onChange={(e) => {
+                              const val = parseInt(e.target.value, 10);
+                              if (isNaN(val)) {
+                                setQuantityUsed('1');
+                                return;
+                              }
+                              setQuantityUsed(String(Math.min(Math.max(1, balanceQty), Math.max(1, val))));
+                            }}
+                            className="w-full px-3 py-2 text-xs font-mono font-bold bg-white border border-teal-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 text-slate-900"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-bold uppercase tracking-wider text-teal-800 block mb-1">
+                            Slots Used (Auto)
+                          </label>
+                          <input
+                            type="number"
+                            readOnly
+                            value={currentSlotsUsed}
+                            className="w-full px-3 py-2 text-xs font-mono font-bold bg-slate-100 border border-slate-200 rounded-xl text-slate-700 cursor-not-allowed"
+                          />
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* 2. Receipt Remark (Optional) */}
               <div className="space-y-2">

@@ -605,14 +605,25 @@ export default function AdminAppointmentCollectionPage() {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
           <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200/90 shadow-2xs">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-              {isCounselling ? 'Total Counselling Fees' : 'Total Appointment Fees'}
+              {isCounselling ? 'Total Counselling Fees' : 'Total Package Fees'}
             </span>
             <div className="text-xl font-black text-slate-900 font-mono mt-1">
               ₹{totalFees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </div>
-            <span className="text-[11px] text-slate-500 block mt-0.5">
-              {sessions.length} {isCounselling ? 'Counselling Session(s)' : 'Service Session(s)'}
-            </span>
+            {Number(appointment.gst_amount || 0) > 0 && (
+              <span className="text-[10px] font-mono text-slate-500 block mt-0.5">
+                Base: ₹{Number(appointment.subtotal_amount ?? (totalFees - Number(appointment.gst_amount || 0))).toLocaleString('en-IN', { minimumFractionDigits: 2 })} + GST ({Number(appointment.gst_percentage || 0)}%): ₹{Number(appointment.gst_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              </span>
+            )}
+            {!isCounselling && appointment.notes ? (
+              <span className="text-[11px] text-indigo-700 font-semibold block mt-0.5 truncate" title={appointment.notes}>
+                Package: {appointment.notes}
+              </span>
+            ) : (
+              <span className="text-[11px] text-slate-500 block mt-0.5">
+                {sessions.length} {isCounselling ? 'Counselling Session(s)' : 'Service(s)'}
+              </span>
+            )}
           </div>
 
           <div className="bg-gradient-to-br from-emerald-50 to-teal-50/50 p-4 rounded-2xl border border-emerald-200 shadow-2xs">
@@ -676,7 +687,7 @@ export default function AdminAppointmentCollectionPage() {
               </div>
               <div>
                 <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                  Service Fee Allocation (Package-Wise)
+                  {isCounselling ? 'Service Fee Allocation (Counselling)' : 'Package Fee Allocation'}
                 </h2>
                 <p className="text-[11px] text-slate-400">
                   Set the overall package commission ratio once before the 1st payment; the exact same percentage applies automatically to every remaining payment until full balance is settled.
@@ -864,7 +875,7 @@ export default function AdminAppointmentCollectionPage() {
                 Payment Section Locked Until Commission Is Configured
               </div>
               <p className="text-[11px] text-slate-500 max-w-md mx-auto">
-                Click &ldquo;Add Commission&rdquo; in <strong className="text-slate-700">Service Fee Allocation</strong> above to choose{' '}
+                Click &ldquo;Add Commission&rdquo; in <strong className="text-slate-700">{isCounselling ? 'Service Fee Allocation' : 'Package Fee Allocation'}</strong> above to choose{' '}
                 <strong className="text-emerald-700">Give Staff&apos;s Commission</strong> or{' '}
                 <strong className="text-slate-700">No Staff&apos;s Commission</strong>. Once set, the 1st-time commission ratio applies automatically to all subsequent installments.
               </p>
@@ -876,7 +887,7 @@ export default function AdminAppointmentCollectionPage() {
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-800 flex items-center gap-1.5">
                   <Layers className="w-3.5 h-3.5 text-indigo-600" />
-                  <span>Service Payment &amp; Discount</span>
+                  <span>{isCounselling ? 'Service Payment & Discount' : 'Package Payment & Discount'}</span>
                 </span>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white text-indigo-700 border border-indigo-200">
                   Due: ₹{serviceBalanceRemaining.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
@@ -887,7 +898,7 @@ export default function AdminAppointmentCollectionPage() {
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
                     <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
-                      Service Received (₹)
+                      {isCounselling ? 'Service Received (₹)' : 'Amount Received (₹)'}
                     </label>
                     {serviceBalanceRemaining > 0 && (
                       <button
@@ -925,7 +936,7 @@ export default function AdminAppointmentCollectionPage() {
 
                 <div className="space-y-1">
                   <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block">
-                    Service Discount (₹)
+                    {isCounselling ? 'Service Discount (₹)' : 'Package Discount (₹)'}
                   </label>
                   <div className="relative">
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 text-amber-500 font-bold text-xs">
@@ -950,13 +961,17 @@ export default function AdminAppointmentCollectionPage() {
             {/* Live Collection Summary Strip */}
             <div className="grid grid-cols-3 gap-2.5 p-3 rounded-2xl bg-slate-50 border border-slate-200">
               <div>
-                <span className="text-[10px] text-slate-500 font-semibold block">Service Received</span>
+                <span className="text-[10px] text-slate-500 font-semibold block">
+                  {isCounselling ? 'Service Received' : 'Amount Received'}
+                </span>
                 <span className="text-xs font-mono font-bold text-indigo-700">
                   ₹{parsedServiceAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                 </span>
               </div>
               <div>
-                <span className="text-[10px] text-slate-500 font-semibold block">Service Discount</span>
+                <span className="text-[10px] text-slate-500 font-semibold block">
+                  {isCounselling ? 'Service Discount' : 'Package Discount'}
+                </span>
                 <span className="text-xs font-mono font-bold text-amber-600">
                   ₹{totalDiscountGiving.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                 </span>

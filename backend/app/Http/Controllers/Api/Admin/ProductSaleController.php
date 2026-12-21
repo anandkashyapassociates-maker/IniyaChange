@@ -253,6 +253,10 @@ class ProductSaleController extends Controller
             'discount_amount' => ['nullable', 'numeric', 'min:0'],
             'tax_amount' => ['nullable', 'numeric', 'min:0'],
             'paid_amount' => ['nullable', 'numeric', 'min:0'],
+            'is_custom_pricing' => ['nullable', 'boolean'],
+            'custom_subtotal' => ['nullable', 'numeric', 'min:0'],
+            'custom_tax_amount' => ['nullable', 'numeric', 'min:0'],
+            'custom_total_amount' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'sales_partners' => ['nullable', 'array'],
             'sales_partners.*.partner_type' => ['required_with:sales_partners', 'string', 'in:sales_team,staff'],
@@ -325,6 +329,7 @@ class ProductSaleController extends Controller
 
             // Calculate totals
             $subtotal = 0.0;
+            $itemsGstTotal = 0.0;
             $preparedItems = [];
 
             foreach ($validated['items'] as $item) {
@@ -333,12 +338,15 @@ class ProductSaleController extends Controller
                 $qty = (int) $item['quantity'];
                 $unitPrice = round((float) $item['unit_price'], 2);
                 $lineDiscount = round((float) ($item['discount'] ?? 0), 2);
-                $lineTotal = max(0.0, round(($qty * $unitPrice) - $lineDiscount, 2));
+                $lineSubtotal = max(0.0, round(($qty * $unitPrice) - $lineDiscount, 2));
                 $gstPct = isset($item['gst_percentage']) && $item['gst_percentage'] !== ''
                     ? round((float) $item['gst_percentage'], 2)
-                    : ($product->gst_percentage !== null ? round((float) $product->gst_percentage, 2) : null);
+                    : ($product->gst_percentage !== null ? round((float) $product->gst_percentage, 2) : 0.0);
+                $lineGst = $gstPct > 0 ? round(($lineSubtotal * $gstPct) / 100, 2) : 0.0;
+                $lineTotal = round($lineSubtotal + $lineGst, 2);
 
-                $subtotal += $lineTotal;
+                $subtotal += $lineSubtotal;
+                $itemsGstTotal += $lineGst;
                 $preparedItems[] = [
                     'product' => $product,
                     'product_id' => $product->id,
@@ -359,8 +367,14 @@ class ProductSaleController extends Controller
             $taxableBase = max(0.0, $subtotal - $overallDiscount);
             $taxAmount = isset($validated['tax_percent']) && $validated['tax_percent'] !== ''
                 ? round($taxableBase * ((float) $validated['tax_percent'] / 100), 2)
-                : round((float) ($validated['tax_amount'] ?? 0), 2);
+                : round((float) ($validated['tax_amount'] ?? $itemsGstTotal), 2);
             $totalAmount = max(0.0, round($taxableBase + $taxAmount, 2));
+
+            if (! empty($validated['is_custom_pricing'])) {
+                $subtotal = isset($validated['custom_subtotal']) ? round((float) $validated['custom_subtotal'], 2) : $subtotal;
+                $taxAmount = isset($validated['custom_tax_amount']) ? round((float) $validated['custom_tax_amount'], 2) : $taxAmount;
+                $totalAmount = isset($validated['custom_total_amount']) ? round((float) $validated['custom_total_amount'], 2) : max(0.0, round($subtotal + $taxAmount, 2));
+            }
             $paidAmount = isset($validated['paid_amount']) && $validated['paid_amount'] !== ''
                 ? min($totalAmount, round((float) $validated['paid_amount'], 2))
                 : $totalAmount;

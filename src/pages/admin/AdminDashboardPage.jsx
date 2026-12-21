@@ -323,7 +323,7 @@ export default function AdminDashboardPage() {
               ) : (
                 <>
                   <Link
-                    to="/admin/appointments/create"
+                    to="/admin/package/create"
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold shadow-md shadow-blue-900/20 transition-all cursor-pointer font-display"
                   >
                     <CalendarPlus className="w-4 h-4 text-blue-200" />
@@ -1178,7 +1178,7 @@ export default function AdminDashboardPage() {
                   </Link>
                 ) : (
                   <Link
-                    to="/admin/appointments/create"
+                    to="/admin/package/create"
                     className="inline-flex items-center gap-2 mt-4 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-600 text-white text-xs font-bold shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 hover:-translate-y-0.5 transition-all duration-300 group/btn"
                   >
                     <CalendarPlus className="w-4 h-4 group-hover/btn:scale-110 transition-transform" />
@@ -1455,7 +1455,7 @@ export default function AdminDashboardPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mt-4">
                 {/* Admin Tile 1: Book Appointment */}
                 <Link
-                  to="/admin/appointments/create"
+                  to="/admin/package/create"
                   className="p-3.5 rounded-2xl bg-slate-50/70 hover:bg-white border border-slate-200/70 hover:border-blue-300 hover:shadow-md hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group/tile relative overflow-hidden cursor-pointer"
                 >
                   <div className="flex items-start justify-between gap-2 mb-2">

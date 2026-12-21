@@ -18,7 +18,10 @@ class MasterAppointmentService extends Model
         'master_appointment_id',
         'service_id',
         'staff_id',
+        'quantity',
         'slots',
+        'unit_price',
+        'discount',
         'service_fee',
         'per_slot_fee',
         'treatment_details',
@@ -27,7 +30,10 @@ class MasterAppointmentService extends Model
     protected function casts(): array
     {
         return [
+            'quantity' => 'integer',
             'slots' => 'integer',
+            'unit_price' => 'decimal:2',
+            'discount' => 'decimal:2',
             'service_fee' => 'decimal:2',
             'per_slot_fee' => 'decimal:2',
         ];
@@ -52,6 +58,24 @@ class MasterAppointmentService extends Model
     {
         return $this->hasMany(AppointmentSession::class, 'master_appointment_service_id')
             ->orderBy('session_number');
+    }
+
+    /**
+     * Resolve purchased quantity (falls back to inferring from legacy slots if quantity is null).
+     */
+    public function resolveQuantity(): int
+    {
+        if ($this->quantity !== null && (int) $this->quantity > 0) {
+            return max(1, (int) $this->quantity);
+        }
+
+        $rawSlots = max(1, (int) ($this->slots ?? 1));
+        $svcSlots = (int) ($this->service?->slots ?? 0);
+        if ($svcSlots > 1 && $rawSlots >= $svcSlots && $rawSlots % $svcSlots === 0) {
+            return max(1, intdiv($rawSlots, $svcSlots));
+        }
+
+        return $rawSlots;
     }
 
     /**

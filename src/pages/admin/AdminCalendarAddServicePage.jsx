@@ -326,7 +326,7 @@ export default function AdminCalendarAddServicePage() {
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={() => navigate(`/admin/appointments/create?date=${sessionDate}&time=${startTime}&staff_id=${staffId}`)}
+            onClick={() => navigate(`/admin/package/create?date=${sessionDate}&time=${startTime}&staff_id=${staffId}`)}
             className="px-3.5 py-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl transition-colors cursor-pointer"
           >
             + New Patient Appointment

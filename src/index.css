@@ -4,6 +4,16 @@
   --font-sans: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-heading: 'Plus Jakarta Sans', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Global Standard ERP Border Radius Scale (Cards, Inputs, Selects, Modals, Buttons) */
+  --radius-xs: 0.125rem;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.375rem;
+  --radius-2xl: 0.5rem;
+  --radius-3xl: 0.5rem;
+  --radius-4xl: 0.625rem;
 }
 
 @layer base {
@@ -42,6 +52,12 @@
   code, pre, kbd, samp, .font-mono {
     font-family: 'JetBrains Mono', ui-monospace, monospace;
     font-feature-settings: "zero", "ss01";
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+  select,
+  textarea {
+    border-radius: var(--radius-md);
   }
 }
 

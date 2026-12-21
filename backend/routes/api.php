@@ -23,6 +23,7 @@ use App\Http\Controllers\Api\Admin\StaffBizCommissionController;
 use App\Http\Controllers\Api\Admin\StaffPaymentController;
 use App\Http\Controllers\Api\SuperAdmin\AdminManagementController;
 use App\Http\Controllers\Api\SuperAdmin\ClinicManagementController;
+use App\Http\Controllers\Api\SuperAdmin\CustomerManagementController;
 use App\Http\Controllers\Api\SuperAdmin\PayoutController;
 use App\Http\Controllers\Api\SuperAdmin\SalesMemberManagementController;
 use App\Http\Controllers\Api\SuperAdmin\StaffManagementController;
@@ -30,6 +31,7 @@ use App\Http\Controllers\Api\SuperAdmin\SuperAdminAuthController;
 use App\Http\Controllers\Api\SuperAdmin\SuperAdminCategoryController;
 use App\Http\Controllers\Api\SuperAdmin\SuperAdminDashboardController;
 use App\Http\Controllers\Api\SuperAdmin\SuperAdminInventoryController;
+use App\Http\Controllers\Api\SuperAdmin\SystemSettingController;
 use App\Http\Controllers\Api\SuperAdmin\UrlSwitchController;
 use App\Http\Controllers\Api\SuperAdmin\VendorManagementController;
 use App\Http\Controllers\StorageFileController;
@@ -98,6 +100,10 @@ Route::prefix('superadmin')
         Route::get('/url-switch', [UrlSwitchController::class, 'status']);
         Route::post('/url-switch/activate', [UrlSwitchController::class, 'activate']);
         Route::post('/url-switch/deactivate', [UrlSwitchController::class, 'deactivate']);
+
+        // System Tax / GST Settings
+        Route::get('/settings/gst', [SystemSettingController::class, 'getGstSetting']);
+        Route::put('/settings/gst', [SystemSettingController::class, 'updateGstSetting']);
 
         // Clinic Branch Management
         Route::get('/clinics/preview-code', [ClinicManagementController::class, 'previewCode']);
@@ -220,6 +226,12 @@ Route::prefix('superadmin')
             Route::get('/filter-options', [RetailReportController::class, 'filterOptions']);
         });
 
+        // Client Management / Patient Directory (SuperAdmin Oversight)
+        Route::get('/customers/stats', [CustomerManagementController::class, 'stats']);
+        Route::get('/customers', [CustomerManagementController::class, 'index']);
+        Route::get('/customers/{id}/account', [CustomerManagementController::class, 'accountDetails']);
+        Route::get('/customers/{id}', [CustomerManagementController::class, 'show']);
+
         // ==========================================
         // CATEGORY, SUB-CATEGORY & SERVICE MANAGEMENT (SUPERADMIN)
         // ==========================================
@@ -273,6 +285,7 @@ Route::prefix('admin')
         Route::get('/me', [AdminAuthController::class, 'me']);
         Route::post('/logout', [AdminAuthController::class, 'logout']);
         Route::get('/dashboard', [AdminDashboardController::class, 'index']);
+        Route::get('/settings/gst', [SystemSettingController::class, 'getGstSetting']);
         Route::put('/profile', [AdminProfileController::class, 'update']);
         Route::post('/profile/avatar', [AdminProfileController::class, 'uploadAvatar']);
         Route::post('/change-password', [AdminProfileController::class, 'changePassword']);
@@ -328,6 +341,7 @@ Route::prefix('admin')
             Route::get('/customers/stats', [CustomerController::class, 'stats']);
             Route::get('/customers', [CustomerController::class, 'index']);
             Route::post('/customers', [CustomerController::class, 'store']);
+            Route::get('/customers/{id}/account', [CustomerController::class, 'accountDetails']);
             Route::get('/customers/{id}', [CustomerController::class, 'show']);
             Route::match(['put', 'post'], '/customers/{id}', [CustomerController::class, 'update']);
             Route::delete('/customers/{id}', [CustomerController::class, 'destroy']);

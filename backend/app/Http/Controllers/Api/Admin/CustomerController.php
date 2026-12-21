@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Admin;
 use App\Models\AdminActivityLog;
 use App\Models\Customer;
+use App\Models\MasterAppointment;
+use App\Models\ProductSale;
 use App\Models\Staff;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -154,6 +156,280 @@ class CustomerController extends Controller
         $customer = Customer::with('admin:id,name,email,clinic_id')->findOrFail($id);
 
         return response()->json($customer);
+    }
+
+    /**
+     * Display full client/patient account details:
+     * personal profile, all packages/services/sessions, retail sales, and complete payment ledger.
+     * Accessible to any admin across the system.
+     */
+    public function accountDetails(Request $request, int $id): JsonResponse
+    {
+        if ($restricted = $this->ensureNotStaff($request)) {
+            return $restricted;
+        }
+
+        $customer = Customer::with([
+            'admin:id,name,email,clinic_id',
+            'admin.clinic:id,clinic_code,name,branch_name,city',
+        ])->findOrFail($id);
+
+        $masterAppointments = MasterAppointment::with([
+            'clinic:id,clinic_code,name,branch_name,city',
+            'admin:id,name,email',
+            'salesTeam:id,sales_code,name,department',
+            'packageServices' => function ($q) {
+                $q->with([
+                    'service:id,service_category_id,name,price',
+                    'service.category:id,name',
+                    'staff:id,staff_code,name,designation',
+                ])->orderBy('id');
+            },
+            'sessions' => function ($q) {
+                $q->with([
+                    'service:id,name,price',
+                    'staff:id,staff_code,name,designation',
+                    'executedBy:id,staff_code,name,designation',
+                ])->orderBy('session_number');
+            },
+            'products:id,master_appointment_id,inventory_product_id,product_name,business_unit,quantity,unit_price,total_price,paid_amount',
+            'payments' => function ($q) {
+                $q->with('admin:id,name,email')->orderByDesc('payment_date')->orderByDesc('id');
+            },
+        ])
+            ->where('customer_id', $customer->id)
+            ->orderByDesc('appointment_date')
+            ->orderByDesc('id')
+            ->get();
+
+        $productSales = ProductSale::with([
+            'clinic:id,clinic_code,name,branch_name,city',
+            'admin:id,name,email',
+            'salesMember:id,sales_code,name',
+            'items:id,product_sale_id,product_id,product_name,business_unit,quantity,unit_price,gst_percentage,discount,total_price',
+            'payments' => function ($q) {
+                $q->with('admin:id,name,email')->orderByDesc('payment_date')->orderByDesc('id');
+            },
+        ])
+            ->where('customer_id', $customer->id)
+            ->orderByDesc('sale_date')
+            ->orderByDesc('id')
+            ->get();
+
+        // Build unified chronological payment ledger
+        $payments = [];
+        $packagesTotalBilled = 0.0;
+        $packagesTotalPaid = 0.0;
+        $packagesTotalDiscount = 0.0;
+        $packagesTotalPending = 0.0;
+        $totalSessionsCount = 0;
+        $completedSessionsCount = 0;
+        $totalPackagesCount = 0;
+        $totalCounsellingsCount = 0;
+
+        foreach ($masterAppointments as $master) {
+            $fee = (float) ($master->appointment_fees ?? 0);
+            $paid = (float) $master->total_paid;
+            $discount = (float) $master->total_discount;
+            $pending = (float) $master->balance_remaining;
+
+            $packagesTotalBilled += $fee;
+            $packagesTotalPaid += $paid;
+            $packagesTotalDiscount += $discount;
+            $packagesTotalPending += $pending;
+
+            if ($master->booking_type === 'counselling') {
+                $totalCounsellingsCount++;
+            } else {
+                $totalPackagesCount++;
+            }
+
+            $totalSessionsCount += $master->sessions->count();
+            $completedSessionsCount += $master->sessions->where('status', 'completed')->count();
+
+            if ($master->payments->isNotEmpty()) {
+                foreach ($master->payments as $p) {
+                    $payments[] = [
+                        'id' => 'apt-' . $p->id,
+                        'payment_id' => $p->id,
+                        'source_type' => 'appointment',
+                        'booking_type' => $master->booking_type ?? 'appointment',
+                        'reference_id' => $master->id,
+                        'reference_number' => $master->appointment_number,
+                        'receipt_number' => $p->receipt_number,
+                        'payment_date' => $p->payment_date ? $p->payment_date->format('Y-m-d') : ($p->created_at ? $p->created_at->format('Y-m-d') : null),
+                        'created_at' => $p->created_at?->toIso8601String(),
+                        'payment_mode' => $p->payment_mode,
+                        'amount' => (float) $p->amount,
+                        'service_amount' => (float) ($p->service_amount ?? 0),
+                        'product_amount' => (float) ($p->product_amount ?? 0),
+                        'discount_amount' => (float) ($p->service_discount ?? 0) + (float) ($p->product_discount ?? 0),
+                        'balance_remaining' => (float) ($p->balance_remaining ?? 0),
+                        'payment_notes' => $p->payment_notes,
+                        'collected_by' => $p->admin ? [
+                            'id' => $p->admin->id,
+                            'name' => $p->admin->name,
+                            'email' => $p->admin->email,
+                        ] : null,
+                        'clinic' => $master->clinic ? [
+                            'id' => $master->clinic->id,
+                            'name' => $master->clinic->name,
+                            'branch_name' => $master->clinic->branch_name,
+                        ] : null,
+                    ];
+                }
+            } else {
+                // Legacy fallback if payments were recorded directly on sessions
+                foreach ($master->sessions as $s) {
+                    if ((float) ($s->payment_amount ?? 0) > 0) {
+                        $payments[] = [
+                            'id' => 'ses-' . $s->id,
+                            'payment_id' => $s->id,
+                            'source_type' => 'session_legacy',
+                            'booking_type' => $master->booking_type ?? 'appointment',
+                            'reference_id' => $master->id,
+                            'reference_number' => $master->appointment_number,
+                            'receipt_number' => null,
+                            'payment_date' => $s->payment_date ?: ($s->session_date ?: $master->appointment_date),
+                            'created_at' => $s->created_at?->toIso8601String(),
+                            'payment_mode' => $s->payment_mode ?: 'cash',
+                            'amount' => (float) $s->payment_amount,
+                            'service_amount' => (float) $s->payment_amount,
+                            'product_amount' => 0.0,
+                            'discount_amount' => 0.0,
+                            'balance_remaining' => $pending,
+                            'payment_notes' => $s->payment_notes,
+                            'collected_by' => $master->admin ? [
+                                'id' => $master->admin->id,
+                                'name' => $master->admin->name,
+                                'email' => $master->admin->email,
+                            ] : null,
+                            'clinic' => $master->clinic ? [
+                                'id' => $master->clinic->id,
+                                'name' => $master->clinic->name,
+                                'branch_name' => $master->clinic->branch_name,
+                            ] : null,
+                        ];
+                    }
+                }
+            }
+        }
+
+        $retailTotalBilled = 0.0;
+        $retailTotalPaid = 0.0;
+        $retailTotalDiscount = 0.0;
+        $retailTotalPending = 0.0;
+
+        foreach ($productSales as $sale) {
+            $total = (float) ($sale->total_amount ?? 0);
+            $paid = (float) ($sale->paid_amount ?? 0);
+            $paymentDisc = (float) $sale->payments->sum(fn ($p) => (float) ($p->discount_amount ?? 0));
+            $saleDisc = (float) ($sale->discount_amount ?? 0);
+            $pending = max(0.0, $total - ($paid + $paymentDisc));
+
+            $retailTotalBilled += $total;
+            $retailTotalPaid += $paid;
+            $retailTotalDiscount += $saleDisc + $paymentDisc;
+            $retailTotalPending += $pending;
+
+            if ($sale->payments->isNotEmpty()) {
+                foreach ($sale->payments as $sp) {
+                    $payments[] = [
+                        'id' => 'prd-' . $sp->id,
+                        'payment_id' => $sp->id,
+                        'source_type' => 'product_sale',
+                        'booking_type' => 'retail',
+                        'reference_id' => $sale->id,
+                        'reference_number' => $sale->sale_number,
+                        'receipt_number' => $sp->receipt_number ?: $sale->receipt_number,
+                        'payment_date' => $sp->payment_date ? $sp->payment_date->format('Y-m-d') : ($sale->sale_date ? $sale->sale_date->format('Y-m-d') : null),
+                        'created_at' => $sp->created_at?->toIso8601String(),
+                        'payment_mode' => $sp->payment_mode,
+                        'amount' => (float) $sp->amount,
+                        'service_amount' => 0.0,
+                        'product_amount' => (float) $sp->amount,
+                        'discount_amount' => (float) ($sp->discount_amount ?? 0),
+                        'balance_remaining' => (float) ($sp->balance_remaining ?? 0),
+                        'payment_notes' => $sp->payment_notes,
+                        'collected_by' => $sp->admin ? [
+                            'id' => $sp->admin->id,
+                            'name' => $sp->admin->name,
+                            'email' => $sp->admin->email,
+                        ] : null,
+                        'clinic' => $sale->clinic ? [
+                            'id' => $sale->clinic->id,
+                            'name' => $sale->clinic->name,
+                            'branch_name' => $sale->clinic->branch_name,
+                        ] : null,
+                    ];
+                }
+            } elseif ($paid > 0) {
+                $payments[] = [
+                    'id' => 'prd-sale-' . $sale->id,
+                    'payment_id' => $sale->id,
+                    'source_type' => 'product_sale',
+                    'booking_type' => 'retail',
+                    'reference_id' => $sale->id,
+                    'reference_number' => $sale->sale_number,
+                    'receipt_number' => $sale->receipt_number,
+                    'payment_date' => $sale->sale_date ? $sale->sale_date->format('Y-m-d') : null,
+                    'created_at' => $sale->created_at?->toIso8601String(),
+                    'payment_mode' => $sale->payment_mode,
+                    'amount' => $paid,
+                    'service_amount' => 0.0,
+                    'product_amount' => $paid,
+                    'discount_amount' => $saleDisc,
+                    'balance_remaining' => $pending,
+                    'payment_notes' => $sale->notes,
+                    'collected_by' => $sale->admin ? [
+                        'id' => $sale->admin->id,
+                        'name' => $sale->admin->name,
+                        'email' => $sale->admin->email,
+                    ] : null,
+                    'clinic' => $sale->clinic ? [
+                        'id' => $sale->clinic->id,
+                        'name' => $sale->clinic->name,
+                        'branch_name' => $sale->clinic->branch_name,
+                    ] : null,
+                ];
+            }
+        }
+
+        // Sort all payments newest first
+        usort($payments, function ($a, $b) {
+            $dateCmp = strcmp((string) ($b['payment_date'] ?? ''), (string) ($a['payment_date'] ?? ''));
+            if ($dateCmp !== 0) {
+                return $dateCmp;
+            }
+            return strcmp((string) ($b['created_at'] ?? ''), (string) ($a['created_at'] ?? ''));
+        });
+
+        return response()->json([
+            'customer' => $customer,
+            'summary' => [
+                'grand_total_billed' => round($packagesTotalBilled + $retailTotalBilled, 2),
+                'grand_total_paid' => round($packagesTotalPaid + $retailTotalPaid, 2),
+                'grand_total_discount' => round($packagesTotalDiscount + $retailTotalDiscount, 2),
+                'grand_total_pending' => round($packagesTotalPending + $retailTotalPending, 2),
+                'packages_total_billed' => round($packagesTotalBilled, 2),
+                'packages_total_paid' => round($packagesTotalPaid, 2),
+                'packages_total_discount' => round($packagesTotalDiscount, 2),
+                'packages_total_pending' => round($packagesTotalPending, 2),
+                'retail_total_billed' => round($retailTotalBilled, 2),
+                'retail_total_paid' => round($retailTotalPaid, 2),
+                'retail_total_discount' => round($retailTotalDiscount, 2),
+                'retail_total_pending' => round($retailTotalPending, 2),
+                'total_packages_count' => $totalPackagesCount,
+                'total_counsellings_count' => $totalCounsellingsCount,
+                'total_sessions_count' => $totalSessionsCount,
+                'completed_sessions_count' => $completedSessionsCount,
+                'total_retail_sales_count' => $productSales->count(),
+                'total_payments_count' => count($payments),
+            ],
+            'payments' => $payments,
+            'packages' => $masterAppointments,
+            'product_sales' => $productSales,
+        ]);
     }
 
     /**

@@ -37,6 +37,26 @@ export const superAdminService = {
     const response = await superAdminApi.post(`/superadmin/admins/${id}/password-reset`, payload);
     return response.data;
   },
+
+  async getCustomerStats() {
+    const response = await superAdminApi.get('/superadmin/customers/stats');
+    return response.data;
+  },
+
+  async getCustomers(params = {}) {
+    const response = await superAdminApi.get('/superadmin/customers', { params });
+    return response.data;
+  },
+
+  async getCustomer(id) {
+    const response = await superAdminApi.get(`/superadmin/customers/${id}`);
+    return response.data;
+  },
+
+  async getCustomerAccountDetails(id) {
+    const response = await superAdminApi.get(`/superadmin/customers/${id}/account`);
+    return response.data;
+  },
 };
 
 export default superAdminService;

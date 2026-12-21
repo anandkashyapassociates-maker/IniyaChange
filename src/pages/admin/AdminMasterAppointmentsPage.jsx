@@ -17,6 +17,7 @@ import {
   Wallet,
   Building2,
   RotateCcw,
+  Package,
 } from 'lucide-react';
 import adminMasterAppointmentService from '../../services/adminMasterAppointmentService';
 import adminInventoryService from '../../services/adminInventoryService';
@@ -237,6 +238,10 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
 
   const getRowTotalFee = (row) => {
     const baseFee = Number(row?.appointment_fees || 0);
+    if (row?.is_custom_pricing || baseFee > 0) {
+      return Number.isNaN(baseFee) ? 0 : baseFee;
+    }
+    const gstPct = Number(row?.gst_percentage || 0);
     if (Array.isArray(row?.package_services) && row.package_services.length > 0) {
       const pkgSum = row.package_services.reduce((acc, ps) => {
         const fee = Number(ps?.service_fee ?? ps?.service?.price ?? 0);
@@ -250,7 +255,9 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
       const productSum = Array.isArray(row?.products)
         ? row.products.reduce((acc, p) => acc + Number(p?.total_price ?? 0), 0)
         : 0;
-      const total = pkgSum + extraSessionsSum + productSum;
+      const serviceSubtotal = pkgSum + extraSessionsSum;
+      const gstAmt = gstPct > 0 ? Number(((serviceSubtotal * gstPct) / 100).toFixed(2)) : 0;
+      const total = Number((serviceSubtotal + gstAmt + productSum).toFixed(2));
       if (total > 0) return total;
     }
     if (Array.isArray(row?.sessions) && row.sessions.length > 0) {
@@ -258,8 +265,9 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
         const fee = Number(s?.consultation_fee ?? s?.service?.price ?? s?.payment_amount ?? 0);
         return acc + (Number.isNaN(fee) ? 0 : fee);
       }, 0);
+      const gstAmt = gstPct > 0 ? Number(((sessionsSum * gstPct) / 100).toFixed(2)) : 0;
       if (sessionsSum > 0) {
-        return sessionsSum;
+        return Number((sessionsSum + gstAmt).toFixed(2));
       }
     }
     return Number.isNaN(baseFee) ? 0 : baseFee;
@@ -277,7 +285,7 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
       ),
     },
     {
-      header: 'DATE',
+      header: 'BOOKING DATE',
       className: 'whitespace-nowrap',
       render: (row) => {
         const d = row.appointment_date ? new Date(row.appointment_date) : null;
@@ -291,7 +299,7 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
       },
     },
     {
-      header: isCounsellingMode ? 'COUNSELLING #' : 'APPOINTMENT #',
+      header: isCounsellingMode ? 'COUNSELLING #' : 'PACKAGE #',
       className: 'font-semibold text-xs',
       render: (row) => {
         const isCounselling = isRowCounselling(row);
@@ -312,11 +320,16 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
             >
               {row.appointment_number}
             </span>
-            {isCounselling && (
+            {isCounselling ? (
               <span className="block text-[10px] font-bold uppercase tracking-wider text-cyan-700">
                 Counselling
               </span>
-            )}
+            ) : row.notes ? (
+              <span className="flex items-center gap-1 text-[11px] font-semibold text-indigo-700 max-w-[180px] truncate" title={row.notes}>
+                <Package className="w-3 h-3 text-indigo-500 shrink-0" />
+                <span className="truncate">{row.notes}</span>
+              </span>
+            ) : null}
           </button>
         );
       },
@@ -335,10 +348,19 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
       className: 'text-right',
       render: (row) => {
         const totalFee = getRowTotalFee(row);
+        const gstAmt = Number(row?.gst_amount || 0);
+        const gstPct = Number(row?.gst_percentage || 0);
         return (
-          <span className="font-bold text-slate-900 text-sm font-mono">
-            ₹{totalFee.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-          </span>
+          <div className="flex flex-col items-end">
+            <span className="font-bold text-slate-900 text-sm font-mono">
+              ₹{totalFee.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            </span>
+            {gstAmt > 0 && (
+              <span className="text-[10px] font-semibold text-slate-400 font-mono">
+                Incl. {gstPct}% GST
+              </span>
+            )}
+          </div>
         );
       },
     },
@@ -463,8 +485,9 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
         const completed = row.completed_sessions_count || 0;
         const cancelled = row.cancelled_sessions_count || 0;
         const hasPkgServices = Array.isArray(row.package_services) && row.package_services.length > 0;
-        const purchasedSlots = Number(row.total_purchased_slots ?? 0);
-        const scheduledSlots = Number(row.scheduled_slots_count ?? 0);
+        const purchasedQty = Number(row.total_purchased_slots ?? 0);
+        const usedQty = Number(row.scheduled_slots_count ?? 0);
+        const balanceQty = Math.max(0, purchasedQty - usedQty);
 
         return (
           <div className="space-y-1">
@@ -472,7 +495,7 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
               <Layers className="w-3.5 h-3.5 text-indigo-500" />
               <span>
                 {hasPkgServices
-                  ? `${scheduledSlots}/${purchasedSlots} Slots Scheduled`
+                  ? `${usedQty}/${purchasedQty} Qty (${balanceQty} Bal)`
                   : `${total} ${
                       isCounsellingMode
                         ? total === 1
@@ -611,7 +634,7 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
             <span>Calendar View</span>
           </button>
           <button
-            onClick={() => navigate(isCounsellingMode ? '/admin/counselling/create' : '/admin/appointments/create')}
+            onClick={() => navigate(isCounsellingMode ? '/admin/counselling/create' : '/admin/package/create')}
             className={`flex-1 md:flex-initial inline-flex items-center justify-center space-x-2 px-5 py-2.5 text-sm font-semibold text-white rounded-xl shadow-md transition-all cursor-pointer ${isCounsellingMode
                 ? 'bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700 shadow-cyan-500/20'
                 : 'bg-blue-600 hover:bg-blue-700 shadow-blue-500/20'
@@ -643,7 +666,7 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
           <div className="text-xs font-semibold text-slate-600 mt-0.5">Total Bookings</div>
         </div>
 
-        {/* Total Sessions */}
+        {/* Total Quantities / Sessions */}
         <div
           onClick={() => handleStatCardClick('all')}
           className={`cursor-pointer p-4 bg-white rounded-2xl border transition-all ${activeStatCard === 'all_sessions'
@@ -655,13 +678,19 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
             <div className="p-2 bg-indigo-50 text-indigo-600 rounded-xl">
               <Layers className="w-4 h-4" />
             </div>
-            <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Sessions</span>
+            <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">
+              {isCounsellingMode ? 'Sessions' : 'Quantities'}
+            </span>
           </div>
-          <div className="text-2xl font-black text-slate-900">{stats.total_sessions}</div>
-          <div className="text-xs font-semibold text-slate-600 mt-0.5">Total Sessions</div>
+          <div className="text-2xl font-black text-slate-900">
+            {isCounsellingMode ? stats.total_sessions : (stats.total_quantities ?? stats.total_purchased_slots ?? 0)}
+          </div>
+          <div className="text-xs font-semibold text-slate-600 mt-0.5">
+            {isCounsellingMode ? 'Total Sessions' : 'Total Quantities'}
+          </div>
         </div>
 
-        {/* Pending Sessions */}
+        {/* Pending Quantities / Sessions */}
         <div
           onClick={() => handleStatCardClick('pending')}
           className={`cursor-pointer p-4 bg-white rounded-2xl border transition-all ${activeStatCard === 'pending'
@@ -675,8 +704,12 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
             </div>
             <span className="text-[10px] uppercase font-bold text-amber-600 tracking-wider">Pending</span>
           </div>
-          <div className="text-2xl font-black text-amber-700">{stats.pending_sessions}</div>
-          <div className="text-xs font-semibold text-slate-600 mt-0.5">Pending Sessions</div>
+          <div className="text-2xl font-black text-amber-700">
+            {isCounsellingMode ? stats.pending_sessions : (stats.pending_quantities ?? stats.remaining_slots ?? 0)}
+          </div>
+          <div className="text-xs font-semibold text-slate-600 mt-0.5">
+            {isCounsellingMode ? 'Pending Sessions' : 'Pending Quantities'}
+          </div>
         </div>
 
         {/* In Progress Sessions */}

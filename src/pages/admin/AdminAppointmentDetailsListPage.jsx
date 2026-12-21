@@ -325,11 +325,6 @@ export default function AdminAppointmentDetailsListPage() {
                       </td>
                       <td className="py-3 px-4 font-semibold text-slate-800">
                         <div>{row.treatment_details || row.service?.name || 'Clinical Procedure'}</div>
-                        {row.slot_display_label && (
-                          <span className="inline-block mt-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-bold border border-indigo-200/70">
-                            {row.slot_display_label}
-                          </span>
-                        )}
                       </td>
                       <td className="py-3 px-4 text-slate-700 font-medium">
                         {row.staff?.name || <span className="text-slate-400">-</span>}

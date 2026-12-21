@@ -93,7 +93,7 @@ export default function PackageAppointmentsModal({
     setError('');
 
     if (allSlotsExhausted || targetServices.length === 0) {
-      setError('No remaining slots available to book.');
+      setError('No remaining quantity available to book.');
       return;
     }
     if (!sessionDate) {
@@ -202,7 +202,7 @@ export default function PackageAppointmentsModal({
           ) : allSlotsExhausted ? (
             <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>All slots for this package have already been scheduled.</span>
+              <span>All quantities for this package have already been scheduled.</span>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
