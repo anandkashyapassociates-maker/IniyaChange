@@ -236,7 +236,7 @@ export default function Sidebar({
             basePath: '/admin/appointments',
             children: [
               {
-                to: '/admin/appointments/create',
+                to: '/admin/package/create',
                 label: 'Book Packages',
                 icon: CalendarPlus,
               },

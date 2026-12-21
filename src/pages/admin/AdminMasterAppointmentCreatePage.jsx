@@ -523,8 +523,8 @@ export default function AdminMasterAppointmentCreatePage() {
   }, [addedFillersTotal, draftFillerLineTotal]);
 
   const gstAmount = useMemo(() => {
-    return Number(((serviceSubtotalFees * Number(gstPercentage || 0)) / 100).toFixed(2));
-  }, [serviceSubtotalFees, gstPercentage]);
+    return Number((((serviceSubtotalFees + fillersSubtotalFees) * Number(gstPercentage || 0)) / 100).toFixed(2));
+  }, [serviceSubtotalFees, fillersSubtotalFees, gstPercentage]);
 
   const totalAppointmentFees = useMemo(() => {
     return Number((serviceSubtotalFees + gstAmount + fillersSubtotalFees).toFixed(2));
@@ -1272,13 +1272,33 @@ export default function AdminMasterAppointmentCreatePage() {
                     <div className="md:col-span-2">
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
                         Quantity
+                        {selectedDraftFillerProduct && (
+                          <span className="ml-1 text-[10px] font-semibold text-teal-700">
+                            (Avail: {getRemainingStockForFiller(selectedDraftFillerProduct.id)})
+                          </span>
+                        )}
                       </label>
                       <input
                         type="number"
                         min="1"
-                        max={selectedDraftFillerProduct ? getRemainingStockForFiller(selectedDraftFillerProduct.id) : undefined}
                         value={draftFiller.quantity}
-                        onChange={(e) => setDraftFiller((prev) => ({ ...prev, quantity: e.target.value }))}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          if (raw === '') {
+                            setDraftFiller((prev) => ({ ...prev, quantity: '' }));
+                            return;
+                          }
+                          const num = parseInt(raw, 10);
+                          if (selectedDraftFillerProduct) {
+                            const rem = getRemainingStockForFiller(selectedDraftFillerProduct.id);
+                            if (!Number.isNaN(num) && num > rem) {
+                              toast.warning(`Only ${rem} ${selectedDraftFillerProduct.business_unit || 'Unit'} available in stock for "${selectedDraftFillerProduct.product_name}".`);
+                              setDraftFiller((prev) => ({ ...prev, quantity: String(Math.max(1, rem)) }));
+                              return;
+                            }
+                          }
+                          setDraftFiller((prev) => ({ ...prev, quantity: raw }));
+                        }}
                         className="w-full px-3 py-2 bg-slate-50/80 hover:bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-bold text-slate-900 font-mono text-center focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-all"
                       />
                     </div>
@@ -1480,6 +1500,9 @@ export default function AdminMasterAppointmentCreatePage() {
 
                     {addedFillers.map((item, idx) => {
                       const calc = calcFillerLine(item);
+                      const gstRate = Number(gstPercentage || 0);
+                      const itemGst = Number(((calc.net * gstRate) / 100).toFixed(2));
+                      const itemFinal = Number((calc.net + itemGst).toFixed(2));
                       return (
                         <tr key={`filler-${idx}`} className="hover:bg-slate-50/70 transition-colors">
                           <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-500">
@@ -1510,11 +1533,18 @@ export default function AdminMasterAppointmentCreatePage() {
                           <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-800 whitespace-nowrap">
                             ₹{calc.net.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                           </td>
-                          <td className="py-2.5 px-3 text-right font-mono text-slate-400 whitespace-nowrap">
-                            ₹0.00
+                          <td className="py-2.5 px-3 text-right font-mono text-indigo-700 whitespace-nowrap">
+                            {itemGst > 0 ? (
+                              <div>
+                                <div>₹{itemGst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+                                <div className="text-[9px] text-slate-400">({gstRate}%)</div>
+                              </div>
+                            ) : (
+                              <span className="text-slate-400">₹0.00</span>
+                            )}
                           </td>
                           <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
-                            ₹{calc.net.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            ₹{itemFinal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                           </td>
                           <td className="py-2.5 px-3 text-center">
                             <button

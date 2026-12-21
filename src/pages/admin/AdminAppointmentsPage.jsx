@@ -232,7 +232,7 @@ export default function AdminAppointmentsPage() {
         </div>
 
         <Link
-          to="/admin/appointments/create"
+          to="/admin/package/create"
           className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold transition-all shadow-md shadow-blue-500/20 hover:shadow-lg hover:shadow-blue-500/30 cursor-pointer shrink-0"
         >
           <CalendarPlus className="w-4 h-4" />

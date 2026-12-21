@@ -634,7 +634,7 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
             <span>Calendar View</span>
           </button>
           <button
-            onClick={() => navigate(isCounsellingMode ? '/admin/counselling/create' : '/admin/appointments/create')}
+            onClick={() => navigate(isCounsellingMode ? '/admin/counselling/create' : '/admin/package/create')}
             className={`flex-1 md:flex-initial inline-flex items-center justify-center space-x-2 px-5 py-2.5 text-sm font-semibold text-white rounded-xl shadow-md transition-all cursor-pointer ${isCounsellingMode
                 ? 'bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700 shadow-cyan-500/20'
                 : 'bg-blue-600 hover:bg-blue-700 shadow-blue-500/20'

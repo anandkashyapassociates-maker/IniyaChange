@@ -529,7 +529,7 @@ export default function AdminServicesManagementPage() {
         {!isSuperAdmin && activeServiceObj && (
           <button
             type="button"
-            onClick={() => navigate(`/admin/appointments/create?service_id=${activeServiceObj.id}`)}
+            onClick={() => navigate(`/admin/package/create?service_id=${activeServiceObj.id}`)}
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-all cursor-pointer"
           >
             <Calendar className="w-3.5 h-3.5" />

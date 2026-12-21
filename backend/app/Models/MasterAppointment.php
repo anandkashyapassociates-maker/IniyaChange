@@ -119,7 +119,7 @@ class MasterAppointment extends Model
             : $this->products()->sum('total_price'));
 
         $gstPct = max(0.0, (float) ($this->gst_percentage ?? 0));
-        $gstAmount = round(($serviceSubtotal * $gstPct) / 100, 2);
+        $gstAmount = round((($serviceSubtotal + $productFee) * $gstPct) / 100, 2);
 
         $this->subtotal_amount = round($serviceSubtotal + $productFee, 2);
         $this->gst_amount = $gstAmount;

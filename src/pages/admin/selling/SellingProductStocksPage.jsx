@@ -130,7 +130,7 @@ export default function SellingProductStocksPage() {
     setFormErrors({});
     setFormData({
       quantity: '',
-      buy_price: product.buy_price ? String(product.buy_price) : '',
+      buy_price: '',
       mrp: product.mrp ? String(product.mrp) : (product.selling_price ? String(product.selling_price) : ''),
       selling_price: product.selling_price ? String(product.selling_price) : (product.mrp ? String(product.mrp) : ''),
       average_price: product.average_price ? String(product.average_price) : '',
@@ -807,12 +807,17 @@ export default function SellingProductStocksPage() {
                     step="0.01"
                     min="0"
                     name="buy_price"
-                    placeholder="0.00"
+                    placeholder="Enter buy price"
                     value={formData.buy_price}
                     onChange={handleModalChange}
                     className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 font-mono"
                     required
                   />
+                  {stockModal.product?.buy_price !== null && stockModal.product?.buy_price !== undefined && (
+                    <p className="text-[10px] text-slate-500 font-mono mt-1">
+                      Previous Buy Price: <strong className="text-slate-700">₹{Number(stockModal.product.buy_price).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
+                    </p>
+                  )}
                   {formErrors.buy_price && (
                     <p className="text-[11px] text-rose-500 mt-1">{formErrors.buy_price}</p>
                   )}
@@ -833,6 +838,12 @@ export default function SellingProductStocksPage() {
                     className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 font-mono"
                     required
                   />
+                  <p className="text-[10px] text-slate-500 font-mono mt-1">
+                    {(stockModal.product?.mrp ?? stockModal.product?.selling_price) !== null && (stockModal.product?.mrp ?? stockModal.product?.selling_price) !== undefined && (
+                      <>Previous Retail: <strong className="text-slate-700">₹{Number(stockModal.product.mrp ?? stockModal.product.selling_price).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong> &bull; </>
+                    )}
+                    <span className="font-sans text-slate-400">Before GST (GST added at billing)</span>
+                  </p>
                   {formErrors.mrp && (
                     <p className="text-[11px] text-rose-500 mt-1">{formErrors.mrp}</p>
                   )}

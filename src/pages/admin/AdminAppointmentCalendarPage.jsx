@@ -786,7 +786,7 @@ export default function AdminAppointmentCalendarPage() {
           {!isStaff && (
             <button
               type="button"
-              onClick={() => navigate(`/admin/appointments/create?date=${currentDayStr}`)}
+              onClick={() => navigate(`/admin/package/create?date=${currentDayStr}`)}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -1338,7 +1338,7 @@ export default function AdminAppointmentCalendarPage() {
                     time: slotMenu.time24,
                     ...(slotMenu.staff.id !== 'unassigned' ? { staff_id: String(slotMenu.staff.id) } : {}),
                   });
-                  navigate(`/admin/appointments/create?${params.toString()}`);
+                  navigate(`/admin/package/create?${params.toString()}`);
                 }}
                 className="w-full text-left px-4 py-2.5 hover:bg-blue-50 text-slate-800 font-medium transition-colors cursor-pointer"
               >

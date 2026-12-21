@@ -855,6 +855,10 @@ export default function AdminMasterAppointmentDetailsPage() {
                   const grossProdPrice = Number((Number(pr.unit_price || 0) * qty).toFixed(2));
                   const netProdPrice = Number(pr.total_price || 0);
                   const prodDiscount = Number(Math.max(0, grossProdPrice - netProdPrice).toFixed(2));
+                  const prodGst = gstPercentage > 0
+                    ? Number(((netProdPrice * gstPercentage) / 100).toFixed(2))
+                    : 0;
+                  const prodTotalAmount = Number((netProdPrice + prodGst).toFixed(2));
 
                   return (
                     <tr key={`prod-${pr.id || idx}`} className="hover:bg-slate-50/70 transition-colors bg-teal-50/15">
@@ -886,11 +890,13 @@ export default function AdminMasterAppointmentDetailsPage() {
                           ? `-₹${prodDiscount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
                           : <span className="text-slate-400">—</span>}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono text-slate-400 whitespace-nowrap">
-                        ₹0.00
+                      <td className="py-2.5 px-3 text-right font-mono text-indigo-700 whitespace-nowrap">
+                        {prodGst > 0
+                          ? `₹${prodGst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                          : <span className="text-slate-400">₹0.00</span>}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-800 whitespace-nowrap">
-                        ₹{netProdPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        ₹{prodTotalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </td>
                       <td className="py-2.5 px-3 text-center whitespace-nowrap text-slate-400">
                         —
