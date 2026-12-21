@@ -72,37 +72,6 @@ export default function LoginForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      {/* Demo Credentials Quick Fill Banner (SuperAdmin only) */}
-      {isSuperAdmin && (
-        <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2 text-xs text-slate-300">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest block micro-label">
-              Demo Credentials
-            </span>
-            <span className="text-[10px] text-emerald-400 font-medium">
-              Password: 12345678
-            </span>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-[11px] text-slate-200">
-              superadmin@gmail.com / 12345678
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setEmail('superadmin@gmail.com');
-                setPassword('12345678');
-                setErrors({});
-              }}
-              className="px-3 py-1.5 text-xs font-semibold rounded-xl text-white transition-all cursor-pointer shadow-xs font-display bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500"
-            >
-              Auto-fill
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* General error message banner */}
       {errors.general && (
         <div className="p-3.5 rounded-xl bg-rose-950/50 border border-rose-800/80 text-rose-300 text-xs font-medium leading-relaxed animate-in fade-in">
@@ -130,7 +99,6 @@ export default function LoginForm({
               type="button"
               onClick={() => {
                 setAccountType('admin');
-                if (email === 'staff@example.com' || email === 'ramesh@iniya.com') setEmail('');
                 setErrors({});
               }}
               className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer font-display ${
@@ -147,7 +115,6 @@ export default function LoginForm({
               type="button"
               onClick={() => {
                 setAccountType('staff');
-                if (email === 'admin@gmail.com') setEmail('');
                 setErrors({});
               }}
               className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer font-display ${
