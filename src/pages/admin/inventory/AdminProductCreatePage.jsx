@@ -47,9 +47,9 @@ export default function AdminProductCreatePage() {
     product_name: '',
     business_unit: 'Piece',
     product_unit: 1,
-    buy_price: '',
+    selling_price: '',
     mrp: '',
-    gst_percentage: '',
+    gst_percentage: '18',
     low_stock_threshold: 10,
     product_type: 'Consumable',
     custom_product_type: '',
@@ -263,14 +263,14 @@ export default function AdminProductCreatePage() {
       errs.low_stock_threshold = 'Please enter a valid alert threshold (minimum 1).';
     }
     if (isRetailCategory) {
-      if (formData.buy_price === '' || formData.buy_price === null || isNaN(formData.buy_price) || Number(formData.buy_price) < 0) {
-        errs.buy_price = 'Price is required for Retail Products.';
+      if (formData.selling_price === '' || formData.selling_price === null || isNaN(formData.selling_price) || Number(formData.selling_price) < 0) {
+        errs.selling_price = 'Selling Price is required for Retail Products.';
       }
       if (formData.mrp === '' || formData.mrp === null || isNaN(formData.mrp) || Number(formData.mrp) < 0) {
-        errs.mrp = 'Selling Price / MRP is required for Retail Products.';
+        errs.mrp = 'Final Selling Price / MRP is required for Retail Products.';
       }
-    } else if (formData.buy_price !== '' && formData.buy_price !== null && (isNaN(formData.buy_price) || Number(formData.buy_price) < 0)) {
-      errs.buy_price = 'Please enter a valid price.';
+    } else if (formData.selling_price !== '' && formData.selling_price !== null && (isNaN(formData.selling_price) || Number(formData.selling_price) < 0)) {
+      errs.selling_price = 'Please enter a valid selling price.';
     }
 
     if (Object.keys(errs).length > 0) {
@@ -287,13 +287,13 @@ export default function AdminProductCreatePage() {
       payload.append('product_name', formData.product_name.trim());
       payload.append('business_unit', formData.business_unit.trim());
       payload.append('product_unit', parseInt(formData.product_unit, 10) || 1);
-      if (formData.buy_price !== '' && formData.buy_price !== null) {
-        payload.append('buy_price', formData.buy_price);
+      if (formData.selling_price !== '' && formData.selling_price !== null) {
+        payload.append('selling_price', formData.selling_price);
       }
-      if (isRetailCategory && formData.mrp !== '' && formData.mrp !== null) {
+      if (formData.mrp !== '' && formData.mrp !== null) {
         payload.append('mrp', formData.mrp);
       }
-      if (isRetailCategory && formData.gst_percentage !== '' && formData.gst_percentage !== null) {
+      if (formData.gst_percentage !== '' && formData.gst_percentage !== null) {
         payload.append('gst_percentage', formData.gst_percentage);
       }
       payload.append('low_stock_threshold', parseInt(formData.low_stock_threshold, 10) || 10);
@@ -315,9 +315,9 @@ export default function AdminProductCreatePage() {
           product_name: '',
           business_unit: formData.business_unit,
           product_unit: 1,
-          buy_price: '',
+          selling_price: '',
           mrp: '',
-          gst_percentage: '',
+          gst_percentage: '18',
           low_stock_threshold: 10,
           product_type: formData.product_type,
           custom_product_type: '',
@@ -858,121 +858,154 @@ export default function AdminProductCreatePage() {
                 )}
               </div>
 
-              {/* FIELD 6B: Price (Buy / Cost Price) */}
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Price (₹){' '}
-                    {isRetailCategory ? (
-                      <span className="text-rose-500">*</span>
-                    ) : (
-                      <span className="text-slate-400 font-normal">(Optional)</span>
-                    )}
-                  </label>
-                  <span className="text-[11px] text-slate-400 font-mono">Unit Price</span>
-                </div>
-                <div className="relative">
-                  <IndianRupee className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="number"
-                    name="buy_price"
-                    min="0"
-                    step="0.01"
-                    value={formData.buy_price}
-                    onChange={handleChange}
-                    placeholder="0.00"
-                    disabled={isSubmitting}
-                    required={isRetailCategory}
-                    className={`w-full pl-9 pr-4 py-2.5 text-xs bg-slate-50/80 hover:bg-slate-50 border rounded-2xl focus:outline-none focus:ring-2 transition-all font-mono font-bold text-slate-900 ${
-                      errors.buy_price
-                        ? 'border-rose-400 focus:ring-rose-500/20'
-                        : 'border-slate-200 focus:border-blue-600 focus:ring-blue-500/20'
-                    }`}
-                  />
-                </div>
-                {errors.buy_price && (
-                  <p className="text-[11px] text-rose-500 mt-1 font-normal flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>{Array.isArray(errors.buy_price) ? errors.buy_price[0] : errors.buy_price}</span>
-                  </p>
-                )}
-              </div>
-
-              {/* FIELD 6C & 6D: Selling Price / MRP & Product GST % (Shown for Retail Products) */}
-              {isRetailCategory && (
-                <>
-                  <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <label className="block text-xs font-semibold text-slate-700">
-                        Selling Price / MRP (₹) <span className="text-rose-500">*</span>
-                      </label>
-                      <span className="text-[11px] text-emerald-600 font-mono font-semibold">Retail MRP</span>
-                    </div>
-                    <div className="relative">
-                      <IndianRupee className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type="number"
-                        name="mrp"
-                        min="0"
-                        step="0.01"
-                        value={formData.mrp}
-                        onChange={handleChange}
-                        placeholder="0.00"
-                        disabled={isSubmitting}
-                        required
-                        className={`w-full pl-9 pr-4 py-2.5 text-xs bg-emerald-50/40 hover:bg-emerald-50/60 border rounded-2xl focus:outline-none focus:ring-2 transition-all font-mono font-bold text-slate-900 ${
-                          errors.mrp
-                            ? 'border-rose-400 focus:ring-rose-500/20'
-                            : 'border-emerald-200 focus:border-emerald-600 focus:ring-emerald-500/20'
-                        }`}
-                      />
-                    </div>
-                    {errors.mrp && (
-                      <p className="text-[11px] text-rose-500 mt-1 font-normal flex items-center gap-1">
-                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                        <span>{Array.isArray(errors.mrp) ? errors.mrp[0] : errors.mrp}</span>
-                      </p>
-                    )}
+              {/* FIELD 6B, 6C, 6D: Selling Price (Before GST), GST (%), Final Selling Price (After GST) */}
+              <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Selling Price (₹){' '}
+                      {isRetailCategory ? (
+                        <span className="text-rose-500">*</span>
+                      ) : (
+                        <span className="text-slate-400 font-normal">(Before GST)</span>
+                      )}
+                    </label>
+                    <span className="text-[11px] text-slate-400 font-mono">Unit Price</span>
                   </div>
-
-                  <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <label className="block text-xs font-semibold text-slate-700">
-                        GST (%) <span className="text-slate-400 font-normal">(Optional)</span>
-                      </label>
-                      <span className="text-[11px] text-slate-500 font-mono">Display Only</span>
-                    </div>
-                    <div className="relative">
-                      <input
-                        type="number"
-                        name="gst_percentage"
-                        min="0"
-                        max="100"
-                        step="0.01"
-                        value={formData.gst_percentage}
-                        onChange={handleChange}
-                        placeholder="e.g. 5, 12, 18"
-                        disabled={isSubmitting}
-                        className={`w-full px-4 pr-8 py-2.5 text-xs bg-slate-50/80 hover:bg-slate-50 border rounded-2xl focus:outline-none focus:ring-2 transition-all font-mono font-bold text-slate-900 ${
-                          errors.gst_percentage
-                            ? 'border-rose-400 focus:ring-rose-500/20'
-                            : 'border-slate-200 focus:border-blue-600 focus:ring-blue-500/20'
-                        }`}
-                      />
-                      <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">%</span>
-                    </div>
-                    <p className="text-[11px] text-slate-400 mt-1">
-                      Saved for bill &amp; table display only (not added on top of MRP).
+                  <div className="relative">
+                    <IndianRupee className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="number"
+                      name="selling_price"
+                      min="0"
+                      step="0.01"
+                      value={formData.selling_price}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        const gst = Number(formData.gst_percentage || 0);
+                        const base = Number(raw);
+                        const finalVal = raw !== '' && !Number.isNaN(base)
+                          ? (base * (1 + gst / 100)).toFixed(2)
+                          : '';
+                        setFormData((prev) => ({
+                          ...prev,
+                          selling_price: raw,
+                          mrp: finalVal,
+                        }));
+                        if (errors.selling_price) setErrors((prev) => ({ ...prev, selling_price: null }));
+                      }}
+                      placeholder="0.00"
+                      disabled={isSubmitting}
+                      required={isRetailCategory}
+                      className={`w-full pl-9 pr-4 py-2.5 text-xs bg-slate-50/80 hover:bg-slate-50 border rounded-2xl focus:outline-none focus:ring-2 transition-all font-mono font-bold text-slate-900 ${
+                        errors.selling_price
+                          ? 'border-rose-400 focus:ring-rose-500/20'
+                          : 'border-slate-200 focus:border-blue-600 focus:ring-blue-500/20'
+                      }`}
+                    />
+                  </div>
+                  {errors.selling_price && (
+                    <p className="text-[11px] text-rose-500 mt-1 font-normal flex items-center gap-1">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{Array.isArray(errors.selling_price) ? errors.selling_price[0] : errors.selling_price}</span>
                     </p>
-                    {errors.gst_percentage && (
-                      <p className="text-[11px] text-rose-500 mt-1 font-normal flex items-center gap-1">
-                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                        <span>{Array.isArray(errors.gst_percentage) ? errors.gst_percentage[0] : errors.gst_percentage}</span>
-                      </p>
-                    )}
+                  )}
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      GST (%)
+                    </label>
+                    <span className="text-[11px] text-slate-500 font-mono">Tax Rate</span>
                   </div>
-                </>
-              )}
+                  <div className="relative">
+                    <input
+                      type="number"
+                      name="gst_percentage"
+                      min="0"
+                      max="100"
+                      step="0.01"
+                      value={formData.gst_percentage}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        const gst = Number(raw || 0);
+                        const base = Number(formData.selling_price);
+                        const finalVal = formData.selling_price !== '' && !Number.isNaN(base)
+                          ? (base * (1 + gst / 100)).toFixed(2)
+                          : formData.mrp;
+                        setFormData((prev) => ({
+                          ...prev,
+                          gst_percentage: raw,
+                          mrp: finalVal,
+                        }));
+                        if (errors.gst_percentage) setErrors((prev) => ({ ...prev, gst_percentage: null }));
+                      }}
+                      placeholder="18"
+                      disabled={isSubmitting}
+                      className={`w-full px-4 pr-8 py-2.5 text-xs bg-slate-50/80 hover:bg-slate-50 border rounded-2xl focus:outline-none focus:ring-2 transition-all font-mono font-bold text-slate-900 ${
+                        errors.gst_percentage
+                          ? 'border-rose-400 focus:ring-rose-500/20'
+                          : 'border-slate-200 focus:border-blue-600 focus:ring-blue-500/20'
+                      }`}
+                    />
+                    <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">%</span>
+                  </div>
+                  {errors.gst_percentage && (
+                    <p className="text-[11px] text-rose-500 mt-1 font-normal flex items-center gap-1">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{Array.isArray(errors.gst_percentage) ? errors.gst_percentage[0] : errors.gst_percentage}</span>
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-semibold text-emerald-700">
+                      Final Selling Price (₹) {isRetailCategory && <span className="text-rose-500">*</span>}
+                    </label>
+                    <span className="text-[11px] text-emerald-600 font-mono font-semibold">Incl. GST</span>
+                  </div>
+                  <div className="relative">
+                    <IndianRupee className="w-3.5 h-3.5 text-emerald-600 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="number"
+                      name="mrp"
+                      min="0"
+                      step="0.01"
+                      value={formData.mrp}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        const gst = Number(formData.gst_percentage || 0);
+                        const finalNum = Number(raw);
+                        const baseVal = raw !== '' && !Number.isNaN(finalNum)
+                          ? (gst > 0 ? finalNum / (1 + gst / 100) : finalNum).toFixed(2)
+                          : '';
+                        setFormData((prev) => ({
+                          ...prev,
+                          mrp: raw,
+                          selling_price: baseVal,
+                        }));
+                        if (errors.mrp) setErrors((prev) => ({ ...prev, mrp: null }));
+                      }}
+                      placeholder="0.00"
+                      disabled={isSubmitting}
+                      required={isRetailCategory}
+                      className={`w-full pl-9 pr-4 py-2.5 text-xs bg-emerald-50/40 hover:bg-emerald-50/60 border-2 rounded-2xl focus:outline-none focus:ring-2 transition-all font-mono font-extrabold text-emerald-800 ${
+                        errors.mrp
+                          ? 'border-rose-400 focus:ring-rose-500/20'
+                          : 'border-emerald-300 focus:border-emerald-600 focus:ring-emerald-500/20'
+                      }`}
+                    />
+                  </div>
+                  {errors.mrp && (
+                    <p className="text-[11px] text-rose-500 mt-1 font-normal flex items-center gap-1">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{Array.isArray(errors.mrp) ? errors.mrp[0] : errors.mrp}</span>
+                    </p>
+                  )}
+                </div>
+              </div>
 
               {/* FIELD 7: Status */}
               <div className="sm:col-span-2">

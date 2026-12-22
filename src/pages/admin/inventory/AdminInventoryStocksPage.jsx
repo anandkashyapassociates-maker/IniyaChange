@@ -252,9 +252,6 @@ export default function AdminInventoryStocksPage() {
     if (!formData.buy_price || isNaN(formData.buy_price) || Number(formData.buy_price) < 0) {
       errs.buy_price = 'Please enter a valid buy price.';
     }
-    if (!formData.mrp || isNaN(formData.mrp) || Number(formData.mrp) < 0) {
-      errs.mrp = 'Please enter a valid MRP.';
-    }
 
     if (Object.keys(errs).length > 0) {
       setFormErrors(errs);
@@ -263,10 +260,11 @@ export default function AdminInventoryStocksPage() {
 
     setStockModal((prev) => ({ ...prev, isSubmitting: true }));
     try {
+      const existingMrp = stockModal.product?.mrp;
       const payload = {
         quantity: parseInt(formData.quantity, 10),
         buy_price: parseFloat(formData.buy_price),
-        mrp: parseFloat(formData.mrp),
+        mrp: existingMrp !== null && existingMrp !== undefined ? parseFloat(existingMrp) : parseFloat(formData.buy_price),
         vendor_id: formData.vendor_id ? parseInt(formData.vendor_id, 10) : null,
         business_unit: formData.business_unit,
         inventory_date: formData.inventory_date || new Date().toISOString().split('T')[0],
@@ -947,7 +945,7 @@ export default function AdminInventoryStocksPage() {
                 </div>
 
                 {/* Buy Price */}
-                <div>
+                <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Buy / Purchase Price (₹) *
                   </label>
@@ -969,33 +967,6 @@ export default function AdminInventoryStocksPage() {
                   )}
                   {formErrors.buy_price && (
                     <p className="text-[11px] text-rose-500 mt-1">{formErrors.buy_price}</p>
-                  )}
-                </div>
-
-                {/* MRP */}
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    MRP / Retail Price (₹) *
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    name="mrp"
-                    placeholder="0.00"
-                    value={formData.mrp}
-                    onChange={handleModalChange}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 font-mono"
-                    required
-                  />
-                  <p className="text-[10px] text-slate-500 font-mono mt-1">
-                    {stockModal.product?.mrp !== null && stockModal.product?.mrp !== undefined && (
-                      <>Previous Retail: <strong className="text-slate-700">₹{Number(stockModal.product.mrp).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong> &bull; </>
-                    )}
-                    <span className="font-sans text-slate-400">Before GST (GST added at billing)</span>
-                  </p>
-                  {formErrors.mrp && (
-                    <p className="text-[11px] text-rose-500 mt-1">{formErrors.mrp}</p>
                   )}
                 </div>
               </div>
