@@ -99,7 +99,8 @@ class ProductController extends Controller
             'business_unit' => ['required', 'string', 'max:50'],
             'product_unit' => ['nullable', 'integer', 'min:1'],
             'quantity' => ['nullable', 'integer', 'min:0'],
-            'buy_price' => [Rule::requiredIf($isRetail), 'nullable', 'numeric', 'min:0'],
+            'buy_price' => ['nullable', 'numeric', 'min:0'],
+            'selling_price' => [Rule::requiredIf($isRetail), 'nullable', 'numeric', 'min:0'],
             'mrp' => [Rule::requiredIf($isRetail), 'nullable', 'numeric', 'min:0'],
             'gst_percentage' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'low_stock_threshold' => ['nullable', 'integer', 'min:1'],
@@ -131,10 +132,13 @@ class ProductController extends Controller
             $buyPrice = isset($validated['buy_price']) && $validated['buy_price'] !== ''
                 ? (float) $validated['buy_price']
                 : null;
-            $mrp = $isRetail && isset($validated['mrp']) && $validated['mrp'] !== ''
+            $sellingPrice = isset($validated['selling_price']) && $validated['selling_price'] !== ''
+                ? (float) $validated['selling_price']
+                : $buyPrice;
+            $mrp = isset($validated['mrp']) && $validated['mrp'] !== ''
                 ? (float) $validated['mrp']
-                : null;
-            $gstPct = $isRetail && isset($validated['gst_percentage']) && $validated['gst_percentage'] !== ''
+                : $sellingPrice;
+            $gstPct = isset($validated['gst_percentage']) && $validated['gst_percentage'] !== ''
                 ? round((float) $validated['gst_percentage'], 2)
                 : null;
 
@@ -152,7 +156,7 @@ class ProductController extends Controller
                 'buy_price' => $buyPrice,
                 'average_price' => $buyPrice,
                 'mrp' => $mrp,
-                'selling_price' => $mrp,
+                'selling_price' => $sellingPrice ?? $mrp,
                 'gst_percentage' => $gstPct,
                 'low_stock_threshold' => isset($validated['low_stock_threshold']) ? (int) $validated['low_stock_threshold'] : 10,
                 'product_type' => ! empty($validated['product_type']) && $validated['product_type'] !== 'Selling' ? $validated['product_type'] : 'Consumable',
@@ -239,7 +243,8 @@ class ProductController extends Controller
             'business_unit' => ['required', 'string', 'max:50'],
             'product_unit' => ['nullable', 'integer', 'min:1'],
             'quantity' => ['nullable', 'integer', 'min:0'],
-            'buy_price' => [Rule::requiredIf($isRetail), 'nullable', 'numeric', 'min:0'],
+            'buy_price' => ['nullable', 'numeric', 'min:0'],
+            'selling_price' => [Rule::requiredIf($isRetail), 'nullable', 'numeric', 'min:0'],
             'mrp' => [Rule::requiredIf($isRetail), 'nullable', 'numeric', 'min:0'],
             'gst_percentage' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'low_stock_threshold' => ['nullable', 'integer', 'min:1'],
@@ -273,14 +278,15 @@ class ProductController extends Controller
             $buyPrice = array_key_exists('buy_price', $validated)
                 ? ($validated['buy_price'] !== null && $validated['buy_price'] !== '' ? (float) $validated['buy_price'] : null)
                 : $product->buy_price;
-            $mrp = $isRetail
-                ? (isset($validated['mrp']) && $validated['mrp'] !== '' ? (float) $validated['mrp'] : $product->mrp)
-                : (array_key_exists('mrp', $validated) && $validated['mrp'] !== null && $validated['mrp'] !== '' ? (float) $validated['mrp'] : $product->mrp);
-            $gstPct = $isRetail
-                ? (array_key_exists('gst_percentage', $validated)
-                    ? ($validated['gst_percentage'] !== null && $validated['gst_percentage'] !== '' ? round((float) $validated['gst_percentage'], 2) : null)
-                    : $product->gst_percentage)
-                : null;
+            $sellingPrice = array_key_exists('selling_price', $validated)
+                ? ($validated['selling_price'] !== null && $validated['selling_price'] !== '' ? (float) $validated['selling_price'] : $buyPrice)
+                : ($buyPrice ?? $product->selling_price);
+            $mrp = array_key_exists('mrp', $validated)
+                ? ($validated['mrp'] !== null && $validated['mrp'] !== '' ? (float) $validated['mrp'] : $sellingPrice)
+                : $product->mrp;
+            $gstPct = array_key_exists('gst_percentage', $validated)
+                ? ($validated['gst_percentage'] !== null && $validated['gst_percentage'] !== '' ? round((float) $validated['gst_percentage'], 2) : null)
+                : $product->gst_percentage;
 
             $dataToUpdate = [
                 'category_id' => $validated['category_id'],
@@ -291,7 +297,7 @@ class ProductController extends Controller
                 'product_unit' => isset($validated['product_unit']) ? (int) $validated['product_unit'] : ($product->product_unit ?? 1),
                 'buy_price' => $buyPrice,
                 'mrp' => $mrp,
-                'selling_price' => $mrp,
+                'selling_price' => $sellingPrice ?? $mrp,
                 'gst_percentage' => $gstPct,
                 'low_stock_threshold' => isset($validated['low_stock_threshold']) ? (int) $validated['low_stock_threshold'] : ($product->low_stock_threshold ?? 10),
                 'product_type' => ! empty($validated['product_type']) ? $validated['product_type'] : ($product->product_type ?? 'Standard'),
