@@ -993,18 +993,6 @@ export default function AdminServicesManagementPage() {
                             {svc.description}
                           </p>
                         )}
-                        {Array.isArray(svc.machines) && svc.machines.length > 0 && (
-                          <div className="mt-1.5 flex flex-wrap gap-1">
-                            {svc.machines.map((m) => (
-                              <span
-                                key={m.id}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200"
-                              >
-                                {m.name}
-                              </span>
-                            ))}
-                          </div>
-                        )}
                       </div>
 
                       {/* Right: Actions + Active Checkmark */}

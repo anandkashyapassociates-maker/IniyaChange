@@ -10,6 +10,7 @@ use App\Models\Customer;
 use App\Models\MasterAppointment;
 use App\Models\SalesMember;
 use App\Models\Service;
+use App\Models\ServiceCategory;
 use App\Models\Staff;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -853,6 +854,265 @@ class AppointmentReportController extends Controller
                 'receipt_date' => Carbon::now()->toIso8601String(),
                 'appointment' => $master,
                 'payment' => $payment,
+            ],
+        ]);
+    }
+
+    /**
+     * Monthly Service Category-Wise Sales, Business, Received & Pending Report.
+     * Supports selecting current or previous months (no future months).
+     */
+    public function categoriesReport(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if ($user instanceof Staff || (isset($user->role) && $user->role === 'staff')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Staff members are not authorized to view category reports.',
+            ], 403);
+        }
+
+        $now = Carbon::now();
+        $currentMonthStr = $now->format('Y-m');
+        $requestedMonth = trim((string) $request->input('month', $currentMonthStr));
+
+        if (! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $requestedMonth)) {
+            $requestedMonth = $currentMonthStr;
+        }
+        // Prevent future months
+        if ($requestedMonth > $currentMonthStr) {
+            $requestedMonth = $currentMonthStr;
+        }
+
+        $monthStart = Carbon::createFromFormat('Y-m', $requestedMonth)->startOfMonth()->toDateString();
+        $monthEnd = Carbon::createFromFormat('Y-m', $requestedMonth)->endOfMonth()->toDateString();
+
+        // Load all top-level service categories + sub-categories + services
+        $allCategories = ServiceCategory::categories()
+            ->with(['children.services'])
+            ->orderBy('name')
+            ->get();
+
+        // Map category buckets & per-service buckets
+        $categoryBuckets = [];
+        $serviceToCategoryMap = [];
+
+        foreach ($allCategories as $cat) {
+            $categoryBuckets[$cat->id] = [
+                'category_id' => $cat->id,
+                'category_name' => $cat->name,
+                'status' => $cat->status,
+                'sub_categories_count' => $cat->children->count(),
+                'services_count' => 0,
+                'sales_volume' => 0,
+                'bookings_count' => 0,
+                'total_business' => 0.0,
+                'received_amount' => 0.0,
+                'pending_amount' => 0.0,
+                'services' => [],
+            ];
+
+            foreach ($cat->children as $sub) {
+                foreach ($sub->services as $svc) {
+                    $categoryBuckets[$cat->id]['services_count']++;
+                    $categoryBuckets[$cat->id]['services'][$svc->id] = [
+                        'service_id' => $svc->id,
+                        'service_name' => $svc->name,
+                        'sub_category_name' => $sub->name,
+                        'gst_rate' => $svc->gst_rate !== null ? (float) $svc->gst_rate : null,
+                        'sales_volume' => 0,
+                        'bookings_count' => 0,
+                        'total_business' => 0.0,
+                        'received_amount' => 0.0,
+                        'pending_amount' => 0.0,
+                    ];
+                    $serviceToCategoryMap[$svc->id] = [
+                        'category_id' => $cat->id,
+                        'sub_category_name' => $sub->name,
+                        'service_name' => $svc->name,
+                    ];
+                }
+            }
+        }
+
+        // Query non-counselling packages/appointments in the selected month
+        $query = MasterAppointment::with([
+            'packageServices:id,master_appointment_id,service_id,quantity,slots,unit_price,discount,gst_rate,gst_amount,service_fee',
+            'packageServices.service:id,service_category_id,name,gst_rate',
+            'packageServices.service.category:id,parent_id,name',
+            'packageServices.service.category.parent:id,name',
+            'sessions:id,master_appointment_id,master_appointment_service_id,service_id,consultation_fee,payment_amount,status',
+            'sessions.service:id,service_category_id,name,gst_rate',
+            'sessions.service.category:id,parent_id,name',
+            'sessions.service.category.parent:id,name',
+            'products:id,master_appointment_id,inventory_product_id,quantity,unit_price,total_price',
+            'products.product:id,gst_percentage',
+            'payments:id,master_appointment_id,amount,service_discount,product_discount',
+        ])
+            ->where(function ($q) {
+                $q->whereNull('booking_type')->orWhere('booking_type', '!=', 'counselling');
+            })
+            ->whereDate('appointment_date', '>=', $monthStart)
+            ->whereDate('appointment_date', '<=', $monthEnd);
+
+        // Clinic scoping
+        if ($user && ! empty($user->clinic_id)) {
+            $query->where('clinic_id', $user->clinic_id);
+        } elseif ($clinicId = $request->input('clinic_id')) {
+            if ($clinicId !== 'all') {
+                $query->where('clinic_id', (int) $clinicId);
+            }
+        }
+
+        $masters = $query->get();
+
+        foreach ($masters as $master) {
+            $pkgServices = $master->packageServices ?? collect();
+            $sessions = $master->sessions ?? collect();
+            $products = $master->products ?? collect();
+            $payments = $master->payments ?? collect();
+
+            $masterAmount = round((float) ($master->appointment_fees ?? 0), 2);
+            $paymentsPaid = round((float) $payments->sum('amount'), 2);
+            $discountAmount = round((float) $payments->sum(fn ($p) => (float) ($p->service_discount ?? 0) + (float) ($p->product_discount ?? 0)), 2);
+            $sessionPaidFallback = round((float) $sessions->sum('payment_amount'), 2);
+
+            $receivedAmount = $payments->isNotEmpty() ? $paymentsPaid : $sessionPaidFallback;
+            $pendingAmount = max(0.0, round($masterAmount - ($receivedAmount + $discountAmount), 2));
+            $masterGstPct = (float) ($master->gst_percentage ?? 0);
+
+            // Build line items for proportional attribution
+            $serviceLines = [];
+            $totalItemsGross = 0.0;
+
+            if ($pkgServices->isNotEmpty()) {
+                foreach ($pkgServices as $ps) {
+                    $qty = $ps->resolveQuantity();
+                    $net = (float) ($ps->service_fee ?? 0);
+                    $svcGstPct = $ps->gst_rate !== null
+                        ? (float) $ps->gst_rate
+                        : ($ps->service?->gst_rate !== null ? (float) $ps->service->gst_rate : $masterGstPct);
+                    $itemGst = $ps->gst_amount !== null
+                        ? (float) $ps->gst_amount
+                        : round(($net * $svcGstPct) / 100, 2);
+                    $itemGross = max(0.0, round($net + $itemGst, 2));
+                    $totalItemsGross += $itemGross;
+
+                    $serviceLines[] = [
+                        'service_id' => $ps->service_id,
+                        'service' => $ps->service,
+                        'qty' => $qty,
+                        'gross' => $itemGross,
+                    ];
+                }
+            } else {
+                foreach ($sessions as $ses) {
+                    if (! $ses->service_id || $ses->status === AppointmentSession::STATUS_CANCELLED) {
+                        continue;
+                    }
+                    $net = (float) ($ses->consultation_fee ?? 0);
+                    $svcGstPct = $ses->service?->gst_rate !== null ? (float) $ses->service->gst_rate : $masterGstPct;
+                    $itemGst = round(($net * $svcGstPct) / 100, 2);
+                    $itemGross = max(0.0, round($net + $itemGst, 2));
+                    $totalItemsGross += $itemGross;
+
+                    $serviceLines[] = [
+                        'service_id' => $ses->service_id,
+                        'service' => $ses->service,
+                        'qty' => 1,
+                        'gross' => $itemGross,
+                    ];
+                }
+            }
+
+            if (empty($serviceLines)) {
+                continue;
+            }
+
+            // Include consumable products in denominator so service share isn't inflated
+            foreach ($products as $prod) {
+                $pNet = (float) ($prod->total_price ?? 0);
+                $pGstPct = $prod->product?->gst_percentage !== null ? (float) $prod->product->gst_percentage : $masterGstPct;
+                $pGross = round($pNet + (($pNet * $pGstPct) / 100), 2);
+                $totalItemsGross += max(0.0, $pGross);
+            }
+
+            $lineCount = count($serviceLines);
+            $seenCategoriesInMaster = [];
+            $seenServicesInMaster = [];
+
+            foreach ($serviceLines as $line) {
+                $svcId = $line['service_id'];
+                $catId = $serviceToCategoryMap[$svcId]['category_id']
+                    ?? $line['service']?->category?->parent_id
+                    ?? $line['service']?->category?->parent?->id
+                    ?? null;
+
+                if (! $catId || ! isset($categoryBuckets[$catId])) {
+                    continue;
+                }
+
+                $ratio = $totalItemsGross > 0
+                    ? ($line['gross'] / $totalItemsGross)
+                    : (1 / $lineCount);
+
+                $lineBusiness = round($masterAmount * $ratio, 2);
+                $lineReceived = round($receivedAmount * $ratio, 2);
+                $linePending = round($pendingAmount * $ratio, 2);
+
+                $categoryBuckets[$catId]['sales_volume'] += $line['qty'];
+                $categoryBuckets[$catId]['total_business'] = round($categoryBuckets[$catId]['total_business'] + $lineBusiness, 2);
+                $categoryBuckets[$catId]['received_amount'] = round($categoryBuckets[$catId]['received_amount'] + $lineReceived, 2);
+                $categoryBuckets[$catId]['pending_amount'] = round($categoryBuckets[$catId]['pending_amount'] + $linePending, 2);
+
+                if (! isset($seenCategoriesInMaster[$catId])) {
+                    $categoryBuckets[$catId]['bookings_count']++;
+                    $seenCategoriesInMaster[$catId] = true;
+                }
+
+                if ($svcId && isset($categoryBuckets[$catId]['services'][$svcId])) {
+                    $categoryBuckets[$catId]['services'][$svcId]['sales_volume'] += $line['qty'];
+                    $categoryBuckets[$catId]['services'][$svcId]['total_business'] = round($categoryBuckets[$catId]['services'][$svcId]['total_business'] + $lineBusiness, 2);
+                    $categoryBuckets[$catId]['services'][$svcId]['received_amount'] = round($categoryBuckets[$catId]['services'][$svcId]['received_amount'] + $lineReceived, 2);
+                    $categoryBuckets[$catId]['services'][$svcId]['pending_amount'] = round($categoryBuckets[$catId]['services'][$svcId]['pending_amount'] + $linePending, 2);
+
+                    if (! isset($seenServicesInMaster[$svcId])) {
+                        $categoryBuckets[$catId]['services'][$svcId]['bookings_count']++;
+                        $seenServicesInMaster[$svcId] = true;
+                    }
+                }
+            }
+        }
+
+        $totalBusinessAll = round(array_sum(array_column($categoryBuckets, 'total_business')), 2);
+        $totalReceivedAll = round(array_sum(array_column($categoryBuckets, 'received_amount')), 2);
+        $totalPendingAll = round(array_sum(array_column($categoryBuckets, 'pending_amount')), 2);
+        $totalVolumeAll = (int) array_sum(array_column($categoryBuckets, 'sales_volume'));
+
+        $categoriesList = collect($categoryBuckets)->map(function ($bucket) use ($totalBusinessAll) {
+            $bucket['share_percentage'] = $totalBusinessAll > 0
+                ? round(($bucket['total_business'] / $totalBusinessAll) * 100, 2)
+                : 0.0;
+            $servicesArr = array_values($bucket['services']);
+            usort($servicesArr, fn ($a, $b) => $b['total_business'] <=> $a['total_business']);
+            $bucket['services'] = $servicesArr;
+            return $bucket;
+        })->values();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'month' => $requestedMonth,
+                'current_month' => $currentMonthStr,
+                'month_label' => Carbon::createFromFormat('Y-m', $requestedMonth)->format('F Y'),
+                'kpis' => [
+                    'total_categories' => $categoriesList->count(),
+                    'total_sales_volume' => $totalVolumeAll,
+                    'total_business' => $totalBusinessAll,
+                    'total_received' => $totalReceivedAll,
+                    'total_pending' => $totalPendingAll,
+                ],
+                'categories' => $categoriesList,
             ],
         ]);
     }

@@ -11,7 +11,6 @@ use App\Http\Controllers\Api\Admin\CustomerController;
 use App\Http\Controllers\Api\Admin\InventoryBrandController;
 use App\Http\Controllers\Api\Admin\InventoryCategoryController;
 use App\Http\Controllers\Api\Admin\InventoryStockController;
-use App\Http\Controllers\Api\Admin\MachineController;
 use App\Http\Controllers\Api\Admin\MasterAppointmentController;
 use App\Http\Controllers\Api\Admin\ProductController;
 use App\Http\Controllers\Api\Admin\ProductSaleController;
@@ -219,6 +218,7 @@ Route::prefix('superadmin')
         });
         Route::get('/reports/sessions', [AppointmentReportController::class, 'sessionsReport']);
         Route::get('/reports/packages', [AppointmentReportController::class, 'packagesReport']);
+        Route::get('/reports/categories', [AppointmentReportController::class, 'categoriesReport']);
         Route::get('/reports/packages/{id}/receipt', [AppointmentReportController::class, 'packageReceipt']);
 
         // Retail Product Sales Reports (SuperAdmin Oversight)
@@ -226,18 +226,6 @@ Route::prefix('superadmin')
             Route::get('/', [RetailReportController::class, 'index']);
             Route::get('/filter-options', [RetailReportController::class, 'filterOptions']);
         });
-
-        // Machine Management & Machine Reports (SuperAdmin)
-        Route::get('/machine-categories', [MachineController::class, 'categories']);
-        Route::post('/machine-categories', [MachineController::class, 'storeCategory']);
-        Route::put('/machine-categories/{id}', [MachineController::class, 'updateCategory']);
-        Route::delete('/machine-categories/{id}', [MachineController::class, 'destroyCategory']);
-        Route::get('/machines/options', [MachineController::class, 'options']);
-        Route::get('/machines', [MachineController::class, 'index']);
-        Route::post('/machines', [MachineController::class, 'store']);
-        Route::put('/machines/{id}', [MachineController::class, 'update']);
-        Route::delete('/machines/{id}', [MachineController::class, 'destroy']);
-        Route::get('/reports/machines', [MachineController::class, 'report']);
 
         // Client Management / Patient Directory (SuperAdmin Oversight)
         Route::get('/customers/stats', [CustomerManagementController::class, 'stats']);
@@ -528,9 +516,8 @@ Route::prefix('admin')
             });
             Route::get('/reports/sessions', [AppointmentReportController::class, 'sessionsReport']);
         Route::get('/reports/packages', [AppointmentReportController::class, 'packagesReport']);
+        Route::get('/reports/categories', [AppointmentReportController::class, 'categoriesReport']);
         Route::get('/reports/packages/{id}/receipt', [AppointmentReportController::class, 'packageReceipt']);
-        Route::get('/machines/options', [MachineController::class, 'options']);
-        Route::get('/reports/machines', [MachineController::class, 'report']);
 
             // ==========================================
             // RETAIL PRODUCT REPORTS (CLINIC-WIDE)

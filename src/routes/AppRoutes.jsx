@@ -25,8 +25,6 @@ import ClinicCreationPage from '../superadmin/clinic-management/ClinicCreationPa
 import SuperAdminEditAdminPage from '../pages/superadmin/SuperAdminEditAdminPage';
 import SuperAdminProfilePage from '../pages/superadmin/SuperAdminProfilePage';
 import SuperAdminServiceDetailsPage from '../pages/superadmin/SuperAdminServiceDetailsPage';
-import SuperAdminMachinesPage from '../pages/superadmin/SuperAdminMachinesPage';
-import MachineReportsPage from '../pages/reports/MachineReportsPage';
 import SuperAdminCategoriesPage from '../superadmin/categories/SuperAdminCategoriesPage';
 
 // Super Admin Inventory Module
@@ -87,6 +85,7 @@ import AdminInventoryReportsPage from '../pages/admin/inventory/AdminInventoryRe
 import AdminPayoutsReportsPage from '../pages/admin/reports/AdminPayoutsReportsPage';
 import AppointmentReportsPage from '../pages/admin/reports/AppointmentReportsPage';
 import PackageReportsPage from '../pages/admin/reports/PackageReportsPage';
+import CategoryReportsPage from '../pages/admin/reports/CategoryReportsPage';
 import RetailReportsPage from '../pages/admin/reports/RetailReportsPage';
 import StaffMyAppointmentsPage from '../pages/admin/staff/StaffMyAppointmentsPage';
 import StaffAppointmentDetailsPage from '../pages/admin/staff/StaffAppointmentDetailsPage';
@@ -207,6 +206,7 @@ export default function AppRoutes() {
           <Route path="/superadmin/reports/counselling" element={<PackageReportsPage role="superadmin" reportMode="counselling" />} />
           <Route path="/superadmin/reports/sessions" element={<AppointmentReportsPage role="superadmin" defaultTab="sessions" />} />
           <Route path="/superadmin/reports/packages" element={<PackageReportsPage role="superadmin" />} />
+          <Route path="/superadmin/reports/categories" element={<CategoryReportsPage role="superadmin" />} />
           <Route path="/superadmin/reports/staff-biz-volume" element={<SuperAdminStaffBizCommissionPage />} />
           <Route path="/superadmin/reports/staff-biz-volume/:id" element={<SuperAdminStaffBizVolumeDetailPage />} />
           <Route path="/superadmin/reports/retail" element={<RetailReportsPage role="superadmin" />} />
@@ -230,8 +230,6 @@ export default function AppRoutes() {
           <Route path="/superadmin/profile" element={<SuperAdminProfilePage />} />
           <Route path="/superadmin/services" element={<AdminServicesManagementPage />} />
           <Route path="/superadmin/services/details" element={<SuperAdminServiceDetailsPage />} />
-          <Route path="/superadmin/machines" element={<SuperAdminMachinesPage />} />
-          <Route path="/superadmin/reports/machines" element={<MachineReportsPage role="superadmin" />} />
           <Route path="/superadmin/service-details" element={<Navigate to="/superadmin/services/details" replace />} />
           <Route path="/superadmin/create-services" element={<Navigate to="/superadmin/services" replace />} />
           <Route path="/superadmin/appointments/services" element={<Navigate to="/superadmin/services" replace />} />
@@ -345,9 +343,9 @@ export default function AppRoutes() {
             <Route path="/admin/reports/appointments" element={<AppointmentReportsPage role="admin" defaultTab="appointments" />} />
             <Route path="/admin/reports/sessions" element={<AppointmentReportsPage role="admin" defaultTab="sessions" />} />
             <Route path="/admin/reports/packages" element={<PackageReportsPage role="admin" />} />
+            <Route path="/admin/reports/categories" element={<CategoryReportsPage role="admin" />} />
             <Route path="/admin/reports/counselling" element={<PackageReportsPage role="admin" reportMode="counselling" />} />
             <Route path="/admin/reports/retail" element={<RetailReportsPage role="admin" />} />
-            <Route path="/admin/reports/machines" element={<MachineReportsPage role="admin" />} />
             {/* <Route path="/admin/reports/payouts" element={<AdminPayoutsReportsPage />} /> */}
             <Route path="/admin/reports" element={<Navigate to="/admin/reports/appointments" replace />} />
           </Route>

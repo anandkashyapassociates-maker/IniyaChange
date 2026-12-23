@@ -307,7 +307,7 @@ class MachineController extends Controller
         }
 
         $packageServices = MasterAppointmentService::with([
-            'masterAppointment:id,clinic_id,appointment_date,gst_percentage,created_at',
+            'masterAppointment:id,clinic_id,appointment_date,gst_percentage,status,created_at',
             'machines:id,name,category,status',
             'service:id,name,gst_rate',
             'service.machines:id,name,category,status',
@@ -319,6 +319,9 @@ class MachineController extends Controller
                             $cq->whereNull('appointment_date')
                                 ->whereBetween('created_at', [$startDate, $endDate]);
                         });
+                });
+                $q->where(function ($sq) {
+                    $sq->whereNull('status')->orWhere('status', '!=', 'cancelled');
                 });
                 if ($clinicIdFilter) {
                     $q->where('clinic_id', $clinicIdFilter);
@@ -391,9 +394,9 @@ class MachineController extends Controller
         }
 
         $machineList = array_values($machineStats);
-        usort($machineList, fn ($a, $b) => $b['total_volume'] <=> $a['total_volume']);
+        usort($machineList, fn($a, $b) => $b['total_volume'] <=> $a['total_volume']);
 
-        $activeMachinesUsed = count(array_filter($machineList, fn ($m) => $m['bookings_count'] > 0));
+        $activeMachinesUsed = count(array_filter($machineList, fn($m) => $m['bookings_count'] > 0));
         $topMachine = ! empty($machineList) && $machineList[0]['total_volume'] > 0 ? $machineList[0] : null;
 
         return response()->json([

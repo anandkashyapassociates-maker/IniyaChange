@@ -31,7 +31,7 @@ class ServiceManagementController extends Controller
                             if ($status) {
                                 $sq->where('status', $status);
                             }
-                            $sq->with('machines:id,category,name,status')->orderBy('name');
+                            $sq->orderBy('name');
                         },
                     ]);
                 },
@@ -279,7 +279,6 @@ class ServiceManagementController extends Controller
         $query = Service::with([
             'category:id,parent_id,name,type',
             'category.parent:id,name',
-            'machines:id,category,name,status',
         ])->orderBy('name');
 
         if ($subCategoryId = $request->input('service_category_id')) {
@@ -322,8 +321,6 @@ class ServiceManagementController extends Controller
             'duration_minutes' => ['required', 'integer', 'min:1', 'max:1440'],
             'description' => ['nullable', 'string', 'max:2000'],
             'status' => ['nullable', Rule::in(['active', 'inactive'])],
-            'machine_ids' => ['nullable', 'array'],
-            'machine_ids.*' => ['integer', 'exists:machines,id'],
         ]);
 
         $service = Service::create([
@@ -338,14 +335,10 @@ class ServiceManagementController extends Controller
             'status' => $validated['status'] ?? 'active',
         ]);
 
-        if (array_key_exists('machine_ids', $validated)) {
-            $service->machines()->sync($validated['machine_ids'] ?? []);
-        }
-
         return response()->json([
             'success' => true,
             'message' => 'Service created successfully.',
-            'data' => $service->load(['category.parent', 'machines:id,category,name,status']),
+            'data' => $service->load(['category.parent']),
             'service_gst_percentage' => SystemSetting::getServiceGstPercentage(),
         ], 201);
     }
@@ -371,8 +364,6 @@ class ServiceManagementController extends Controller
             'duration_minutes' => ['required', 'integer', 'min:1', 'max:1440'],
             'description' => ['nullable', 'string', 'max:2000'],
             'status' => ['nullable', Rule::in(['active', 'inactive'])],
-            'machine_ids' => ['nullable', 'array'],
-            'machine_ids.*' => ['integer', 'exists:machines,id'],
         ]);
 
         $service->update([
@@ -387,14 +378,10 @@ class ServiceManagementController extends Controller
             'status' => $validated['status'] ?? $service->status ?? 'active',
         ]);
 
-        if (array_key_exists('machine_ids', $validated)) {
-            $service->machines()->sync($validated['machine_ids'] ?? []);
-        }
-
         return response()->json([
             'success' => true,
             'message' => 'Service updated successfully.',
-            'data' => $service->fresh(['category.parent', 'machines:id,category,name,status']),
+            'data' => $service->fresh(['category.parent']),
             'service_gst_percentage' => SystemSetting::getServiceGstPercentage(),
         ]);
     }
