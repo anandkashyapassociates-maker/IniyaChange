@@ -25,6 +25,8 @@ import ClinicCreationPage from '../superadmin/clinic-management/ClinicCreationPa
 import SuperAdminEditAdminPage from '../pages/superadmin/SuperAdminEditAdminPage';
 import SuperAdminProfilePage from '../pages/superadmin/SuperAdminProfilePage';
 import SuperAdminServiceDetailsPage from '../pages/superadmin/SuperAdminServiceDetailsPage';
+import SuperAdminMachinesPage from '../pages/superadmin/SuperAdminMachinesPage';
+import MachineReportsPage from '../pages/reports/MachineReportsPage';
 import SuperAdminCategoriesPage from '../superadmin/categories/SuperAdminCategoriesPage';
 
 // Super Admin Inventory Module
@@ -228,6 +230,8 @@ export default function AppRoutes() {
           <Route path="/superadmin/profile" element={<SuperAdminProfilePage />} />
           <Route path="/superadmin/services" element={<AdminServicesManagementPage />} />
           <Route path="/superadmin/services/details" element={<SuperAdminServiceDetailsPage />} />
+          <Route path="/superadmin/machines" element={<SuperAdminMachinesPage />} />
+          <Route path="/superadmin/reports/machines" element={<MachineReportsPage role="superadmin" />} />
           <Route path="/superadmin/service-details" element={<Navigate to="/superadmin/services/details" replace />} />
           <Route path="/superadmin/create-services" element={<Navigate to="/superadmin/services" replace />} />
           <Route path="/superadmin/appointments/services" element={<Navigate to="/superadmin/services" replace />} />
@@ -343,6 +347,7 @@ export default function AppRoutes() {
             <Route path="/admin/reports/packages" element={<PackageReportsPage role="admin" />} />
             <Route path="/admin/reports/counselling" element={<PackageReportsPage role="admin" reportMode="counselling" />} />
             <Route path="/admin/reports/retail" element={<RetailReportsPage role="admin" />} />
+            <Route path="/admin/reports/machines" element={<MachineReportsPage role="admin" />} />
             {/* <Route path="/admin/reports/payouts" element={<AdminPayoutsReportsPage />} /> */}
             <Route path="/admin/reports" element={<Navigate to="/admin/reports/appointments" replace />} />
           </Route>

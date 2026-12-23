@@ -682,7 +682,7 @@ class MasterAppointmentController extends Controller
                     : round(($serviceFee * $svcGstRate) / 100, 2);
                 $perSlotFee = round($serviceFee / $slotsCount, 2);
 
-                MasterAppointmentService::create([
+                $masterService = MasterAppointmentService::create([
                     'master_appointment_id' => $master->id,
                     'service_id' => $psData['service_id'],
                     'staff_id' => $psData['staff_id'],
@@ -698,6 +698,13 @@ class MasterAppointmentController extends Controller
                         ? trim((string) $psData['treatment_details'])
                         : null,
                 ]);
+
+                if ($serviceModel) {
+                    $attachedMachineIds = $serviceModel->machines()->pluck('machines.id')->all();
+                    if (! empty($attachedMachineIds)) {
+                        $masterService->machines()->sync($attachedMachineIds);
+                    }
+                }
             }
 
             foreach (($validated['consumable_fillers'] ?? []) as $cfData) {

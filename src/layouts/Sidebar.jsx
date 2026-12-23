@@ -680,6 +680,22 @@ export default function Sidebar({
                       </NavLink>
 
                       <NavLink
+                        to="/admin/reports/machines"
+                        end
+                        onClick={onClose}
+                        className={({ isActive }) =>
+                          `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
+                            isActive
+                              ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-xs font-semibold'
+                              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                          }`
+                        }
+                      >
+                        <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">Machine Reports</span>
+                      </NavLink>
+
+                      <NavLink
                         to="/admin/reports/staff-biz-volume"
                         onClick={onClose}
                         className={({ isActive }) =>

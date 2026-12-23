@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Service extends Model
@@ -55,6 +56,14 @@ class Service extends Model
     public function sessions(): HasMany
     {
         return $this->hasMany(AppointmentSession::class, 'service_id');
+    }
+
+    /**
+     * Machines attached to this service
+     */
+    public function machines(): BelongsToMany
+    {
+        return $this->belongsToMany(Machine::class, 'service_machine')->withTimestamps();
     }
 
     /**
