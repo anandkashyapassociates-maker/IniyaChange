@@ -339,7 +339,7 @@ export default function StaffPaymentsReportPage() {
               Disbursed
             </span>
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+          <div className="text-lg sm:text-xl font-black text-slate-900 tracking-tight tabular-numbers break-words leading-snug">
             ₹{Number(summary.total_paid_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </div>
           <p className="text-xs font-semibold text-slate-500 mt-1">Total Payouts Received</p>
@@ -360,7 +360,7 @@ export default function StaffPaymentsReportPage() {
               Balance
             </span>
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-amber-600 tracking-tight">
+          <div className="text-lg sm:text-xl font-black text-amber-600 tracking-tight tabular-numbers break-words leading-snug">
             ₹{Number(summary.total_balance_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </div>
           <p className="text-xs font-semibold text-slate-500 mt-1">Pending Balance</p>
@@ -380,7 +380,7 @@ export default function StaffPaymentsReportPage() {
               Commissions
             </span>
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-blue-700 tracking-tight">
+          <div className="text-lg sm:text-xl font-black text-blue-700 tracking-tight tabular-numbers break-words leading-snug">
             ₹{(Number(summary.total_session_commission || 0) + Number(summary.total_product_commission || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </div>
           <p className="text-xs font-semibold text-slate-500 mt-1">Total Commission Earnings</p>

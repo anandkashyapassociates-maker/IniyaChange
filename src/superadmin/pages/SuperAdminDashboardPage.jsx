@@ -1485,7 +1485,7 @@ export default function SuperAdminDashboardPage() {
                     Total Valuation
                   </span>
                 </div>
-                <div className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight tabular-numbers break-words leading-tight">
+                <div className="text-lg sm:text-xl font-black text-slate-900 tracking-tight tabular-numbers break-words leading-snug">
                   {formatCurrency(summary.total_inventory_valuation)}
                 </div>
               </div>

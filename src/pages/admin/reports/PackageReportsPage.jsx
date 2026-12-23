@@ -248,7 +248,7 @@ export default function PackageReportsPage({ role = 'admin', reportMode = 'packa
               <Package className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-black text-slate-900 font-mono tracking-tight mt-1">
+          <p className="text-xl sm:text-2xl font-black text-slate-900 font-mono tracking-tight mt-1 tabular-numbers break-words">
             {summary.total_packages ?? 0}
           </p>
           <p className="text-[11px] text-slate-500 mt-1">
@@ -265,7 +265,7 @@ export default function PackageReportsPage({ role = 'admin', reportMode = 'packa
               <IndianRupee className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-black text-blue-700 font-mono tracking-tight mt-1">
+          <p className="text-base sm:text-lg xl:text-xl font-black text-blue-700 font-mono tracking-tight mt-1 tabular-numbers break-words leading-snug">
             {formatCurrency(summary.total_package_amount)}
           </p>
           <p className="text-[11px] text-slate-500 mt-1">Total booked {entityLabel.toLowerCase()} value</p>
@@ -280,7 +280,7 @@ export default function PackageReportsPage({ role = 'admin', reportMode = 'packa
               <CheckCircle2 className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-black text-emerald-700 font-mono tracking-tight mt-1">
+          <p className="text-base sm:text-lg xl:text-xl font-black text-emerald-700 font-mono tracking-tight mt-1 tabular-numbers break-words leading-snug">
             {formatCurrency(summary.total_received_amount)}
           </p>
           <p className="text-[11px] text-slate-500 mt-1">
@@ -299,7 +299,7 @@ export default function PackageReportsPage({ role = 'admin', reportMode = 'packa
               <AlertCircle className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-black text-rose-700 font-mono tracking-tight mt-1">
+          <p className="text-base sm:text-lg xl:text-xl font-black text-rose-700 font-mono tracking-tight mt-1 tabular-numbers break-words leading-snug">
             {formatCurrency(summary.total_pending_amount)}
           </p>
           <p className="text-[11px] text-slate-500 mt-1">Balance yet to receive</p>

@@ -230,7 +230,7 @@ export function StaffBizVolumeDetailView({
             </span>
             <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
           </div>
-          <p className="text-2xl sm:text-3xl font-black text-slate-900 mt-1.5 tabular-numbers">
+          <p className="text-xl sm:text-2xl font-black text-slate-900 mt-1.5 tabular-numbers break-words">
             {staffData?.paid_packages_count ?? staffData?.completed_slots_count ?? 0}
           </p>
           <p className="text-xs text-slate-500 mt-1">
@@ -245,7 +245,7 @@ export function StaffBizVolumeDetailView({
             </span>
             <TrendingUp className="w-4 h-4 text-emerald-600 shrink-0" />
           </div>
-          <p className="text-2xl sm:text-3xl font-black text-emerald-700 mt-1.5 tabular-numbers break-words">
+          <p className="text-lg sm:text-xl lg:text-2xl font-black text-emerald-700 mt-1.5 tabular-numbers break-words leading-snug">
             {formatCurrency(staffData?.total_biz_volume ?? 0)}
           </p>
           <p className="text-xs text-emerald-600 mt-1 font-medium">
@@ -260,7 +260,7 @@ export function StaffBizVolumeDetailView({
             </span>
             <ShoppingBag className="w-4 h-4 text-indigo-600 shrink-0" />
           </div>
-          <p className="text-2xl sm:text-3xl font-black text-indigo-700 mt-1.5 tabular-numbers break-words">
+          <p className="text-lg sm:text-xl lg:text-2xl font-black text-indigo-700 mt-1.5 tabular-numbers break-words leading-snug">
             {formatCurrency(staffData?.retail_product_volume ?? 0)}
           </p>
           <p className="text-xs text-indigo-600 mt-1 font-medium">

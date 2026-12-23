@@ -660,7 +660,7 @@ export default function AppointmentReportsPage({
               )}
             </div>
           </div>
-          <p className="text-2xl font-black text-slate-900 font-mono tracking-tight mt-1">
+          <p className="text-xl sm:text-2xl font-black text-slate-900 font-mono tracking-tight mt-1 tabular-numbers break-words">
             {isCounsellingReport
               ? summary.total_appointments
               : activeTab === 'appointments'
@@ -695,7 +695,7 @@ export default function AppointmentReportsPage({
               )}
             </div>
           </div>
-          <p className="text-2xl font-black text-blue-700 font-mono tracking-tight mt-1">
+          <p className="text-base sm:text-lg xl:text-xl font-black text-blue-700 font-mono tracking-tight mt-1 tabular-numbers break-words leading-snug">
             {activeTab === 'sessions' && !isCounsellingReport
               ? (summary.total_quantities ?? summary.total_slots ?? 0)
               : formatCurrency(summary.total_fees ?? 0)}
@@ -750,7 +750,7 @@ export default function AppointmentReportsPage({
               <Receipt className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-black text-emerald-700 font-mono tracking-tight mt-1">
+          <p className="text-base sm:text-lg xl:text-xl font-black text-emerald-700 font-mono tracking-tight mt-1 tabular-numbers break-words leading-snug">
             {formatCurrency(summary.total_actual_paid ?? summary.total_patient_paid)}
           </p>
           <p className="text-[11px] text-slate-500 mt-1">
@@ -774,7 +774,7 @@ export default function AppointmentReportsPage({
                 <AlertCircle className="w-4 h-4" />
               </div>
             </div>
-            <p className="text-2xl font-black text-rose-700 font-mono tracking-tight mt-1">
+            <p className="text-base sm:text-lg xl:text-xl font-black text-rose-700 font-mono tracking-tight mt-1 tabular-numbers break-words leading-snug">
               {formatCurrency(summary.total_due_balance ?? 0)}
             </p>
             <p className="text-[11px] text-slate-500 mt-1">
