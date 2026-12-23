@@ -5,8 +5,8 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Clinic;
 use App\Models\Machine;
+use App\Models\MachineCategory;
 use App\Models\MasterAppointmentService;
-use App\Models\ServiceCategory;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,9 +15,103 @@ use Illuminate\Validation\Rule;
 
 class MachineController extends Controller
 {
+    public function categories(Request $request): JsonResponse
+    {
+        $query = MachineCategory::withCount('machines')->orderBy('name');
+
+        if ($search = trim((string) $request->input('search'))) {
+            $query->where('name', 'like', "%{$search}%");
+        }
+
+        if ($status = trim((string) $request->input('status'))) {
+            if ($status !== 'all') {
+                $query->where('status', $status);
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => $query->get(),
+        ]);
+    }
+
+    public function storeCategory(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:150', Rule::unique('machine_categories', 'name')],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'status' => ['nullable', Rule::in(['active', 'inactive'])],
+        ]);
+
+        $cat = MachineCategory::create([
+            'name' => trim($validated['name']),
+            'description' => isset($validated['description']) && trim($validated['description']) !== ''
+                ? trim($validated['description'])
+                : null,
+            'status' => $validated['status'] ?? 'active',
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Machine category created successfully.',
+            'data' => $cat->loadCount('machines'),
+        ], 201);
+    }
+
+    public function updateCategory(Request $request, int $id): JsonResponse
+    {
+        $cat = MachineCategory::findOrFail($id);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:150', Rule::unique('machine_categories', 'name')->ignore($cat->id)],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'status' => ['nullable', Rule::in(['active', 'inactive'])],
+        ]);
+
+        $newName = trim($validated['name']);
+        $cat->update([
+            'name' => $newName,
+            'description' => isset($validated['description']) && trim($validated['description']) !== ''
+                ? trim($validated['description'])
+                : null,
+            'status' => $validated['status'] ?? $cat->status ?? 'active',
+        ]);
+
+        // Keep denormalized category name synced on linked machines
+        Machine::where('machine_category_id', $cat->id)->update(['category' => $newName]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Machine category updated successfully.',
+            'data' => $cat->fresh()->loadCount('machines'),
+        ]);
+    }
+
+    public function destroyCategory(int $id): JsonResponse
+    {
+        $cat = MachineCategory::findOrFail($id);
+        $count = $cat->machines()->count();
+        if ($count > 0) {
+            return response()->json([
+                'success' => false,
+                'message' => "Cannot delete category '{$cat->name}' because it has {$count} machine(s).",
+            ], 422);
+        }
+
+        $cat->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Machine category deleted successfully.',
+        ]);
+    }
+
     public function index(Request $request): JsonResponse
     {
-        $query = Machine::withCount('services')->orderBy('category')->orderBy('name');
+        $query = Machine::with('machineCategory:id,name,status')
+            ->withCount('services')
+            ->orderBy('category')
+            ->orderBy('name');
 
         if ($search = trim((string) $request->input('search'))) {
             $query->where(function ($q) use ($search) {
@@ -25,6 +119,12 @@ class MachineController extends Controller
                     ->orWhere('category', 'like', "%{$search}%")
                     ->orWhere('description', 'like', "%{$search}%");
             });
+        }
+
+        if ($categoryId = trim((string) $request->input('machine_category_id'))) {
+            if ($categoryId !== 'all') {
+                $query->where('machine_category_id', (int) $categoryId);
+            }
         }
 
         if ($category = trim((string) $request->input('category'))) {
@@ -40,16 +140,12 @@ class MachineController extends Controller
         }
 
         $machines = $query->get();
-
-        $serviceCategories = ServiceCategory::categories()->orderBy('name')->pluck('name')->all();
-        $machineCategories = Machine::query()->distinct()->orderBy('category')->pluck('category')->all();
-        $allCategories = array_values(array_unique(array_filter(array_merge($serviceCategories, $machineCategories))));
-        sort($allCategories);
+        $categories = MachineCategory::withCount('machines')->orderBy('name')->get();
 
         return response()->json([
             'success' => true,
             'data' => $machines,
-            'categories' => $allCategories,
+            'categories' => $categories,
         ]);
     }
 
@@ -69,14 +165,17 @@ class MachineController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'category' => ['required', 'string', 'max:150'],
+            'machine_category_id' => ['required', 'integer', 'exists:machine_categories,id'],
             'name' => ['required', 'string', 'max:150'],
             'description' => ['nullable', 'string', 'max:2000'],
             'status' => ['nullable', Rule::in(['active', 'inactive'])],
         ]);
 
+        $cat = MachineCategory::findOrFail($validated['machine_category_id']);
+
         $machine = Machine::create([
-            'category' => trim($validated['category']),
+            'machine_category_id' => $cat->id,
+            'category' => $cat->name,
             'name' => trim($validated['name']),
             'description' => isset($validated['description']) && trim($validated['description']) !== ''
                 ? trim($validated['description'])
@@ -87,7 +186,7 @@ class MachineController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Machine added successfully.',
-            'data' => $machine->loadCount('services'),
+            'data' => $machine->load('machineCategory:id,name,status')->loadCount('services'),
         ], 201);
     }
 
@@ -96,14 +195,17 @@ class MachineController extends Controller
         $machine = Machine::findOrFail($id);
 
         $validated = $request->validate([
-            'category' => ['required', 'string', 'max:150'],
+            'machine_category_id' => ['required', 'integer', 'exists:machine_categories,id'],
             'name' => ['required', 'string', 'max:150'],
             'description' => ['nullable', 'string', 'max:2000'],
             'status' => ['nullable', Rule::in(['active', 'inactive'])],
         ]);
 
+        $cat = MachineCategory::findOrFail($validated['machine_category_id']);
+
         $machine->update([
-            'category' => trim($validated['category']),
+            'machine_category_id' => $cat->id,
+            'category' => $cat->name,
             'name' => trim($validated['name']),
             'description' => isset($validated['description']) && trim($validated['description']) !== ''
                 ? trim($validated['description'])
@@ -114,7 +216,7 @@ class MachineController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Machine updated successfully.',
-            'data' => $machine->fresh()->loadCount('services'),
+            'data' => $machine->fresh(['machineCategory:id,name,status'])->loadCount('services'),
         ]);
     }
 

@@ -8,6 +8,30 @@ const getClient = () => {
 };
 
 export const machineService = {
+  getCategories: async (params = {}) => {
+    const { client, prefix } = getClient();
+    const res = await client.get(`${prefix}/machine-categories`, { params });
+    return res.data;
+  },
+
+  createCategory: async (data) => {
+    const { client, prefix } = getClient();
+    const res = await client.post(`${prefix}/machine-categories`, data);
+    return res.data;
+  },
+
+  updateCategory: async (id, data) => {
+    const { client, prefix } = getClient();
+    const res = await client.put(`${prefix}/machine-categories/${id}`, data);
+    return res.data;
+  },
+
+  deleteCategory: async (id) => {
+    const { client, prefix } = getClient();
+    const res = await client.delete(`${prefix}/machine-categories/${id}`);
+    return res.data;
+  },
+
   getMachines: async (params = {}) => {
     const { client, prefix } = getClient();
     const res = await client.get(`${prefix}/machines`, { params });

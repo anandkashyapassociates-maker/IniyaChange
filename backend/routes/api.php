@@ -228,6 +228,10 @@ Route::prefix('superadmin')
         });
 
         // Machine Management & Machine Reports (SuperAdmin)
+        Route::get('/machine-categories', [MachineController::class, 'categories']);
+        Route::post('/machine-categories', [MachineController::class, 'storeCategory']);
+        Route::put('/machine-categories/{id}', [MachineController::class, 'updateCategory']);
+        Route::delete('/machine-categories/{id}', [MachineController::class, 'destroyCategory']);
         Route::get('/machines/options', [MachineController::class, 'options']);
         Route::get('/machines', [MachineController::class, 'index']);
         Route::post('/machines', [MachineController::class, 'store']);
