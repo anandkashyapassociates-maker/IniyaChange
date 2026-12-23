@@ -695,15 +695,18 @@ export default function SellingProductSellPage() {
                           ₹{afterDiscount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
                         <td className="py-2.5 px-3 text-center">
-                          <input
-                            type="number"
-                            min="0"
-                            max="100"
-                            step="0.01"
-                            value={item.gst_percentage ?? 0}
+                          <select
+                            value={['0', '5', '18'].includes(String(Number(item.gst_percentage ?? 0))) ? String(Number(item.gst_percentage ?? 0)) : String(item.gst_percentage ?? 0)}
                             onChange={(e) => updateCartItem(idx, 'gst_percentage', e.target.value)}
-                            className="w-full px-2 py-1.5 rounded-lg border border-blue-200 bg-blue-50/40 text-center font-mono font-bold text-blue-800"
-                          />
+                            className="w-full px-2 py-1.5 rounded-lg border border-blue-200 bg-blue-50/40 text-center font-mono font-bold text-blue-800 cursor-pointer"
+                          >
+                            <option value="0">0%</option>
+                            <option value="5">5%</option>
+                            <option value="18">18%</option>
+                            {!['0', '5', '18'].includes(String(Number(item.gst_percentage ?? 0))) && (
+                              <option value={String(item.gst_percentage ?? 0)}>{Number(item.gst_percentage ?? 0)}%</option>
+                            )}
+                          </select>
                           {itemGstAmt > 0 && (
                             <span className="block text-center text-[10px] font-mono text-indigo-600 mt-0.5">
                               +₹{itemGstAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}

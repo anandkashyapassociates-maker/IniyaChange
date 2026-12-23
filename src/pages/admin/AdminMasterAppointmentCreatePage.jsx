@@ -125,6 +125,7 @@ export default function AdminMasterAppointmentCreatePage() {
     quantity: '1',
     unit_price: '0',
     discount: '0',
+    gst_percentage: null,
   });
   const [draftFiller, setDraftFiller] = useState(createEmptyFillerDraft);
   const [addedFillers, setAddedFillers] = useState([]);
@@ -155,7 +156,12 @@ export default function AdminMasterAppointmentCreatePage() {
     const rawDiscount = Number(filler?.discount || 0);
     const discount = Number.isNaN(rawDiscount) ? 0 : Math.max(0, rawDiscount);
     const net = Number(Math.max(0, gross - discount).toFixed(2));
-    return { qty, unitPrice, gross, discount, net };
+    const gstRate = filler?.gst_percentage !== null && filler?.gst_percentage !== undefined && filler?.gst_percentage !== ''
+      ? Math.max(0, Number(filler.gst_percentage))
+      : Number(gstPercentage || 0);
+    const itemGst = Number(((net * gstRate) / 100).toFixed(2));
+    const finalWithGst = Number((net + itemGst).toFixed(2));
+    return { qty, unitPrice, gross, discount, net, gstRate, itemGst, finalWithGst };
   };
 
   const [saving, setSaving] = useState(false);
@@ -411,13 +417,17 @@ export default function AdminMasterAppointmentCreatePage() {
       setDraftFiller(createEmptyFillerDraft());
       return;
     }
-    const defaultPrice = Number(prod.mrp || prod.selling_price || prod.buy_price || 0);
+    const defaultPrice = Number(prod.selling_price || prod.mrp || prod.buy_price || 0);
+    const prodGst = prod.gst_percentage !== null && prod.gst_percentage !== undefined
+      ? Number(prod.gst_percentage)
+      : null;
     setDraftFiller((prev) => ({
       ...prev,
       product_id: String(prod.id),
       quantity: '1',
       unit_price: String(defaultPrice),
       discount: '0',
+      gst_percentage: prodGst,
     }));
   };
 
@@ -474,6 +484,7 @@ export default function AdminMasterAppointmentCreatePage() {
         quantity: qty,
         unit_price: unitPrice,
         discount: discountVal,
+        gst_percentage: draftFiller.gst_percentage,
         final_price: Number((gross - discountVal).toFixed(2)),
       },
     ]);
@@ -544,8 +555,10 @@ export default function AdminMasterAppointmentCreatePage() {
   }, [addedServices, draftService, gstPercentage]);
 
   const fillersGstAmount = useMemo(() => {
-    return Number(((fillersSubtotalFees * Number(gstPercentage || 0)) / 100).toFixed(2));
-  }, [fillersSubtotalFees, gstPercentage]);
+    const addedGst = addedFillers.reduce((sum, f) => sum + calcFillerLine(f).itemGst, 0);
+    const draftGst = draftFiller.product_id ? calcFillerLine(draftFiller).itemGst : 0;
+    return Number((addedGst + draftGst).toFixed(2));
+  }, [addedFillers, draftFiller, gstPercentage]);
 
   const gstAmount = useMemo(() => {
     return Number((servicesGstAmount + fillersGstAmount).toFixed(2));
@@ -1534,9 +1547,9 @@ export default function AdminMasterAppointmentCreatePage() {
 
                     {addedFillers.map((item, idx) => {
                       const calc = calcFillerLine(item);
-                      const gstRate = Number(gstPercentage || 0);
-                      const itemGst = Number(((calc.net * gstRate) / 100).toFixed(2));
-                      const itemFinal = Number((calc.net + itemGst).toFixed(2));
+                      const gstRate = calc.gstRate;
+                      const itemGst = calc.itemGst;
+                      const itemFinal = calc.finalWithGst;
                       return (
                         <tr key={`filler-${idx}`} className="hover:bg-slate-50/70 transition-colors">
                           <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-500">
