@@ -307,7 +307,7 @@ class MachineController extends Controller
         }
 
         $packageServices = MasterAppointmentService::with([
-            'masterAppointment:id,clinic_id,appointment_date,gst_percentage,status,created_at',
+            'masterAppointment:id,clinic_id,appointment_date,gst_percentage,created_at',
             'machines:id,name,category,status',
             'service:id,name,gst_rate',
             'service.machines:id,name,category,status',
@@ -319,9 +319,6 @@ class MachineController extends Controller
                             $cq->whereNull('appointment_date')
                                 ->whereBetween('created_at', [$startDate, $endDate]);
                         });
-                });
-                $q->where(function ($sq) {
-                    $sq->whereNull('status')->orWhere('status', '!=', 'cancelled');
                 });
                 if ($clinicIdFilter) {
                     $q->where('clinic_id', $clinicIdFilter);
