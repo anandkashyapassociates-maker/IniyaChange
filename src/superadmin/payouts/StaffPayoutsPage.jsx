@@ -235,7 +235,7 @@ export default function StaffPayoutsPage() {
               <Wallet className="w-4 h-4 text-blue-600" />
             </div>
             <p
-              className="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 mt-2 truncate"
+              className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 mt-2 tabular-numbers break-words leading-snug"
               title={formatCurrency(summary.total_payout_amount || summary.total_amount)}
             >
               {formatCurrency(summary.total_payout_amount || summary.total_amount)}
@@ -252,7 +252,7 @@ export default function StaffPayoutsPage() {
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
             </div>
             <p
-              className="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight text-emerald-700 mt-2 truncate"
+              className="text-lg sm:text-xl font-bold tracking-tight text-emerald-700 mt-2 tabular-numbers break-words leading-snug"
               title={formatCurrency(summary.total_paid_amount || summary.total_amount)}
             >
               {formatCurrency(summary.total_paid_amount || summary.total_amount)}
@@ -272,7 +272,7 @@ export default function StaffPayoutsPage() {
               <Clock className="w-4 h-4 text-amber-600" />
             </div>
             <p
-              className="text-xl sm:text-2xl font-bold tracking-tight text-amber-700 mt-2 truncate"
+              className="text-base sm:text-lg xl:text-xl font-bold tracking-tight text-amber-700 mt-2 tabular-numbers break-words leading-snug"
               title={formatCurrency(summary.total_balance_amount)}
             >
               {formatCurrency(summary.total_balance_amount)}

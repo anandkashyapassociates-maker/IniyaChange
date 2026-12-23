@@ -461,7 +461,7 @@ export default function SalesPayoutsPage() {
             <Sparkles className="w-4 h-4 text-indigo-600" />
           </div>
           <p
-            className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 mt-2 truncate"
+            className="text-base sm:text-lg xl:text-xl font-bold tracking-tight text-slate-900 mt-2 tabular-numbers break-words leading-snug"
             title={formatCurrency(summary.total_amount)}
           >
             {formatCurrency(summary.total_amount)}
@@ -478,7 +478,7 @@ export default function SalesPayoutsPage() {
             <FileText className="w-4 h-4 text-blue-600" />
           </div>
           <p
-            className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 mt-2 truncate"
+            className="text-base sm:text-lg xl:text-xl font-bold tracking-tight text-slate-900 mt-2 tabular-numbers break-words leading-snug"
             title={formatCurrency(summary.total_payout_amount)}
           >
             {formatCurrency(summary.total_payout_amount)}
@@ -495,7 +495,7 @@ export default function SalesPayoutsPage() {
             <Clock className="w-4 h-4 text-amber-600" />
           </div>
           <p
-            className="text-xl sm:text-2xl font-bold tracking-tight text-amber-700 mt-2 truncate"
+            className="text-base sm:text-lg xl:text-xl font-bold tracking-tight text-amber-700 mt-2 tabular-numbers break-words leading-snug"
             title={formatCurrency(summary.total_balance_amount)}
           >
             {formatCurrency(summary.total_balance_amount)}

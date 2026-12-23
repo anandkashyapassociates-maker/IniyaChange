@@ -78,16 +78,18 @@ export default function StatCard({
 
   const valueLength = String(displayValue ?? '').length;
   const valueSizeClass = compact
-    ? valueLength >= 13
-      ? 'text-base sm:text-lg xl:text-xl'
-      : valueLength >= 10
-        ? 'text-lg sm:text-xl xl:text-[22px]'
-        : 'text-xl sm:text-2xl'
-    : valueLength >= 15
-      ? 'text-lg sm:text-xl xl:text-[22px]'
+    ? valueLength >= 15
+      ? 'text-[15px] sm:text-base xl:text-[17px]'
       : valueLength >= 12
-        ? 'text-xl sm:text-2xl xl:text-[26px]'
-        : 'text-2xl sm:text-[26px] xl:text-3xl';
+        ? 'text-base sm:text-[17px] xl:text-[19px]'
+        : valueLength >= 9
+          ? 'text-[17px] sm:text-lg xl:text-xl'
+          : 'text-xl sm:text-2xl'
+    : valueLength >= 15
+      ? 'text-base sm:text-lg xl:text-xl'
+      : valueLength >= 12
+        ? 'text-lg sm:text-xl xl:text-[22px]'
+        : 'text-xl sm:text-2xl xl:text-[26px]';
 
   const detailToneClasses = {
     emerald: 'text-emerald-700',

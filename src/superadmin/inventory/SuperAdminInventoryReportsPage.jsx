@@ -501,7 +501,7 @@ export default function SuperAdminInventoryReportsPage() {
                 </div>
               </div>
               <div
-                className="text-xl sm:text-2xl xl:text-[22px] 2xl:text-[24px] font-extrabold text-indigo-700 font-sans tracking-tight leading-none mb-1.5 whitespace-nowrap"
+                className="text-lg sm:text-xl xl:text-[19px] font-extrabold text-indigo-700 font-sans tracking-tight leading-snug mb-1.5 break-words tabular-numbers"
                 title={formatCurrencySimple(metrics.total_valuation)}
               >
                 {formatCurrencySimple(metrics.total_valuation)}
@@ -523,7 +523,7 @@ export default function SuperAdminInventoryReportsPage() {
                 </div>
               </div>
               <div
-                className="text-xl sm:text-2xl xl:text-[22px] 2xl:text-[24px] font-extrabold text-purple-700 font-sans tracking-tight leading-none mb-1.5 whitespace-nowrap"
+                className="text-lg sm:text-xl xl:text-[19px] font-extrabold text-purple-700 font-sans tracking-tight leading-snug mb-1.5 break-words tabular-numbers"
                 title={formatCurrencySimple(metrics.total_retail_value)}
               >
                 {formatCurrencySimple(metrics.total_retail_value)}

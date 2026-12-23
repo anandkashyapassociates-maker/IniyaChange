@@ -376,7 +376,7 @@ export default function AdminCustomerDetailsPage({ role = 'admin' }) {
               <IndianRupee className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-2 text-2xl font-extrabold text-emerald-700">
+          <div className="mt-2 text-lg sm:text-xl font-extrabold text-emerald-700 tabular-numbers break-words leading-snug">
             {formatCurrency(summary.grand_total_paid)}
           </div>
           <p className="mt-1 text-[11px] text-slate-500">
@@ -393,7 +393,7 @@ export default function AdminCustomerDetailsPage({ role = 'admin' }) {
               <Receipt className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-2 text-2xl font-extrabold text-slate-900">
+          <div className="mt-2 text-lg sm:text-xl font-extrabold text-slate-900 tabular-numbers break-words leading-snug">
             {formatCurrency(summary.grand_total_billed)}
           </div>
           <p className="mt-1 text-[11px] text-slate-500">
@@ -417,7 +417,7 @@ export default function AdminCustomerDetailsPage({ role = 'admin' }) {
             </div>
           </div>
           <div
-            className={`mt-2 text-2xl font-extrabold ${
+            className={`mt-2 text-lg sm:text-xl font-extrabold tabular-numbers break-words leading-snug ${
               Number(summary.grand_total_pending || 0) > 0 ? 'text-rose-600' : 'text-emerald-700'
             }`}
           >

@@ -383,7 +383,7 @@ export default function RetailReportsPage({ role = 'admin' }) {
               <ShoppingBag className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-black text-slate-900 font-mono tracking-tight mt-1">
+          <p className="text-xl sm:text-2xl font-black text-slate-900 font-mono tracking-tight mt-1 tabular-numbers break-words">
             {summary.total_bills || 0}
           </p>
           <p className="text-[11px] text-slate-500 mt-1">
@@ -401,7 +401,7 @@ export default function RetailReportsPage({ role = 'admin' }) {
               <IndianRupee className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-black text-slate-900 font-mono tracking-tight mt-1">
+          <p className="text-base sm:text-lg xl:text-xl font-black text-slate-900 font-mono tracking-tight mt-1 tabular-numbers break-words leading-snug">
             {formatCurrency(summary.total_bill_amount)}
           </p>
           <p className="text-[11px] text-slate-500 mt-1">
@@ -421,7 +421,7 @@ export default function RetailReportsPage({ role = 'admin' }) {
               <Receipt className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-black text-emerald-700 font-mono tracking-tight mt-1">
+          <p className="text-base sm:text-lg xl:text-xl font-black text-emerald-700 font-mono tracking-tight mt-1 tabular-numbers break-words leading-snug">
             {formatCurrency(summary.total_collected)}
           </p>
           <p className="text-[11px] mt-1">
@@ -446,7 +446,7 @@ export default function RetailReportsPage({ role = 'admin' }) {
               <Wallet className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-black text-amber-700 font-mono tracking-tight mt-1">
+          <p className="text-base sm:text-lg xl:text-xl font-black text-amber-700 font-mono tracking-tight mt-1 tabular-numbers break-words leading-snug">
             {formatCurrency(summary.total_staff_commission)}
           </p>
           <p className="text-[11px] text-slate-500 mt-1">

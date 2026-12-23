@@ -582,7 +582,7 @@ export default function AdminMasterAppointmentDetailsPage() {
           </div>
           <div className="flex items-baseline justify-between">
             <div>
-              <div className="text-2xl font-black text-slate-900 font-mono">
+              <div className="text-lg sm:text-xl font-black text-slate-900 font-mono tabular-numbers break-words">
                 ₹{Number(totalAppointmentFees).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </div>
               {computedGstAmount > 0 && (

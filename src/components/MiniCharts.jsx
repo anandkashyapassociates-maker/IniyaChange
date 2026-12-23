@@ -550,8 +550,14 @@ export function SplineAreaChart({
 
         {/* METRIC ROW: Amount, Badge, Quick Chips */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <div className="flex items-center gap-3 flex-wrap">
-            <div className="text-2xl sm:text-3xl font-extrabold font-sans text-slate-900 tracking-tight tabular-nums">
+          <div className="flex items-center gap-3 flex-wrap min-w-0">
+            <div
+              className={`${
+                String(animatedHeadline ?? '').length >= 13
+                  ? 'text-lg sm:text-2xl'
+                  : 'text-2xl sm:text-3xl'
+              } font-extrabold font-sans text-slate-900 tracking-tight tabular-nums break-words`}
+            >
               {animatedHeadline}
             </div>
             {trendBadge && (
