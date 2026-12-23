@@ -32,6 +32,7 @@ import {
   ShoppingBag,
   Receipt,
   History,
+  BarChart3,
 } from 'lucide-react';
 
 import { getImageUrl } from '../utils/imageUrl';
