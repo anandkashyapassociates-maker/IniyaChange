@@ -13,6 +13,8 @@ import {
   Loader2,
   CheckCircle2,
   XCircle,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import adminServiceManagementService from '../../services/adminServiceManagementService';
 import ServiceModal from '../../components/admin/ServiceModal';
@@ -32,6 +34,8 @@ export default function SuperAdminServiceDetailsPage() {
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [gstFilter, setGstFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [perPage, setPerPage] = useState(15);
 
   const [editingService, setEditingService] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -105,6 +109,32 @@ export default function SuperAdminServiceDetailsPage() {
     const gst18 = services.filter((s) => getServiceGstPct(s) === 18).length;
     return { total, active, gst0, gst5, gst18 };
   }, [services, fallbackGstPct]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, categoryFilter, gstFilter, statusFilter, perPage]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredServices.length / perPage));
+  const safePage = Math.min(currentPage, totalPages);
+
+  const paginatedServices = useMemo(() => {
+    const start = (safePage - 1) * perPage;
+    return filteredServices.slice(start, start + perPage);
+  }, [filteredServices, safePage, perPage]);
+
+  const pageNumbers = useMemo(() => {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+    const pages = [1];
+    const start = Math.max(2, safePage - 1);
+    const end = Math.min(totalPages - 1, safePage + 1);
+    if (start > 2) pages.push('...');
+    for (let p = start; p <= end; p++) pages.push(p);
+    if (end < totalPages - 1) pages.push('...');
+    pages.push(totalPages);
+    return pages;
+  }, [totalPages, safePage]);
 
   const handleSaveEdit = async (payload) => {
     if (!editingService) return;
@@ -265,7 +295,8 @@ export default function SuperAdminServiceDetailsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredServices.map((svc, idx) => {
+                {paginatedServices.map((svc, idx) => {
+                  const rowNumber = (safePage - 1) * perPage + idx + 1;
                   const basePrice = Number(svc.price || 0);
                   const gstPct = getServiceGstPct(svc);
                   const gstAmt = Number(((basePrice * gstPct) / 100).toFixed(2));
@@ -276,7 +307,7 @@ export default function SuperAdminServiceDetailsPage() {
                   return (
                     <tr key={svc.id} className="hover:bg-slate-50/80 transition-colors">
                       <td className="py-3 px-3 text-center font-mono font-bold text-slate-500">
-                        {idx + 1}
+                        {rowNumber}
                       </td>
                       <td className="py-3 px-3">
                         <div className="font-bold text-slate-900">{svc.name}</div>
@@ -365,6 +396,82 @@ export default function SuperAdminServiceDetailsPage() {
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {/* Pagination Footer */}
+        {!loading && filteredServices.length > 0 && (
+          <div className="px-4 py-3 bg-slate-50/70 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-3 text-slate-600">
+              <span>
+                Showing{' '}
+                <strong className="text-slate-900">
+                  {(safePage - 1) * perPage + 1}
+                </strong>{' '}
+                to{' '}
+                <strong className="text-slate-900">
+                  {Math.min(safePage * perPage, filteredServices.length)}
+                </strong>{' '}
+                of <strong className="text-slate-900">{filteredServices.length}</strong> services
+              </span>
+
+              <div className="flex items-center gap-1.5">
+                <span className="text-slate-500">Rows:</span>
+                <select
+                  value={perPage}
+                  onChange={(e) => setPerPage(Number(e.target.value))}
+                  className="px-2 py-1 bg-white border border-slate-300 rounded-md text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 cursor-pointer"
+                >
+                  <option value={10}>10</option>
+                  <option value={15}>15</option>
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                disabled={safePage <= 1}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                <span>Prev</span>
+              </button>
+
+              {pageNumbers.map((page, i) =>
+                page === '...' ? (
+                  <span key={`ellipsis-${i}`} className="px-2 text-slate-400">
+                    ...
+                  </span>
+                ) : (
+                  <button
+                    key={page}
+                    type="button"
+                    onClick={() => setCurrentPage(page)}
+                    className={`min-w-[32px] h-8 px-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                      page === safePage
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    {page}
+                  </button>
+                )
+              )}
+
+              <button
+                type="button"
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                disabled={safePage >= totalPages}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <span>Next</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         )}
       </div>

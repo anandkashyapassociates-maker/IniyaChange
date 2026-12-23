@@ -198,13 +198,56 @@ export default function SuperAdminProductsPage() {
     },
     {
       header: 'BRAND',
-      className: 'w-[14%]',
+      className: 'w-[12%]',
       render: (product) => (
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/60 max-w-full">
           <Bookmark className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
           <span className="truncate">{product.brand?.name || 'Generic / None'}</span>
         </span>
       ),
+    },
+    {
+      header: 'PRICE',
+      className: 'w-[10%] text-right',
+      render: (product) => {
+        const basePrice = Number(product.selling_price || 0);
+        return (
+          <span className="font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
+            ₹{basePrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+          </span>
+        );
+      },
+    },
+    {
+      header: 'GST',
+      className: 'w-[8%] text-center',
+      render: (product) => {
+        const hasGst = product.gst_percentage !== null && product.gst_percentage !== undefined && product.gst_percentage !== '';
+        const gstPct = hasGst ? Number(product.gst_percentage) : null;
+        return gstPct !== null ? (
+          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold font-mono bg-blue-50 text-blue-700 border border-blue-200/80 whitespace-nowrap">
+            {gstPct}%
+          </span>
+        ) : (
+          <span className="text-xs text-slate-400">—</span>
+        );
+      },
+    },
+    {
+      header: 'FINAL PRICE',
+      className: 'w-[11%] text-right',
+      render: (product) => {
+        const basePrice = Number(product.selling_price || 0);
+        const gstPct = product.gst_percentage !== null && product.gst_percentage !== undefined && product.gst_percentage !== '' ? Number(product.gst_percentage) : 0;
+        const finalPrice = Number(product.mrp || 0) > 0
+          ? Number(product.mrp)
+          : Number((basePrice * (1 + gstPct / 100)).toFixed(2));
+        return (
+          <span className="font-mono text-xs font-extrabold text-emerald-700 whitespace-nowrap">
+            ₹{finalPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+          </span>
+        );
+      },
     },
     {
       header: 'CATALOGED BY ADMIN',

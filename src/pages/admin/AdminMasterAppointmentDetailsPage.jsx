@@ -869,8 +869,14 @@ export default function AdminMasterAppointmentDetailsPage() {
                   const grossProdPrice = Number((Number(pr.unit_price || 0) * qty).toFixed(2));
                   const netProdPrice = Number(pr.total_price || 0);
                   const prodDiscount = Number(Math.max(0, grossProdPrice - netProdPrice).toFixed(2));
-                  const prodGst = gstPercentage > 0
-                    ? Number(((netProdPrice * gstPercentage) / 100).toFixed(2))
+                  const prodGstPct =
+                    pr.gst_percentage !== null && pr.gst_percentage !== undefined
+                      ? Number(pr.gst_percentage)
+                      : pr.product?.gst_percentage !== null && pr.product?.gst_percentage !== undefined
+                        ? Number(pr.product.gst_percentage)
+                        : gstPercentage;
+                  const prodGst = prodGstPct > 0
+                    ? Number(((netProdPrice * prodGstPct) / 100).toFixed(2))
                     : 0;
                   const prodTotalAmount = Number((netProdPrice + prodGst).toFixed(2));
 

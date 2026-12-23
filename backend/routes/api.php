@@ -218,6 +218,7 @@ Route::prefix('superadmin')
         });
         Route::get('/reports/sessions', [AppointmentReportController::class, 'sessionsReport']);
         Route::get('/reports/packages', [AppointmentReportController::class, 'packagesReport']);
+        Route::get('/reports/categories', [AppointmentReportController::class, 'categoriesReport']);
         Route::get('/reports/packages/{id}/receipt', [AppointmentReportController::class, 'packageReceipt']);
 
         // Retail Product Sales Reports (SuperAdmin Oversight)
@@ -515,6 +516,7 @@ Route::prefix('admin')
             });
             Route::get('/reports/sessions', [AppointmentReportController::class, 'sessionsReport']);
         Route::get('/reports/packages', [AppointmentReportController::class, 'packagesReport']);
+        Route::get('/reports/categories', [AppointmentReportController::class, 'categoriesReport']);
         Route::get('/reports/packages/{id}/receipt', [AppointmentReportController::class, 'packageReceipt']);
 
             // ==========================================

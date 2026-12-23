@@ -798,7 +798,7 @@ class MasterAppointmentController extends Controller
                     'image' => $sessionImagePath,
                     'session_date' => $sData['session_date'],
                     'session_time' => ! empty($sData['session_time']) ? $sData['session_time'] : Carbon::now()->format('H:i'),
-                    'duration_minutes' => $sData['duration_minutes'] ?? 60,
+                    'duration_minutes' => $sData['duration_minutes'] ?? ($serviceModel?->duration_minutes ? max(5, (int) $serviceModel->duration_minutes) : 30),
                     'room' => $sData['room'] ?? null,
                     'request_preference' => $sData['request_preference'] ?? 'Any',
                     'session_notes' => $sData['session_notes'] ?? null,

@@ -35,6 +35,16 @@ export const appointmentReportService = {
   },
 
   /**
+   * Fetch Monthly Service Category-Wise Report (Sales Volume, Business, Received, Pending).
+   */
+  async getCategoriesReport(params = {}, role = 'admin') {
+    const client = role === 'superadmin' ? superAdminApi : adminApi;
+    const prefix = role === 'superadmin' ? '/superadmin' : '/admin';
+    const response = await client.get(`${prefix}/reports/categories`, { params });
+    return response.data;
+  },
+
+  /**
    * Fetch Package Invoice / Receipt details for SuperAdmin or Clinic Admin reports.
    */
   async getPackageReceipt(id, role = 'admin', paymentId = null) {

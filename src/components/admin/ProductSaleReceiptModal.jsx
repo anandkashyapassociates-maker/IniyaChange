@@ -272,9 +272,10 @@ export default function ProductSaleReceiptModal({ isOpen, onClose, sale }) {
                   <tr className="bg-slate-900 text-white text-[10px] uppercase tracking-wider">
                     <th className="py-2 px-2.5 text-center w-10">Sr.</th>
                     <th className="py-2 px-2.5">Product Description</th>
+                    <th className="py-2 px-2.5 text-center whitespace-nowrap">Quantity</th>
                     <th className="py-2 px-2.5 text-right whitespace-nowrap">Unit Price</th>
                     <th className="py-2 px-2.5 text-right whitespace-nowrap">Total Price</th>
-                    <th className="py-2 px-2.5 text-center whitespace-nowrap">GST (%)</th>
+                    <th className="py-2 px-2.5 text-right whitespace-nowrap">GST Total</th>
                     <th className="py-2 px-2.5 text-right whitespace-nowrap">Discount</th>
                     <th className="py-2 px-2.5 text-right whitespace-nowrap">Line Total</th>
                   </tr>
@@ -284,9 +285,14 @@ export default function ProductSaleReceiptModal({ isOpen, onClose, sale }) {
                     const cat = item.product?.category?.name;
                     const subCat = item.product?.sub_category?.name || item.product?.subCategory?.name;
                     const brand = item.product?.brand?.name;
-                    const itemGst = item.gst_percentage ?? item.product?.gst_percentage;
+                    const itemGstPct = Number(item.gst_percentage ?? item.product?.gst_percentage ?? 0);
                     const unitMrp = Number(item.unit_price || 0);
                     const itemTotalPrice = Number(item.quantity || 0) * unitMrp;
+                    const itemDiscount = Number(item.discount || 0);
+                    const afterDiscount = Math.max(0, itemTotalPrice - itemDiscount);
+                    const itemGstTotal = item.tax_amount !== undefined && item.tax_amount !== null
+                      ? Number(item.tax_amount)
+                      : Number(((afterDiscount * itemGstPct) / 100).toFixed(2));
 
                     return (
                       <tr key={item.id || idx} className="hover:bg-slate-50/70">
@@ -297,9 +303,6 @@ export default function ProductSaleReceiptModal({ isOpen, onClose, sale }) {
                           <div className="font-bold text-slate-900 flex flex-wrap items-center gap-1.5 leading-tight">
                             <Package className="w-3 h-3 text-blue-600 shrink-0" />
                             <span>{item.product_name}</span>
-                            <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-mono font-bold text-slate-700">
-                              Qty: {item.quantity} {item.business_unit || item.product?.business_unit || ''}
-                            </span>
                           </div>
                           {(cat || subCat || brand || item.product?.sku) && (
                             <p className="text-[9.5px] text-slate-500 leading-tight mt-0.5 pl-4">
@@ -308,23 +311,20 @@ export default function ProductSaleReceiptModal({ isOpen, onClose, sale }) {
                             </p>
                           )}
                         </td>
+                        <td className="py-1.5 px-2.5 text-center font-mono font-bold text-slate-700 whitespace-nowrap">
+                          {item.quantity} {item.business_unit || item.product?.business_unit || ''}
+                        </td>
                         <td className="py-1.5 px-2.5 text-right font-mono text-slate-600 whitespace-nowrap">
                           ₹{unitMrp.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
                         <td className="py-1.5 px-2.5 text-right font-mono text-slate-700 whitespace-nowrap">
                           ₹{itemTotalPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
-                        <td className="py-1.5 px-2.5 text-center font-mono text-slate-600 whitespace-nowrap">
-                          {itemGst !== null && itemGst !== undefined ? (
-                            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200/70 text-[10px] font-bold">
-                              {Number(itemGst)}%
-                            </span>
-                          ) : (
-                            <span className="text-slate-400">—</span>
-                          )}
+                        <td className="py-1.5 px-2.5 text-right font-mono text-indigo-700 font-semibold whitespace-nowrap">
+                          ₹{itemGstTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
                         <td className="py-1.5 px-2.5 text-right font-mono text-slate-500 whitespace-nowrap">
-                          ₹{Number(item.discount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          ₹{itemDiscount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
                         <td className="py-1.5 px-2.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
                           ₹{Number(item.total_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}

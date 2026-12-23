@@ -230,13 +230,56 @@ export default function AdminProductsPage() {
     },
     {
       header: 'SUB-CATEGORY',
-      className: 'w-[16%]',
+      className: 'w-[13%]',
       render: (p) => (
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-indigo-50/70 text-indigo-700 border border-indigo-200/60 max-w-full">
           <Bookmark className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
           <span className="truncate">{p.brand?.name || 'None'}</span>
         </span>
       ),
+    },
+    {
+      header: 'PRICE',
+      className: 'w-[10%] text-right',
+      render: (p) => {
+        const basePrice = Number(p.selling_price || 0);
+        return (
+          <span className="font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
+            ₹{basePrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+          </span>
+        );
+      },
+    },
+    {
+      header: 'GST',
+      className: 'w-[8%] text-center',
+      render: (p) => {
+        const hasGst = p.gst_percentage !== null && p.gst_percentage !== undefined && p.gst_percentage !== '';
+        const gstPct = hasGst ? Number(p.gst_percentage) : null;
+        return gstPct !== null ? (
+          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold font-mono bg-blue-50 text-blue-700 border border-blue-200/80 whitespace-nowrap">
+            {gstPct}%
+          </span>
+        ) : (
+          <span className="text-xs text-slate-400">—</span>
+        );
+      },
+    },
+    {
+      header: 'FINAL PRICE',
+      className: 'w-[11%] text-right',
+      render: (p) => {
+        const basePrice = Number(p.selling_price || 0);
+        const gstPct = p.gst_percentage !== null && p.gst_percentage !== undefined && p.gst_percentage !== '' ? Number(p.gst_percentage) : 0;
+        const finalPrice = Number(p.mrp || 0) > 0
+          ? Number(p.mrp)
+          : Number((basePrice * (1 + gstPct / 100)).toFixed(2));
+        return (
+          <span className="font-mono text-xs font-extrabold text-emerald-700 whitespace-nowrap">
+            ₹{finalPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+          </span>
+        );
+      },
     },
     {
       header: 'STATUS',
