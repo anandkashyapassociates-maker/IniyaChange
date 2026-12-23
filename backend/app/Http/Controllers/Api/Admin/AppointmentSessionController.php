@@ -41,7 +41,7 @@ class AppointmentSessionController extends Controller
             'treatment_details' => ['nullable', 'string', 'max:5000'],
             'session_date' => ['nullable', 'date', 'after_or_equal:today'],
             'session_time' => ['nullable', 'string', 'max:20'],
-            'duration_minutes' => ['nullable', 'integer', 'min:5', 'max:480'],
+            'duration_minutes' => ['nullable', 'integer', 'min:5', 'max:1440'],
             'room' => ['nullable', 'string', 'max:100'],
             'request_preference' => ['nullable', 'string', 'max:50'],
             'session_notes' => ['nullable', 'string', 'max:5000'],
@@ -90,6 +90,27 @@ class AppointmentSessionController extends Controller
 
         $nextSessionNumber = ($master->sessions()->max('session_number') ?? 0) + 1;
         $serviceModel = Service::find($validated['service_id']);
+        $resolvedDuration = ! empty($validated['duration_minutes'])
+            ? max(5, (int) $validated['duration_minutes'])
+            : ($serviceModel && $serviceModel->duration_minutes
+                ? max(5, (int) $serviceModel->duration_minutes)
+                : 30);
+
+        $sessionDateStr = ! empty($validated['session_date']) ? $validated['session_date'] : Carbon::today()->toDateString();
+        $sessionTimeStr = ! empty($validated['session_time']) ? trim((string) $validated['session_time']) : Carbon::now()->format('H:i');
+
+        $reqMins = $this->parseTimeToMinutes($sessionTimeStr);
+        if ($reqMins !== null) {
+            $busyIntervals = $this->getStaffBusyIntervals((int) $validated['staff_id'], $sessionDateStr);
+            $conflict = $this->findConflictInterval($reqMins, $resolvedDuration, $busyIntervals);
+            if ($conflict) {
+                $busyFrom = $this->formatMinutesToTime($conflict['start']);
+                $busyTo = $this->formatMinutesToTime($conflict['end']);
+                throw ValidationException::withMessages([
+                    'session_time' => ["Selected doctor/staff is busy from {$busyFrom} to {$busyTo}. Next available slot is {$busyTo} or later."],
+                ]);
+            }
+        }
         $consultationFee = array_key_exists('consultation_fee', $validated) && $validated['consultation_fee'] !== null
             ? $validated['consultation_fee']
             : ($pkgService ? ($pkgService->per_slot_fee ?? round((float) $pkgService->service_fee / max(1, $pkgService->slots), 2)) : ($serviceModel?->price ?? 0));
@@ -127,9 +148,9 @@ class AppointmentSessionController extends Controller
             'consultation_fee' => $consultationFee,
             'treatment_details' => $treatmentDetails,
             'image' => $sessionImagePath,
-            'session_date' => ! empty($validated['session_date']) ? $validated['session_date'] : Carbon::today()->toDateString(),
-            'session_time' => ! empty($validated['session_time']) ? $validated['session_time'] : Carbon::now()->format('H:i'),
-            'duration_minutes' => $validated['duration_minutes'] ?? 60,
+            'session_date' => $sessionDateStr,
+            'session_time' => $sessionTimeStr,
+            'duration_minutes' => $resolvedDuration,
             'room' => $validated['room'] ?? null,
             'request_preference' => $validated['request_preference'] ?? 'Any',
             'session_notes' => $validated['session_notes'] ?? null,
@@ -237,71 +258,8 @@ class AppointmentSessionController extends Controller
         $today = Carbon::today()->toDateString();
         $now = Carbon::now()->subMinutes(5);
 
-        $parseTimeToMinutes = static function (?string $timeStr): ?int {
-            if (! $timeStr) {
-                return null;
-            }
-            try {
-                $parsed = Carbon::parse(trim($timeStr));
-
-                return ((int) $parsed->hour * 60) + (int) $parsed->minute;
-            } catch (\Throwable) {
-                return null;
-            }
-        };
-
-        $formatMinutesToTime = static function (int $minutes): string {
-            $h = intdiv($minutes, 60);
-            $m = $minutes % 60;
-
-            return sprintf('%02d:%02d', $h, $m);
-        };
-
-        $resolveDoctorTime = static function (int $staffId, string $dateStr, string $requestedTime, array &$batchBookedByStaff) use ($parseTimeToMinutes, $formatMinutesToTime): string {
-            $reqMins = $parseTimeToMinutes($requestedTime);
-            if ($reqMins === null) {
-                return $requestedTime;
-            }
-
-            if (! array_key_exists($staffId, $batchBookedByStaff)) {
-                $existingTimes = AppointmentSession::where('staff_id', $staffId)
-                    ->whereDate('session_date', $dateStr)
-                    ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
-                    ->pluck('session_time');
-
-                $bookedMins = [];
-                foreach ($existingTimes as $t) {
-                    $m = $parseTimeToMinutes($t);
-                    if ($m !== null) {
-                        $bookedMins[] = $m;
-                    }
-                }
-                $batchBookedByStaff[$staffId] = $bookedMins;
-            }
-
-            $candidate = $reqMins;
-            while (true) {
-                $hasConflict = false;
-                foreach ($batchBookedByStaff[$staffId] as $bm) {
-                    if (abs($candidate - $bm) < 30) {
-                        $hasConflict = true;
-                        break;
-                    }
-                }
-                if (! $hasConflict) {
-                    break;
-                }
-                $candidate += 30;
-                if ($candidate >= 1440) {
-                    throw ValidationException::withMessages([
-                        'session_time' => ["No available 30-minute slot remaining on {$dateStr} for the assigned doctor."],
-                    ]);
-                }
-            }
-
-            $batchBookedByStaff[$staffId][] = $candidate;
-
-            return $formatMinutesToTime($candidate);
+        $resolveDoctorTime = function (int $staffId, string $dateStr, string $requestedTime, int $durationMins, array &$batchBookedByStaff): string {
+            return $this->resolveAvailableSlot($staffId, $dateStr, $requestedTime, $durationMins, $batchBookedByStaff);
         };
 
         // Mode A: Clean Date & Time shorthand (+ New Appointment for all due services, or single Book Appointment)
@@ -336,7 +294,7 @@ class AppointmentSessionController extends Controller
 
                 $pkgServicesQuery = MasterAppointmentService::where('master_appointment_id', $lockedMaster->id)
                     ->lockForUpdate()
-                    ->with('service:id,name,price,slots,per_slot_price')
+                    ->with('service:id,name,price,slots,duration_minutes,per_slot_price')
                     ->orderBy('id');
 
                 $targetPkgServiceId = ! empty($shorthand['master_appointment_service_id'])
@@ -407,7 +365,8 @@ class AppointmentSessionController extends Controller
                         ]);
                     }
 
-                    $resolvedTime = $resolveDoctorTime($staffId, $reqDate, $reqTime, $batchBookedByStaff);
+                    $durationMins = max(5, (int) ($pkgSvc->service?->duration_minutes ?? 30));
+                    $resolvedTime = $resolveDoctorTime($staffId, $reqDate, $reqTime, $durationMins, $batchBookedByStaff);
 
                     $currentActive = $activeCountsByPkgSvc[$pkgSvc->id];
                     $slotNumber = $currentActive + 1;
@@ -434,7 +393,7 @@ class AppointmentSessionController extends Controller
                         'treatment_details' => $details,
                         'session_date' => $reqDate,
                         'session_time' => $resolvedTime,
-                        'duration_minutes' => 60,
+                        'duration_minutes' => $durationMins,
                         'request_preference' => 'Any',
                         'staff_id' => $staffId,
                         'staff_commission' => 0,
@@ -501,7 +460,7 @@ class AppointmentSessionController extends Controller
 
             $pkgServicesMap = MasterAppointmentService::where('master_appointment_id', $lockedMaster->id)
                 ->lockForUpdate()
-                ->with('service:id,name,price,slots,per_slot_price')
+                ->with('service:id,name,price,slots,duration_minutes,per_slot_price')
                 ->get()
                 ->keyBy('id');
 
@@ -568,7 +527,8 @@ class AppointmentSessionController extends Controller
                     $fee = (float) ($serviceModel?->price ?? 0);
                 }
 
-                $resolvedTime = $resolveDoctorTime((int) $item['staff_id'], $item['session_date'], $item['session_time'], $batchBookedByStaff);
+                $durationMins = max(5, (int) ($serviceModel?->duration_minutes ?? ($psId && $pkgServicesMap->has($psId) ? $pkgServicesMap->get($psId)->service?->duration_minutes : null) ?? 30));
+                $resolvedTime = $resolveDoctorTime((int) $item['staff_id'], $item['session_date'], $item['session_time'], $durationMins, $batchBookedByStaff);
 
                 $details = ! empty(trim((string) ($item['treatment_details'] ?? '')))
                     ? trim((string) $item['treatment_details'])
@@ -584,7 +544,7 @@ class AppointmentSessionController extends Controller
                     'treatment_details' => $details,
                     'session_date' => $item['session_date'],
                     'session_time' => $resolvedTime,
-                    'duration_minutes' => 60,
+                    'duration_minutes' => $durationMins,
                     'request_preference' => 'Any',
                     'staff_id' => $item['staff_id'],
                     'staff_commission' => 0,
@@ -623,7 +583,7 @@ class AppointmentSessionController extends Controller
             'treatment_details' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'session_date' => ['sometimes', 'required', 'date'],
             'session_time' => ['sometimes', 'required', 'string', 'max:20'],
-            'duration_minutes' => ['sometimes', 'nullable', 'integer', 'min:5', 'max:480'],
+            'duration_minutes' => ['sometimes', 'nullable', 'integer', 'min:5', 'max:1440'],
             'room' => ['sometimes', 'nullable', 'string', 'max:100'],
             'request_preference' => ['sometimes', 'nullable', 'string', 'max:50'],
             'session_notes' => ['sometimes', 'nullable', 'string', 'max:5000'],
@@ -682,6 +642,32 @@ class AppointmentSessionController extends Controller
             unset($validated[$inKey]);
         }
         unset($validated['master_notes']);
+
+        $targetStatus = $validated['status'] ?? $session->status;
+        if ($targetStatus !== AppointmentSession::STATUS_CANCELLED && (
+            array_key_exists('session_date', $validated) ||
+            array_key_exists('session_time', $validated) ||
+            array_key_exists('staff_id', $validated) ||
+            array_key_exists('duration_minutes', $validated)
+        )) {
+            $checkStaffId = (int) ($validated['staff_id'] ?? $session->staff_id);
+            $checkDate = (string) ($validated['session_date'] ?? $session->session_date);
+            $checkTime = (string) ($validated['session_time'] ?? $session->session_time);
+            $checkDur = max(5, (int) ($validated['duration_minutes'] ?? $session->duration_minutes ?? 30));
+            $reqMins = $this->parseTimeToMinutes($checkTime);
+
+            if ($checkStaffId && $checkDate && $reqMins !== null) {
+                $busyIntervals = $this->getStaffBusyIntervals($checkStaffId, $checkDate, $session->id);
+                $conflict = $this->findConflictInterval($reqMins, $checkDur, $busyIntervals);
+                if ($conflict) {
+                    $busyFrom = $this->formatMinutesToTime($conflict['start']);
+                    $busyTo = $this->formatMinutesToTime($conflict['end']);
+                    throw ValidationException::withMessages([
+                        'session_time' => ["Selected doctor/staff is busy from {$busyFrom} to {$busyTo}. Next available slot is {$busyTo} or later."],
+                    ]);
+                }
+            }
+        }
 
         $session->update($validated);
         if ($hasMasterNotes && $session->masterAppointment) {
@@ -1097,5 +1083,101 @@ class AppointmentSessionController extends Controller
                 'appointment' => $session->masterAppointment,
             ],
         ]);
+    }
+
+    protected function parseTimeToMinutes(?string $timeStr): ?int
+    {
+        if (! $timeStr) {
+            return null;
+        }
+        try {
+            $parsed = Carbon::parse(trim($timeStr));
+
+            return ((int) $parsed->hour * 60) + (int) $parsed->minute;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    protected function formatMinutesToTime(int $minutes): string
+    {
+        $h = intdiv($minutes, 60);
+        $m = $minutes % 60;
+
+        return sprintf('%02d:%02d', $h, $m);
+    }
+
+    protected function getStaffBusyIntervals(int $staffId, string $dateStr, ?int $ignoreSessionId = null): array
+    {
+        $intervals = [];
+
+        $sessionsQuery = AppointmentSession::where('staff_id', $staffId)
+            ->whereDate('session_date', $dateStr)
+            ->where('status', '!=', AppointmentSession::STATUS_CANCELLED);
+
+        if ($ignoreSessionId) {
+            $sessionsQuery->where('id', '!=', $ignoreSessionId);
+        }
+
+        foreach ($sessionsQuery->get(['session_time', 'duration_minutes']) as $s) {
+            $start = $this->parseTimeToMinutes($s->session_time);
+            if ($start !== null) {
+                $dur = max(5, (int) ($s->duration_minutes ?? 30));
+                $intervals[] = ['start' => $start, 'end' => $start + $dur];
+            }
+        }
+
+        foreach (StaffTimeBlock::where('staff_id', $staffId)->whereDate('block_date', $dateStr)->get(['start_time', 'duration_minutes']) as $b) {
+            $start = $this->parseTimeToMinutes($b->start_time);
+            if ($start !== null) {
+                $dur = max(5, (int) ($b->duration_minutes ?? 30));
+                $intervals[] = ['start' => $start, 'end' => $start + $dur];
+            }
+        }
+
+        return $intervals;
+    }
+
+    protected function findConflictInterval(int $startMins, int $durationMins, array $intervals): ?array
+    {
+        $endMins = $startMins + max(5, $durationMins);
+        foreach ($intervals as $iv) {
+            if ($startMins < $iv['end'] && $endMins > $iv['start']) {
+                return $iv;
+            }
+        }
+
+        return null;
+    }
+
+    protected function resolveAvailableSlot(int $staffId, string $dateStr, string $requestedTime, int $durationMins, array &$batchBookedByStaff): string
+    {
+        $reqMins = $this->parseTimeToMinutes($requestedTime);
+        if ($reqMins === null) {
+            return $requestedTime;
+        }
+
+        if (! array_key_exists($staffId, $batchBookedByStaff)) {
+            $batchBookedByStaff[$staffId] = $this->getStaffBusyIntervals($staffId, $dateStr);
+        }
+
+        $candidate = $reqMins;
+        $dur = max(5, $durationMins);
+        while (true) {
+            $conflict = $this->findConflictInterval($candidate, $dur, $batchBookedByStaff[$staffId]);
+            if (! $conflict) {
+                break;
+            }
+            $candidate = $conflict['end'];
+            if ($candidate + $dur > 1440) {
+                throw ValidationException::withMessages([
+                    'session_time' => ["No available {$dur}-minute slot remaining on {$dateStr} for the assigned doctor."],
+                ]);
+            }
+        }
+
+        $batchBookedByStaff[$staffId][] = ['start' => $candidate, 'end' => $candidate + $dur];
+
+        return $this->formatMinutesToTime($candidate);
     }
 }
