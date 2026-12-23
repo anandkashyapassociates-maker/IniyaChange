@@ -22,6 +22,8 @@ class MasterAppointmentService extends Model
         'slots',
         'unit_price',
         'discount',
+        'gst_rate',
+        'gst_amount',
         'service_fee',
         'per_slot_fee',
         'treatment_details',
@@ -34,6 +36,8 @@ class MasterAppointmentService extends Model
             'slots' => 'integer',
             'unit_price' => 'decimal:2',
             'discount' => 'decimal:2',
+            'gst_rate' => 'decimal:2',
+            'gst_amount' => 'decimal:2',
             'service_fee' => 'decimal:2',
             'per_slot_fee' => 'decimal:2',
         ];

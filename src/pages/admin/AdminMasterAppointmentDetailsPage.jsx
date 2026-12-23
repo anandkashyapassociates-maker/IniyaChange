@@ -761,9 +761,18 @@ export default function AdminMasterAppointmentDetailsPage() {
                   const grossServicePrice = ps.unit_price !== undefined && ps.unit_price !== null
                     ? Number(ps.unit_price) * totalQty
                     : netServiceFee + itemDiscount;
-                  const itemGst = gstPercentage > 0
-                    ? Number(((netServiceFee * gstPercentage) / 100).toFixed(2))
-                    : 0;
+                  const svcGstPct =
+                    ps.gst_rate !== null && ps.gst_rate !== undefined
+                      ? Number(ps.gst_rate)
+                      : ps.service?.gst_rate !== null && ps.service?.gst_rate !== undefined
+                        ? Number(ps.service.gst_rate)
+                        : gstPercentage;
+                  const itemGst =
+                    ps.gst_amount !== null && ps.gst_amount !== undefined
+                      ? Number(ps.gst_amount)
+                      : svcGstPct > 0
+                        ? Number(((netServiceFee * svcGstPct) / 100).toFixed(2))
+                        : 0;
                   const itemTotalAmount = Number((netServiceFee + itemGst).toFixed(2));
 
                   return (
@@ -824,9 +833,14 @@ export default function AdminMasterAppointmentDetailsPage() {
                           : <span className="text-slate-400">—</span>}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono text-indigo-700 whitespace-nowrap">
-                        {itemGst > 0
-                          ? `₹${itemGst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
-                          : <span className="text-slate-400">₹0.00</span>}
+                        {itemGst > 0 ? (
+                          <div>
+                            <div>₹{itemGst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+                            <div className="text-[9px] text-slate-400">({svcGstPct}%)</div>
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">₹0.00</span>
+                        )}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-800 whitespace-nowrap">
                         ₹{itemTotalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}

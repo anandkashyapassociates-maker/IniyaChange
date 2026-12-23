@@ -135,7 +135,7 @@ export default function Sidebar({
     },
     {
       to: '/superadmin/services',
-      label: 'Create Services',
+      label: 'Services',
       icon: Sparkles,
       color: 'from-purple-600 to-pink-600',
     },

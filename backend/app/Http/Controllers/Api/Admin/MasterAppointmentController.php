@@ -501,6 +501,8 @@ class MasterAppointmentController extends Controller
             'package_services.*.slots' => ['nullable', 'integer', 'min:1'],
             'package_services.*.unit_price' => ['nullable', 'numeric', 'min:0'],
             'package_services.*.discount' => ['nullable', 'numeric', 'min:0'],
+            'package_services.*.gst_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'package_services.*.gst_amount' => ['nullable', 'numeric', 'min:0'],
             'package_services.*.service_fee' => ['required', 'numeric', 'min:0'],
             'package_services.*.staff_id' => ['required', 'exists:staff,id'],
             'package_services.*.treatment_details' => ['nullable', 'string', 'max:5000'],
@@ -624,7 +626,7 @@ class MasterAppointmentController extends Controller
 
         $shouldApplyGst = $request->boolean('apply_gst') || $request->has('gst_percentage');
         $effectiveGstPct = $shouldApplyGst
-            ? ($request->filled('gst_percentage') && ! $request->boolean('apply_gst')
+            ? ($request->filled('gst_percentage')
                 ? round(max(0.0, min(100.0, (float) $validated['gst_percentage'])), 2)
                 : SystemSetting::getServiceGstPercentage())
             : 0.0;
@@ -670,6 +672,14 @@ class MasterAppointmentController extends Controller
                 $discount = isset($psData['discount']) && $psData['discount'] !== ''
                     ? max(0.0, round((float) $psData['discount'], 2))
                     : 0.0;
+                $svcGstRate = isset($psData['gst_rate']) && $psData['gst_rate'] !== ''
+                    ? round(max(0.0, min(100.0, (float) $psData['gst_rate'])), 2)
+                    : ($serviceModel && $serviceModel->gst_rate !== null
+                        ? round((float) $serviceModel->gst_rate, 2)
+                        : $effectiveGstPct);
+                $svcGstAmount = isset($psData['gst_amount']) && $psData['gst_amount'] !== ''
+                    ? round(max(0.0, (float) $psData['gst_amount']), 2)
+                    : round(($serviceFee * $svcGstRate) / 100, 2);
                 $perSlotFee = round($serviceFee / $slotsCount, 2);
 
                 MasterAppointmentService::create([
@@ -680,6 +690,8 @@ class MasterAppointmentController extends Controller
                     'slots' => $slotsCount,
                     'unit_price' => $unitPrice,
                     'discount' => $discount,
+                    'gst_rate' => $svcGstRate,
+                    'gst_amount' => $svcGstAmount,
                     'service_fee' => $serviceFee,
                     'per_slot_fee' => $perSlotFee,
                     'treatment_details' => ! empty(trim((string) ($psData['treatment_details'] ?? '')))

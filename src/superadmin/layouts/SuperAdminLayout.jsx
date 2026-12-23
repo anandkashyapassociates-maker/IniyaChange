@@ -86,7 +86,12 @@ export default function SuperAdminLayout() {
 
   const isInPayouts = location.pathname.startsWith('/superadmin/payouts');
 
+  const isInServices =
+    location.pathname.startsWith('/superadmin/services') ||
+    location.pathname.startsWith('/superadmin/service-details');
+
   // Initialize only the currently active section as open on page load / reload
+  const [servicesMenuOpen, setServicesMenuOpen] = useState(isInServices);
   const [clinicMenuOpen, setClinicMenuOpen] = useState(isInClinicManagement);
   const [adminMenuOpen, setAdminMenuOpen] = useState(isInAdminManagement);
   const [staffMenuOpen, setStaffMenuOpen] = useState(isInStaffManagement);
@@ -262,23 +267,68 @@ export default function SuperAdminLayout() {
               <span className="truncate group-hover:translate-x-0.5 transition-transform">Profile &amp; Security</span>
             </NavLink>
 
-            {/* Create Services Link */}
-            <NavLink
-              to="/superadmin/services"
-              onClick={() => setMobileMenuOpen(false)}
-              className={({ isActive }) =>
-                `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all group ${
-                  isActive
-                    ? 'bg-gradient-to-r from-blue-600/30 to-indigo-600/20 text-white border-l-4 border-blue-500 shadow-sm'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-900/80'
-                }`
-              }
-            >
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-purple-500 via-indigo-600 to-pink-500 text-white flex items-center justify-center shrink-0 icon-3d shadow-md group-hover:scale-110 group-hover:-translate-y-0.5 transition-all duration-300">
-                <Sparkles className="w-4 h-4 drop-shadow-sm" />
-              </div>
-              <span className="truncate group-hover:translate-x-0.5 transition-transform">Create Services</span>
-            </NavLink>
+            {/* Services Dropdown (Create Service & Service Details) */}
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => setServicesMenuOpen(!servicesMenuOpen)}
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold tracking-normal transition-all cursor-pointer group text-left ${
+                  isInServices
+                    ? 'text-blue-400 bg-slate-900/90'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/60'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-purple-500 via-indigo-600 to-pink-500 text-white flex items-center justify-center shrink-0 icon-3d shadow-md group-hover:scale-110 group-hover:-translate-y-0.5 transition-all duration-300">
+                    <Sparkles className="w-4 h-4 drop-shadow-sm" />
+                  </div>
+                  <span className="text-left truncate group-hover:translate-x-0.5 transition-transform">
+                    Services
+                  </span>
+                </div>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ml-1 ${
+                    servicesMenuOpen ? 'rotate-0' : '-rotate-90'
+                  }`}
+                />
+              </button>
+
+              {servicesMenuOpen && (
+                <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1">
+                  <NavLink
+                    to="/superadmin/services"
+                    end
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={({ isActive }) =>
+                      `flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
+                        isActive
+                          ? 'bg-blue-600/20 text-blue-300 font-medium border border-blue-500/30'
+                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/50'
+                      }`
+                    }
+                  >
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    <span>Create Service</span>
+                  </NavLink>
+
+                  <NavLink
+                    to="/superadmin/services/details"
+                    end
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={({ isActive }) =>
+                      `flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
+                        isActive || isSubItemActive('/superadmin/service-details')
+                          ? 'bg-blue-600/20 text-blue-300 font-medium border border-blue-500/30'
+                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/50'
+                      }`
+                    }
+                  >
+                    <ListFilter className="w-3.5 h-3.5 shrink-0" />
+                    <span>Service Details</span>
+                  </NavLink>
+                </div>
+              )}
+            </div>
 
             {/* Client Management / Patient Directory Link */}
             <NavLink

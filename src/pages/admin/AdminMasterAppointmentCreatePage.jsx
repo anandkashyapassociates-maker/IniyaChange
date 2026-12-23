@@ -107,6 +107,8 @@ export default function AdminMasterAppointmentCreatePage() {
     quantity: '1',
     service_price: '0',
     discount: '0',
+    gst_rate: null,
+    duration_minutes: null,
     treatment_details: '',
     staff_id: defaultStaffId,
   });
@@ -134,11 +136,16 @@ export default function AdminMasterAppointmentCreatePage() {
     const rawDiscount = Number(svc?.discount || 0);
     const discount = Number.isNaN(rawDiscount) ? 0 : Math.max(0, rawDiscount);
     const net = Number(Math.max(0, gross - discount).toFixed(2));
+    const gstRate = svc?.gst_rate !== null && svc?.gst_rate !== undefined && svc?.gst_rate !== ''
+      ? Math.max(0, Number(svc.gst_rate))
+      : Number(gstPercentage || 0);
+    const itemGst = Number(((net * gstRate) / 100).toFixed(2));
+    const finalWithGst = Number((net + itemGst).toFixed(2));
     const baseSlots = svc?.slots !== '' && svc?.slots !== null && svc?.slots !== undefined
       ? Math.max(1, Number(svc.slots))
       : 0;
     const totalSlots = baseSlots > 0 ? baseSlots * qty : 0;
-    return { qty, unitPrice, gross, discount, net, baseSlots, totalSlots };
+    return { qty, unitPrice, gross, discount, net, gstRate, itemGst, finalWithGst, baseSlots, totalSlots };
   };
 
   const calcFillerLine = (filler) => {
@@ -210,6 +217,8 @@ export default function AdminMasterAppointmentCreatePage() {
                 service_id: String(foundSvc.id),
                 slots: String(foundSvc.slots !== undefined && foundSvc.slots !== null ? foundSvc.slots : 1),
                 service_price: String(foundSvc.price !== undefined ? foundSvc.price : '0'),
+                gst_rate: foundSvc.gst_rate !== undefined && foundSvc.gst_rate !== null ? Number(foundSvc.gst_rate) : null,
+                duration_minutes: foundSvc.duration_minutes ?? null,
               }));
             }
           }
@@ -347,6 +356,8 @@ export default function AdminMasterAppointmentCreatePage() {
     setDraftService((prev) => {
       let servicePrice = '0';
       let serviceSlots = '';
+      let serviceGstRate = null;
+      let serviceDuration = null;
       if (serviceId) {
         const cat = servicesTree.find((c) => String(c.id) === String(prev.category_id));
         const sub = cat?.children?.find((sc) => String(sc.id) === String(prev.sub_category_id));
@@ -354,6 +365,8 @@ export default function AdminMasterAppointmentCreatePage() {
         if (svc) {
           servicePrice = String(svc.price !== undefined && svc.price !== null ? svc.price : '0');
           serviceSlots = String(svc.slots !== undefined && svc.slots !== null ? svc.slots : 1);
+          serviceGstRate = svc.gst_rate !== undefined && svc.gst_rate !== null ? Number(svc.gst_rate) : null;
+          serviceDuration = svc.duration_minutes ?? null;
         }
       }
       return {
@@ -363,6 +376,8 @@ export default function AdminMasterAppointmentCreatePage() {
         quantity: '1',
         service_price: servicePrice,
         discount: '0',
+        gst_rate: serviceGstRate,
+        duration_minutes: serviceDuration,
       };
     });
   };
@@ -522,9 +537,19 @@ export default function AdminMasterAppointmentCreatePage() {
     return Number((addedFillersTotal + draftFillerLineTotal).toFixed(2));
   }, [addedFillersTotal, draftFillerLineTotal]);
 
+  const servicesGstAmount = useMemo(() => {
+    const addedGst = addedServices.reduce((sum, s) => sum + calcServiceLine(s).itemGst, 0);
+    const draftGst = draftService.service_id ? calcServiceLine(draftService).itemGst : 0;
+    return Number((addedGst + draftGst).toFixed(2));
+  }, [addedServices, draftService, gstPercentage]);
+
+  const fillersGstAmount = useMemo(() => {
+    return Number(((fillersSubtotalFees * Number(gstPercentage || 0)) / 100).toFixed(2));
+  }, [fillersSubtotalFees, gstPercentage]);
+
   const gstAmount = useMemo(() => {
-    return Number((((serviceSubtotalFees + fillersSubtotalFees) * Number(gstPercentage || 0)) / 100).toFixed(2));
-  }, [serviceSubtotalFees, fillersSubtotalFees, gstPercentage]);
+    return Number((servicesGstAmount + fillersGstAmount).toFixed(2));
+  }, [servicesGstAmount, fillersGstAmount]);
 
   const totalAppointmentFees = useMemo(() => {
     return Number((serviceSubtotalFees + gstAmount + fillersSubtotalFees).toFixed(2));
@@ -533,6 +558,13 @@ export default function AdminMasterAppointmentCreatePage() {
   const itemsBeforeGstTotal = useMemo(() => {
     return Number((serviceSubtotalFees + fillersSubtotalFees).toFixed(2));
   }, [serviceSubtotalFees, fillersSubtotalFees]);
+
+  const effectivePackageGstRate = useMemo(() => {
+    if (itemsBeforeGstTotal > 0) {
+      return Number(((gstAmount / itemsBeforeGstTotal) * 100).toFixed(2));
+    }
+    return Number(gstPercentage || 0);
+  }, [gstAmount, itemsBeforeGstTotal, gstPercentage]);
 
   // Keep editable billing synced with items until manually overridden
   useEffect(() => {
@@ -551,7 +583,7 @@ export default function AdminMasterAppointmentCreatePage() {
     }
     const beforeNum = Number(rawVal);
     if (!Number.isNaN(beforeNum) && beforeNum >= 0) {
-      const gstRate = Number(gstPercentage || 0);
+      const gstRate = Number(effectivePackageGstRate || 0);
       const afterNum = Number((beforeNum * (1 + gstRate / 100)).toFixed(2));
       setBillingAfterGst(afterNum.toFixed(2));
     }
@@ -566,7 +598,7 @@ export default function AdminMasterAppointmentCreatePage() {
     }
     const afterNum = Number(rawVal);
     if (!Number.isNaN(afterNum) && afterNum >= 0) {
-      const gstRate = Number(gstPercentage || 0);
+      const gstRate = Number(effectivePackageGstRate || 0);
       const beforeNum = gstRate > 0
         ? Number((afterNum / (1 + gstRate / 100)).toFixed(2))
         : Number(afterNum.toFixed(2));
@@ -675,6 +707,8 @@ export default function AdminMasterAppointmentCreatePage() {
           slots: Math.max(1, calc.qty || 1),
           unit_price: calc.unitPrice,
           discount: calc.discount,
+          gst_rate: calc.gstRate,
+          gst_amount: calc.itemGst,
           service_fee: calc.net,
           staff_id: Number(s.staff_id),
           treatment_details: (s.treatment_details || '').trim(),
@@ -706,7 +740,7 @@ export default function AdminMasterAppointmentCreatePage() {
       formData.append('gst_amount', String(finalGstAmount));
       formData.append('is_custom_pricing', '1');
       formData.append('apply_gst', '1');
-      formData.append('gst_percentage', String(gstPercentage));
+      formData.append('gst_percentage', String(effectivePackageGstRate));
       if (imageFile) {
         formData.append('image', imageFile);
       }
@@ -1432,9 +1466,9 @@ export default function AdminMasterAppointmentCreatePage() {
                   <tbody className="divide-y divide-slate-100">
                     {addedServices.map((item, idx) => {
                       const calc = calcServiceLine(item);
-                      const gstRate = Number(gstPercentage || 0);
-                      const itemGst = Number(((calc.net * gstRate) / 100).toFixed(2));
-                      const itemFinal = Number((calc.net + itemGst).toFixed(2));
+                      const gstRate = calc.gstRate;
+                      const itemGst = calc.itemGst;
+                      const itemFinal = calc.finalWithGst;
                       return (
                         <tr key={`svc-${idx}`} className="hover:bg-slate-50/70 transition-colors">
                           <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-500">
@@ -1575,7 +1609,7 @@ export default function AdminMasterAppointmentCreatePage() {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-bold text-slate-800 font-display">
-                    Total Package Billing {Number(gstPercentage || 0) > 0 ? `(Incl. ${gstPercentage}% GST)` : ''}
+                    Total Package Billing {Number(effectivePackageGstRate || 0) > 0 ? `(Incl. ${effectivePackageGstRate}% GST)` : ''}
                   </span>
                   <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
                     Editable Final Price
@@ -1620,7 +1654,7 @@ export default function AdminMasterAppointmentCreatePage() {
 
                 <div>
                   <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                    GST ({gstPercentage}%)
+                    GST ({effectivePackageGstRate}%)
                   </label>
                   <div className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 font-mono text-sm font-semibold text-indigo-700 flex items-center">
                     ₹{editableGstAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}

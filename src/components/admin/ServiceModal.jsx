@@ -18,41 +18,18 @@ export default function ServiceModal({
   const [selectedSubCategoryId, setSelectedSubCategoryId] = useState('');
   const [name, setName] = useState('');
   const [slots, setSlots] = useState('1');
+  const [durationMinutes, setDurationMinutes] = useState('');
+  const [gstRate, setGstRate] = useState('');
   const [price, setPrice] = useState('');
   const [hasEditedPrice, setHasEditedPrice] = useState(false);
   const [description, setDescription] = useState('');
-  const [liveGstPct, setLiveGstPct] = useState(gstPercentage);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    setLiveGstPct(gstPercentage);
-  }, [gstPercentage]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    let active = true;
-    adminServiceManagementService
-      .getGstSetting()
-      .then((res) => {
-        if (!active) return;
-        const fetched = res?.data?.service_gst_percentage;
-        if (fetched !== undefined && fetched !== null && !Number.isNaN(Number(fetched))) {
-          setLiveGstPct(Number(fetched));
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [isOpen]);
-
-  const resolvedGstPct = liveGstPct !== null && liveGstPct !== undefined ? liveGstPct : gstPercentage;
-
   const numericGstPct = useMemo(() => {
-    if (resolvedGstPct === null || resolvedGstPct === undefined || resolvedGstPct === '') return 0;
-    const g = parseFloat(resolvedGstPct);
+    if (gstRate === '' || gstRate === null || gstRate === undefined) return 0;
+    const g = parseFloat(gstRate);
     return Number.isNaN(g) || g < 0 ? 0 : g;
-  }, [resolvedGstPct]);
+  }, [gstRate]);
 
   useEffect(() => {
     setHasEditedPrice(false);
@@ -63,8 +40,19 @@ export default function ServiceModal({
       setName(service.name || '');
       const initSlots = service.slots ? Math.max(1, parseInt(service.slots, 10) || 1) : 1;
       setSlots(String(initSlots));
+      setDurationMinutes(
+        service.duration_minutes !== undefined && service.duration_minutes !== null
+          ? String(service.duration_minutes)
+          : ''
+      );
+      const initGstRate =
+        service.gst_rate !== undefined && service.gst_rate !== null
+          ? String(Number(service.gst_rate))
+          : '';
+      setGstRate(initGstRate);
+      const editGstPct = initGstRate !== '' ? Number(initGstRate) : 0;
       const baseP = service.price !== undefined && service.price !== null ? Number(service.price) : 0;
-      const inclP = numericGstPct > 0 ? Number((baseP * (1 + numericGstPct / 100)).toFixed(2)) : baseP;
+      const inclP = editGstPct > 0 ? Number((baseP * (1 + editGstPct / 100)).toFixed(2)) : baseP;
       setPrice(service.price !== undefined && service.price !== null ? String(inclP) : '');
       setDescription(service.description || '');
     } else {
@@ -77,13 +65,15 @@ export default function ServiceModal({
       setSelectedSubCategoryId(subId);
       setName('');
       setSlots('1');
+      setDurationMinutes('');
+      setGstRate('');
       setPrice('');
       setDescription('');
     }
     setError('');
   }, [service, defaultCategoryId, defaultSubCategoryId, categories, isOpen]);
 
-  // Keep Edit price synced with live SuperAdmin GST percentage until user edits it
+  // Keep Edit price synced if user hasn't manually edited price yet
   useEffect(() => {
     if (!isOpen || !service || hasEditedPrice) return;
     if (service.price === undefined || service.price === null) return;
@@ -124,6 +114,15 @@ export default function ServiceModal({
       setError('Service Name is required.');
       return;
     }
+    const parsedDuration = parseInt(durationMinutes, 10);
+    if (!parsedDuration || parsedDuration < 1) {
+      setError('Please enter a valid Duration in minutes (minimum 1).');
+      return;
+    }
+    if (gstRate === '' || !['0', '5', '18'].includes(String(gstRate))) {
+      setError('Please select a GST Rate (0%, 5%, or 18%).');
+      return;
+    }
     if (price === '' || isNaN(Number(price)) || Number(price) < 0) {
       setError('Please enter a valid Service Price (0 or higher).');
       return;
@@ -133,7 +132,9 @@ export default function ServiceModal({
       service_category_id: Number(selectedSubCategoryId),
       name: name.trim(),
       price: beforeGstPrice,
+      gst_rate: Number(gstRate),
       slots: Math.max(1, parseInt(slots, 10) || 1),
+      duration_minutes: parsedDuration,
       description: description.trim() || null,
       status: service?.status || 'active',
     });
@@ -259,31 +260,68 @@ export default function ServiceModal({
             />
           </div>
 
-          {/* Slots (Full Line) */}
+          {/* Slots & Duration */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Slots <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                value={slots}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (raw === '') {
+                    setSlots('');
+                    return;
+                  }
+                  const val = Math.max(1, parseInt(raw, 10) || 1);
+                  setSlots(String(val));
+                }}
+                onBlur={() => {
+                  if (!slots || parseInt(slots, 10) < 1) setSlots('1');
+                }}
+                disabled={loading}
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-md text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all font-semibold"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Duration (Minutes) <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="number"
+                min="1"
+                max="1440"
+                step="1"
+                value={durationMinutes}
+                onChange={(e) => setDurationMinutes(e.target.value)}
+                placeholder="e.g. 30"
+                disabled={loading}
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-md text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all font-semibold"
+              />
+            </div>
+          </div>
+
+          {/* GST Rate Slab Select */}
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Slots <span className="text-rose-500">*</span>
+              GST Rate (%) <span className="text-rose-500">*</span>
             </label>
-            <input
-              type="number"
-              min="1"
-              step="1"
-              value={slots}
-              onChange={(e) => {
-                const raw = e.target.value;
-                if (raw === '') {
-                  setSlots('');
-                  return;
-                }
-                const val = Math.max(1, parseInt(raw, 10) || 1);
-                setSlots(String(val));
-              }}
-              onBlur={() => {
-                if (!slots || parseInt(slots, 10) < 1) setSlots('1');
-              }}
+            <select
+              value={gstRate}
+              onChange={(e) => setGstRate(e.target.value)}
               disabled={loading}
-              className="w-full px-3 py-2 bg-white border border-slate-300 rounded-md text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all font-semibold"
-            />
+              className="w-full px-3 py-2 bg-white border border-slate-300 rounded-md text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all font-semibold cursor-pointer"
+            >
+              <option value="">-- Select GST Rate --</option>
+              <option value="0">0% GST</option>
+              <option value="5">5% GST</option>
+              <option value="18">18% GST</option>
+            </select>
           </div>
 
           {/* Service Price (With GST) (Full Line) */}
@@ -323,7 +361,7 @@ export default function ServiceModal({
               <span className="inline-flex items-center gap-1 font-medium">
                 <Percent className="w-3 h-3" />
                 <span>
-                  Service GST ({resolvedGstPct !== null && resolvedGstPct !== undefined ? `${numericGstPct}%` : '...'}):
+                  Service GST ({gstRate !== '' ? `${numericGstPct}%` : 'Select %'}):
                 </span>
               </span>
               <span className="font-mono font-semibold">

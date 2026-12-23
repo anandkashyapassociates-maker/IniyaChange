@@ -24,6 +24,7 @@ import ClinicDetailsPage from '../superadmin/clinic-management/ClinicDetailsPage
 import ClinicCreationPage from '../superadmin/clinic-management/ClinicCreationPage';
 import SuperAdminEditAdminPage from '../pages/superadmin/SuperAdminEditAdminPage';
 import SuperAdminProfilePage from '../pages/superadmin/SuperAdminProfilePage';
+import SuperAdminServiceDetailsPage from '../pages/superadmin/SuperAdminServiceDetailsPage';
 import SuperAdminCategoriesPage from '../superadmin/categories/SuperAdminCategoriesPage';
 
 // Super Admin Inventory Module
@@ -226,6 +227,8 @@ export default function AppRoutes() {
 
           <Route path="/superadmin/profile" element={<SuperAdminProfilePage />} />
           <Route path="/superadmin/services" element={<AdminServicesManagementPage />} />
+          <Route path="/superadmin/services/details" element={<SuperAdminServiceDetailsPage />} />
+          <Route path="/superadmin/service-details" element={<Navigate to="/superadmin/services/details" replace />} />
           <Route path="/superadmin/create-services" element={<Navigate to="/superadmin/services" replace />} />
           <Route path="/superadmin/appointments/services" element={<Navigate to="/superadmin/services" replace />} />
 
