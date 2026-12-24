@@ -16,10 +16,9 @@ import {
   CheckCircle2,
   Sparkles,
   Key,
-  Percent,
 } from 'lucide-react';
 import { useSuperAdminAuth } from '../../superadmin/auth/SuperAdminAuthContext';
-import superAdminAuthService, { superAdminApiClient } from '../../superadmin/auth/superAdminAuthService';
+import superAdminAuthService from '../../superadmin/auth/superAdminAuthService';
 import { useToast } from '../../context/ToastContext';
 
 export default function SuperAdminProfilePage() {
@@ -40,44 +39,6 @@ export default function SuperAdminProfilePage() {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [passwordErrors, setPasswordErrors] = useState({});
-
-  // Clinical Service GST Setting State
-  const [gstPercentage, setGstPercentage] = useState('');
-  const [gstSaving, setGstSaving] = useState(false);
-
-  useEffect(() => {
-    superAdminApiClient
-      .get('/superadmin/settings/gst')
-      .then((res) => {
-        const val = res?.data?.data?.service_gst_percentage;
-        if (val !== undefined && val !== null) {
-          setGstPercentage(String(val));
-        }
-      })
-      .catch(() => {});
-  }, []);
-
-  const handleSaveGst = async (e) => {
-    e.preventDefault();
-    const num = parseFloat(gstPercentage);
-    if (Number.isNaN(num) || num < 0 || num > 100) {
-      toast.error('Please enter a valid GST percentage between 0 and 100.');
-      return;
-    }
-    setGstSaving(true);
-    try {
-      const res = await superAdminApiClient.put('/superadmin/settings/gst', {
-        service_gst_percentage: num,
-      });
-      const updated = res?.data?.data?.service_gst_percentage ?? num;
-      setGstPercentage(String(updated));
-      toast.success(res?.data?.message || `Clinical Service GST updated to ${updated}%.`);
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to update GST percentage.');
-    } finally {
-      setGstSaving(false);
-    }
-  };
 
   // Sync state when user profile is loaded or updated
   useEffect(() => {
@@ -430,61 +391,6 @@ export default function SuperAdminProfilePage() {
             </button>
           </div>
         </div>
-      </div>
-
-      {/* Clinical Service GST Configuration Card */}
-      <div className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs hover:border-emerald-200/80 transition-all duration-300">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100 mb-5">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-500 via-teal-500 to-emerald-700 text-white flex items-center justify-center shrink-0 icon-3d shadow-sm">
-              <Percent className="w-5 h-5 drop-shadow-sm" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-                Clinical Service GST Configuration
-              </h3>
-              <p className="text-xs text-slate-500">
-                Set the system-wide GST percentage added onto Before-GST service prices during billing across clinics.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <form onSubmit={handleSaveGst} className="flex flex-col sm:flex-row sm:items-end gap-4">
-          <div className="w-full sm:w-64">
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              Service GST Rate (%) <span className="text-rose-500">*</span>
-            </label>
-            <div className="relative">
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                max="100"
-                value={gstPercentage}
-                onChange={(e) => setGstPercentage(e.target.value)}
-                required
-                className="w-full pl-4 pr-10 py-2.5 text-sm font-mono font-bold bg-slate-50/70 hover:bg-slate-50 focus:bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-4 focus:ring-emerald-500/15 focus:border-emerald-500 text-slate-900"
-              />
-              <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-500">
-                %
-              </span>
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={gstSaving}
-            className="inline-flex items-center justify-center gap-2 px-6 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 rounded-xl shadow-md shadow-emerald-500/20 transition-all disabled:opacity-50 cursor-pointer"
-          >
-            {gstSaving ? (
-              <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-            ) : (
-              <Save className="w-3.5 h-3.5" />
-            )}
-            <span>{gstSaving ? 'Saving GST...' : 'Save GST Percentage'}</span>
-          </button>
-        </form>
       </div>
     </div>
   );

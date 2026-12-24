@@ -360,9 +360,6 @@ export default function SellingProductSellPage() {
       setPartnerSearch('');
       setPaidAmount('');
       setPaidManuallyEdited(false);
-      setIsPayableManuallyEdited(false);
-      setPayableBeforeGst('0.00');
-      setPayableAfterGst('0.00');
       setNotes('');
 
       navigate('/admin/selling-products/billing-history');

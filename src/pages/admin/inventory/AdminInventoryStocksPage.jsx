@@ -35,6 +35,10 @@ import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 import { getImageUrl } from '../../../utils/imageUrl';
 
 const commonBusinessUnits = [
+  'Ml',
+  'Gm',
+  'Units',
+  'Cm',
   'Piece',
   'Box',
   'Packet',

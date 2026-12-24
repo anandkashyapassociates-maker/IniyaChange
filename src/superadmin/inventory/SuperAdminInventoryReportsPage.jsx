@@ -241,7 +241,7 @@ export default function SuperAdminInventoryReportsPage() {
         'Product Type',
         'Unit',
         'Current Stock Qty',
-        'Buy Price (INR)',
+        'Average Price (INR)',
         'Total Valuation (INR)',
         'MRP (INR)',
         'Total Retail Value (INR)',
@@ -253,10 +253,10 @@ export default function SuperAdminInventoryReportsPage() {
 
       const rows = dataItems.map((prod, index) => {
         const srNo = (pagination?.from || 1) + index;
-        const buyPrice = Number(prod.buy_price || 0);
+        const avgPrice = Number(prod.average_price || prod.calculated_average_price || prod.buy_price || 0);
         const mrp = Number(prod.mrp || 0);
         const qty = Number(prod.quantity || 0);
-        const totalVal = qty * buyPrice;
+        const totalVal = qty * avgPrice;
         const totalRetail = qty * mrp;
         const status =
           qty <= 0
@@ -277,7 +277,7 @@ export default function SuperAdminInventoryReportsPage() {
           `"${prod.product_type || 'Standard'}"`,
           `"${prod.business_unit || 'Units'}"`,
           qty,
-          buyPrice.toFixed(2),
+          avgPrice.toFixed(2),
           totalVal.toFixed(2),
           mrp.toFixed(2),
           totalRetail.toFixed(2),
@@ -509,7 +509,7 @@ export default function SuperAdminInventoryReportsPage() {
             </div>
             <div className="flex items-center gap-1.5 text-xs text-indigo-600 font-medium pt-2 border-t border-slate-100/80 truncate">
               <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 shrink-0"></span>
-              <span className="truncate">Asset value at Buy Price</span>
+              <span className="truncate">Asset value at Average Price</span>
             </div>
           </div>
 
@@ -990,7 +990,7 @@ export default function SuperAdminInventoryReportsPage() {
                   <th className="py-4 px-4 min-w-[140px]">Category &amp; Brand</th>
                   <th className="py-4 px-4 min-w-[150px]">Vendor / Supplier</th>
                   <th className="py-4 px-3 text-center min-w-[80px] whitespace-nowrap">Unit</th>
-                  <th className="py-4 px-4 text-right min-w-[110px] whitespace-nowrap">Buy Price</th>
+                  <th className="py-4 px-4 text-right min-w-[110px] whitespace-nowrap">Average Price</th>
                   <th className="py-4 px-4 text-center min-w-[120px] whitespace-nowrap">Current Stock</th>
                   <th className="py-4 px-4 text-right min-w-[140px] whitespace-nowrap">Total Valuation</th>
                   <th className="py-4 px-3 text-right min-w-[100px] whitespace-nowrap">MRP (₹)</th>
@@ -1002,10 +1002,10 @@ export default function SuperAdminInventoryReportsPage() {
               <tbody className="divide-y divide-slate-100 text-xs">
                 {dataItems.map((prod, index) => {
                   const srNo = (pagination?.from || 1) + index;
-                  const buyPrice = Number(prod.buy_price || 0);
+                  const avgPrice = Number(prod.average_price || prod.calculated_average_price || prod.buy_price || 0);
                   const mrp = Number(prod.mrp || 0);
                   const qty = Number(prod.quantity || 0);
-                  const totalVal = qty * buyPrice;
+                  const totalVal = qty * avgPrice;
                   const threshold = Number(prod.low_stock_threshold || 10);
                   const isOutOfStock = qty <= 0;
                   const isLowStock = !isOutOfStock && qty <= threshold;
@@ -1091,9 +1091,9 @@ export default function SuperAdminInventoryReportsPage() {
                         </span>
                       </td>
 
-                      {/* 6. Buy Price */}
+                      {/* 6. Average Price */}
                       <td className="py-4 px-4 text-right font-mono font-semibold text-slate-700 whitespace-nowrap">
-                        ₹{buyPrice.toFixed(2)}
+                        ₹{avgPrice.toFixed(2)}
                       </td>
 
                       {/* 7. Current Stock */}
