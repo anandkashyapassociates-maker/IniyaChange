@@ -34,23 +34,26 @@ class StaffBizCommissionController extends Controller
     }
 
     /**
-     * Resolve per-staff package biz volume & commission shares for a single collected payment.
-     * Uses collected service cash × staff package percentage (frozen at 1st payment).
+     * Resolve per-staff package biz volume & commission shares from a flat payment row (no Eloquent hydration).
      *
      * @param  array<int, int>  $onlyStaffIds
+     * @param  array<int, array<int, array<string, mixed>>>  $masterPartnersCache
      * @return array<int, array{biz_volume: float, commission: float, percentage: float|null}>
      */
-    private function resolvePaymentStaffServiceShares(AppointmentPayment $pmt, array $onlyStaffIds = []): array
-    {
-        $master = $pmt->masterAppointment;
+    private function resolvePaymentStaffServiceSharesFromRow(
+        object $pmt,
+        array $onlyStaffIds = [],
+        array &$masterPartnersCache = []
+    ): array {
         $serviceCash = (float) ($pmt->service_amount > 0
             ? $pmt->service_amount
             : ($pmt->product_amount > 0 ? 0.0 : ($pmt->amount ?? 0.0)));
 
         $shares = [];
-        $commEntries = is_array($pmt->sales_partner_commissions) ? $pmt->sales_partner_commissions : [];
+        $rawComm = $pmt->sales_partner_commissions ?? null;
+        $commEntries = is_string($rawComm) ? json_decode($rawComm, true) : $rawComm;
 
-        if (! empty($commEntries)) {
+        if (is_array($commEntries) && ! empty($commEntries)) {
             foreach ($commEntries as $sp) {
                 if (($sp['partner_type'] ?? null) !== 'staff' || ! empty($sp['no_commission']) || empty($sp['partner_id'])) {
                     continue;
@@ -82,7 +85,14 @@ class StaffBizCommissionController extends Controller
         }
 
         // Legacy fallback when payment has no embedded snapshot: derive from master package-level sales_partners
-        $masterPartners = is_array($master?->sales_partners) ? $master->sales_partners : [];
+        $mid = (int) ($pmt->master_appointment_id ?? 0);
+        if (! array_key_exists($mid, $masterPartnersCache)) {
+            $rawMp = $pmt->master_sales_partners ?? null;
+            $decodedMp = is_string($rawMp) ? json_decode($rawMp, true) : $rawMp;
+            $masterPartnersCache[$mid] = is_array($decodedMp) ? $decodedMp : [];
+        }
+        $masterPartners = $masterPartnersCache[$mid];
+
         if ($serviceCash > 0 && ! empty($masterPartners)) {
             $pkgPartners = array_values(array_filter(
                 $masterPartners,
@@ -112,6 +122,28 @@ class StaffBizCommissionController extends Controller
         }
 
         return $shares;
+    }
+
+    /**
+     * Resolve per-staff package biz volume & commission shares for a single collected payment.
+     * Uses collected service cash × staff package percentage (frozen at 1st payment).
+     *
+     * @param  array<int, int>  $onlyStaffIds
+     * @return array<int, array{biz_volume: float, commission: float, percentage: float|null}>
+     */
+    private function resolvePaymentStaffServiceShares(AppointmentPayment $pmt, array $onlyStaffIds = []): array
+    {
+        $row = (object) [
+            'master_appointment_id' => $pmt->master_appointment_id,
+            'service_amount' => $pmt->service_amount,
+            'product_amount' => $pmt->product_amount,
+            'amount' => $pmt->amount,
+            'sales_partner_commissions' => $pmt->sales_partner_commissions,
+            'master_sales_partners' => $pmt->masterAppointment?->sales_partners,
+        ];
+        $cache = [];
+
+        return $this->resolvePaymentStaffServiceSharesFromRow($row, $onlyStaffIds, $cache);
     }
 
     private function resolveMasterPackageTitle(?MasterAppointment $master): string
@@ -250,10 +282,16 @@ class StaffBizCommissionController extends Controller
      * Aggregate completed business volume, commissions, and payouts per staff ID.
      *
      * @param  array<int, int>  $staffIds
+     * @param  array<int, bool>  $uniquePaidPackagesOut
      * @return array<int, array<string, float|int>>
      */
-    private function computeStaffMetricsMap(array $staffIds, ?int $clinicId, ?string $startDate, ?string $endDate): array
-    {
+    private function computeStaffMetricsMap(
+        array $staffIds,
+        ?int $clinicId,
+        ?string $startDate,
+        ?string $endDate,
+        array &$uniquePaidPackagesOut = []
+    ): array {
         $metrics = [];
         $paidPackagesByStaff = [];
         $todayPackagesByStaff = [];
@@ -284,26 +322,37 @@ class StaffBizCommissionController extends Controller
 
         $todayStr = Carbon::today()->toDateString();
 
-        // 1. Collected Package Payments (Package-Wise Biz Volume = collected cash × package %)
-        $aptPayQuery = AppointmentPayment::with([
-            'masterAppointment:id,clinic_id,appointment_number,booking_type,appointment_fees,sales_partners',
-        ]);
+        // 1. Collected Package Payments (single flat DB::table pass — zero Eloquent hydration)
+        $aptPayQuery = DB::table('appointment_payments as ap')
+            ->join('master_appointments as ma', 'ma.id', '=', 'ap.master_appointment_id');
 
         if ($clinicId) {
-            $aptPayQuery->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
+            $aptPayQuery->where('ma.clinic_id', $clinicId);
         }
 
-        foreach ($aptPayQuery->get(['id', 'master_appointment_id', 'payment_date', 'service_amount', 'product_amount', 'amount', 'sales_partner_commissions', 'created_at']) as $pmt) {
-            $pmtDateStr = $pmt->payment_date
-                ? Carbon::parse($pmt->payment_date)->toDateString()
-                : ($pmt->created_at ? $pmt->created_at->toDateString() : null);
-
+        $masterPartnersCache = [];
+        foreach ($aptPayQuery->get([
+            'ap.id',
+            'ap.master_appointment_id',
+            'ap.payment_date',
+            'ap.service_amount',
+            'ap.product_amount',
+            'ap.amount',
+            'ap.sales_partner_commissions',
+            'ap.created_at',
+            'ma.sales_partners as master_sales_partners',
+        ]) as $pmt) {
+            $rawDate = $pmt->payment_date ?: $pmt->created_at;
+            $pmtDateStr = $rawDate ? substr((string) $rawDate, 0, 10) : null;
             if (! $this->isWithinDateRange($pmtDateStr, $startDate, $endDate)) {
                 continue;
             }
 
             // Package service biz volume & commission per staff member
-            $shares = $this->resolvePaymentStaffServiceShares($pmt, $staffIds);
+            $shares = $this->resolvePaymentStaffServiceSharesFromRow($pmt, $staffIds, $masterPartnersCache);
+            if (! empty($shares)) {
+                $uniquePaidPackagesOut[(int) $pmt->master_appointment_id] = true;
+            }
             foreach ($shares as $sid => $shareInfo) {
                 $metrics[$sid]['total_biz_volume'] += $shareInfo['biz_volume'];
                 $metrics[$sid]['partner_commission'] += $shareInfo['commission'];
@@ -317,21 +366,26 @@ class StaffBizCommissionController extends Controller
 
             // Track retail product volume attributed via appointment product billing
             $prodAmt = (float) ($pmt->product_amount ?? 0);
-            if ($prodAmt > 0 && is_array($pmt->sales_partner_commissions)) {
-                $countedAptRetailStaff = [];
-                foreach ($pmt->sales_partner_commissions as $sp) {
-                    if (($sp['partner_type'] ?? null) !== 'staff' || empty($sp['partner_id'])) {
-                        continue;
-                    }
-                    $sid = (int) $sp['partner_id'];
-                    if (! isset($metrics[$sid]) || isset($countedAptRetailStaff[$sid])) {
-                        continue;
-                    }
-                    $hasProdShare = ((float) ($sp['product_percentage'] ?? 0) > 0) || ((float) ($sp['product_commission_amount'] ?? 0) > 0);
-                    if ($hasProdShare) {
-                        $metrics[$sid]['retail_product_volume'] += $prodAmt;
-                        $metrics[$sid]['retail_sales_count']++;
-                        $countedAptRetailStaff[$sid] = true;
+            if ($prodAmt > 0 && $pmt->sales_partner_commissions) {
+                $commArr = is_string($pmt->sales_partner_commissions)
+                    ? json_decode($pmt->sales_partner_commissions, true)
+                    : $pmt->sales_partner_commissions;
+                if (is_array($commArr)) {
+                    $countedAptRetailStaff = [];
+                    foreach ($commArr as $sp) {
+                        if (($sp['partner_type'] ?? null) !== 'staff' || empty($sp['partner_id'])) {
+                            continue;
+                        }
+                        $sid = (int) $sp['partner_id'];
+                        if (! isset($metrics[$sid]) || isset($countedAptRetailStaff[$sid])) {
+                            continue;
+                        }
+                        $hasProdShare = ((float) ($sp['product_percentage'] ?? 0) > 0) || ((float) ($sp['product_commission_amount'] ?? 0) > 0);
+                        if ($hasProdShare) {
+                            $metrics[$sid]['retail_product_volume'] += $prodAmt;
+                            $metrics[$sid]['retail_sales_count']++;
+                            $countedAptRetailStaff[$sid] = true;
+                        }
                     }
                 }
             }
@@ -344,19 +398,26 @@ class StaffBizCommissionController extends Controller
             $metrics[$sid]['today_completed_slots_count'] = count($todayPackagesByStaff[$sid]);
         }
 
-        $pendingQuery = AppointmentSession::whereIn('status', [AppointmentSession::STATUS_PENDING, AppointmentSession::STATUS_IN_PROGRESS]);
+        $pendingQuery = DB::table('appointment_sessions as s')
+            ->whereIn('s.status', [AppointmentSession::STATUS_PENDING, AppointmentSession::STATUS_IN_PROGRESS]);
         if ($clinicId) {
-            $pendingQuery->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
+            $pendingQuery->join('master_appointments as ma', 'ma.id', '=', 's.master_appointment_id')
+                ->where('ma.clinic_id', $clinicId);
         }
-        foreach ($pendingQuery->get(['id', 'staff_id', 'executed_by_staff_id']) as $pses) {
-            $assignedSid = (int) ($pses->executed_by_staff_id ?: $pses->staff_id);
+        foreach ($pendingQuery
+            ->selectRaw('COALESCE(s.executed_by_staff_id, s.staff_id) as assigned_sid, COUNT(*) as cnt')
+            ->groupByRaw('COALESCE(s.executed_by_staff_id, s.staff_id)')
+            ->get() as $pses) {
+            $assignedSid = (int) ($pses->assigned_sid ?? 0);
             if (isset($metrics[$assignedSid])) {
-                $metrics[$assignedSid]['pending_slots_count']++;
+                $metrics[$assignedSid]['pending_slots_count'] = (int) $pses->cnt;
             }
         }
 
         // 2B. Retail Product Sales Volume per staff member from ProductSale bills
-        $saleQuery = ProductSale::whereNotNull('sales_partner_commissions');
+        $saleQuery = DB::table('product_sales')
+            ->whereNull('deleted_at')
+            ->whereNotNull('sales_partner_commissions');
         if ($clinicId) {
             $saleQuery->where('clinic_id', $clinicId);
         }
@@ -367,16 +428,19 @@ class StaffBizCommissionController extends Controller
             $saleQuery->whereDate('sale_date', '<=', $endDate);
         }
 
-        foreach ($saleQuery->get(['id', 'total_amount', 'paid_amount', 'payment_status', 'sales_partner_commissions']) as $ps) {
-            if (! is_array($ps->sales_partner_commissions)) {
-                continue;
-            }
+        foreach ($saleQuery->get(['paid_amount', 'sales_partner_commissions']) as $ps) {
             $realizedSaleVol = (float) ($ps->paid_amount ?? 0);
             if ($realizedSaleVol <= 0) {
                 continue;
             }
+            $commArr = is_string($ps->sales_partner_commissions)
+                ? json_decode($ps->sales_partner_commissions, true)
+                : $ps->sales_partner_commissions;
+            if (! is_array($commArr)) {
+                continue;
+            }
             $countedStaff = [];
-            foreach ($ps->sales_partner_commissions as $sp) {
+            foreach ($commArr as $sp) {
                 if (($sp['partner_type'] ?? null) !== 'staff') {
                     continue;
                 }
@@ -493,7 +557,8 @@ class StaffBizCommissionController extends Controller
         ]);
 
         $staffIds = $allMatchingStaff->pluck('id')->map(fn ($id) => (int) $id)->all();
-        $metricsMap = $this->computeStaffMetricsMap($staffIds, $clinicId, $startDate, $endDate);
+        $uniquePaidPackages = [];
+        $metricsMap = $this->computeStaffMetricsMap($staffIds, $clinicId, $startDate, $endDate, $uniquePaidPackages);
 
         $enriched = $allMatchingStaff->map(function (Staff $staff) use ($metricsMap) {
             $m = $metricsMap[$staff->id] ?? [];
@@ -526,7 +591,7 @@ class StaffBizCommissionController extends Controller
         }
 
         // Clinic-wide Retail Product Volume Biz (ProductSale realized payments + AppointmentPayment retail products)
-        $clinicRetailQuery = ProductSale::query();
+        $clinicRetailQuery = DB::table('product_sales')->whereNull('deleted_at');
         if ($clinicId) {
             $clinicRetailQuery->where('clinic_id', $clinicId);
         }
@@ -536,67 +601,48 @@ class StaffBizCommissionController extends Controller
         if ($endDate) {
             $clinicRetailQuery->whereDate('sale_date', '<=', $endDate);
         }
-        $clinicProductSales = $clinicRetailQuery->get(['id', 'sale_date', 'total_amount', 'paid_amount']);
 
         $todayStr = Carbon::today()->toDateString();
         $clinicRetailVolume = 0.0;
         $todayClinicRetailVolume = 0.0;
         $clinicRetailSalesCount = 0;
 
-        foreach ($clinicProductSales as $cps) {
+        foreach ($clinicRetailQuery->get(['sale_date', 'total_amount', 'paid_amount']) as $cps) {
             $amt = (float) ($cps->paid_amount > 0 ? $cps->paid_amount : $cps->total_amount);
             if ($amt <= 0) {
                 continue;
             }
             $clinicRetailVolume += $amt;
             $clinicRetailSalesCount++;
-            $sDate = $cps->sale_date ? Carbon::parse($cps->sale_date)->toDateString() : null;
+            $sDate = $cps->sale_date ? substr((string) $cps->sale_date, 0, 10) : null;
             if ($sDate === $todayStr) {
                 $todayClinicRetailVolume += $amt;
             }
         }
 
-        $clinicAptProdQuery = AppointmentPayment::whereNotNull('product_amount')->where('product_amount', '>', 0);
+        $clinicAptProdQuery = DB::table('appointment_payments as ap')
+            ->whereNotNull('ap.product_amount')
+            ->where('ap.product_amount', '>', 0);
         if ($clinicId) {
-            $clinicAptProdQuery->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
+            $clinicAptProdQuery->join('master_appointments as ma', 'ma.id', '=', 'ap.master_appointment_id')
+                ->where('ma.clinic_id', $clinicId);
         }
         if ($startDate) {
-            $clinicAptProdQuery->whereDate('payment_date', '>=', $startDate);
+            $clinicAptProdQuery->whereDate('ap.payment_date', '>=', $startDate);
         }
         if ($endDate) {
-            $clinicAptProdQuery->whereDate('payment_date', '<=', $endDate);
+            $clinicAptProdQuery->whereDate('ap.payment_date', '<=', $endDate);
         }
-        foreach ($clinicAptProdQuery->get(['id', 'payment_date', 'product_amount']) as $cap) {
+        foreach ($clinicAptProdQuery->get(['ap.payment_date', 'ap.product_amount']) as $cap) {
             $pAmt = (float) ($cap->product_amount ?? 0);
             if ($pAmt <= 0) {
                 continue;
             }
             $clinicRetailVolume += $pAmt;
             $clinicRetailSalesCount++;
-            $pDate = $cap->payment_date ? Carbon::parse($cap->payment_date)->toDateString() : null;
+            $pDate = $cap->payment_date ? substr((string) $cap->payment_date, 0, 10) : null;
             if ($pDate === $todayStr) {
                 $todayClinicRetailVolume += $pAmt;
-            }
-        }
-
-        $uniquePaidPackages = [];
-        $allStaffIdSet = array_flip($staffIds);
-        if (! empty($allStaffIdSet)) {
-            $uniquePkgQuery = AppointmentPayment::with(['masterAppointment:id,clinic_id,sales_partners']);
-            if ($clinicId) {
-                $uniquePkgQuery->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
-            }
-            foreach ($uniquePkgQuery->get(['id', 'master_appointment_id', 'payment_date', 'service_amount', 'product_amount', 'amount', 'sales_partner_commissions', 'created_at']) as $uPmt) {
-                $effDate = $uPmt->payment_date
-                    ? Carbon::parse($uPmt->payment_date)->toDateString()
-                    : ($uPmt->created_at ? $uPmt->created_at->toDateString() : null);
-                if (! $this->isWithinDateRange($effDate, $startDate, $endDate)) {
-                    continue;
-                }
-                $shares = $this->resolvePaymentStaffServiceShares($uPmt, $staffIds);
-                if (! empty($shares)) {
-                    $uniquePaidPackages[(int) $uPmt->master_appointment_id] = true;
-                }
             }
         }
 
@@ -659,167 +705,228 @@ class StaffBizCommissionController extends Controller
     ): \Illuminate\Support\Collection {
         $records = collect();
 
-        // 1. Package Payment-Wise Business Volume (1 row per collected package payment)
-        $pkgPayQuery = AppointmentPayment::with([
-            'masterAppointment:id,appointment_number,booking_type,customer_id,clinic_id,appointment_fees,sales_partners',
-            'masterAppointment.customer:id,name,mobile',
-            'masterAppointment.packageServices.service:id,name',
-            'masterAppointment.sessions.service:id,name',
-        ])
-            ->orderByDesc('payment_date')
-            ->orderByDesc('id');
+        // 1. Package Payment-Wise Business Volume: scan flat rows first, hydrate titles ONLY for matched appointments
+        if ($typeFilter !== 'retail') {
+            $pkgPayQuery = DB::table('appointment_payments as ap')
+                ->join('master_appointments as ma', 'ma.id', '=', 'ap.master_appointment_id')
+                ->orderByDesc('ap.payment_date')
+                ->orderByDesc('ap.id');
 
-        if ($clinicId) {
-            $pkgPayQuery->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
-        }
-
-        foreach ($pkgPayQuery->get() as $pmt) {
-            $effDate = $pmt->payment_date
-                ? Carbon::parse($pmt->payment_date)->toDateString()
-                : ($pmt->created_at ? $pmt->created_at->toDateString() : null);
-
-            if (! $this->isWithinDateRange($effDate, $startDate, $endDate)) {
-                continue;
+            if ($clinicId) {
+                $pkgPayQuery->where('ma.clinic_id', $clinicId);
             }
 
-            $shares = $this->resolvePaymentStaffServiceShares($pmt, [$staffId]);
-            if (! isset($shares[$staffId])) {
-                continue;
-            }
+            $matchedPayments = [];
+            $matchedMasterIds = [];
+            $masterPartnersCache = [];
 
-            $master = $pmt->masterAppointment;
-            if (! $master) {
-                continue;
-            }
-
-            $mid = (int) $master->id;
-            $serviceCash = (float) ($pmt->service_amount > 0
-                ? $pmt->service_amount
-                : ($pmt->product_amount > 0 ? 0.0 : ($pmt->amount ?? 0.0)));
-            $myShare = $shares[$staffId];
-            $pkgFee = (float) ($master->appointment_fees ?? 0);
-            $pct = $myShare['percentage'];
-
-            $subtitleParts = [];
-            if ($pmt->receipt_number) {
-                $subtitleParts[] = "Receipt: {$pmt->receipt_number}";
-            }
-            $subtitleParts[] = 'Paid: ₹'.number_format($serviceCash, 0).' / ₹'.number_format($pkgFee > 0 ? $pkgFee : $serviceCash, 0);
-            if ($pct !== null && $pct > 0) {
-                $subtitleParts[] = "Ratio: {$pct}%";
-            }
-
-            $records->push([
-                'id' => "pmt-{$pmt->id}",
-                'payment_id' => $pmt->id,
-                'master_appointment_id' => $mid,
-                'latest_payment_id' => $pmt->id,
-                'record_type' => 'package',
-                'booking_type' => $master->booking_type ?: 'appointment',
-                'reference_number' => $master->appointment_number ?: "MAPT-#{$mid}",
-                'receipt_number' => $pmt->receipt_number,
-                'title' => $this->resolveMasterPackageTitle($master),
-                'subtitle' => implode(' • ', $subtitleParts),
-                'package_total_fee' => round($pkgFee, 2),
-                'package_paid_amount' => round($serviceCash, 2),
-                'commission_percentage' => $pct !== null ? (float) $pct : null,
-                'patient_name' => $master->customer?->name ?: 'Walk-in Patient',
-                'patient_mobile' => $master->customer?->mobile,
-                'record_date' => $effDate,
-                'session_time' => null,
-                'biz_volume' => round($myShare['biz_volume'], 2),
-            ]);
-        }
-
-        // 2. Retail Product Sales attributed to this staff member
-        $saleQuery = ProductSale::with([
-            'customer:id,name,mobile',
-            'items:id,product_sale_id,product_name,quantity',
-        ])->whereNotNull('sales_partner_commissions');
-
-        if ($clinicId) {
-            $saleQuery->where('clinic_id', $clinicId);
-        }
-        if ($startDate) {
-            $saleQuery->whereDate('sale_date', '>=', $startDate);
-        }
-        if ($endDate) {
-            $saleQuery->whereDate('sale_date', '<=', $endDate);
-        }
-
-        foreach ($saleQuery->get() as $ps) {
-            if (! is_array($ps->sales_partner_commissions)) {
-                continue;
-            }
-            $isForStaff = collect($ps->sales_partner_commissions)->contains(
-                fn ($sp) => ($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === $staffId
-            );
-            $realized = (float) ($ps->paid_amount ?? 0);
-            if (! $isForStaff || $realized <= 0) {
-                continue;
-            }
-
-            $itemNames = $ps->items->pluck('product_name')->filter()->take(2)->implode(', ');
-            $extraItems = $ps->items->count() > 2 ? ' +'.($ps->items->count() - 2).' more' : '';
-
-            $records->push([
-                'id' => "sale-{$ps->id}",
-                'record_type' => 'retail',
-                'reference_number' => $ps->receipt_number ?: $ps->sale_number,
-                'title' => $itemNames ? "{$itemNames}{$extraItems}" : 'Retail Product Sale',
-                'subtitle' => $ps->items->sum('quantity').' unit(s)',
-                'patient_name' => $ps->customer?->name ?: 'Walk-in Customer',
-                'patient_mobile' => $ps->customer?->mobile,
-                'record_date' => $ps->sale_date ? Carbon::parse($ps->sale_date)->toDateString() : null,
-                'biz_volume' => round($realized, 2),
-            ]);
-        }
-
-        // 3. Retail Product portion billed inside Appointments attributed to this staff member
-        $aptProdQuery = AppointmentPayment::with([
-            'masterAppointment.customer:id,name,mobile',
-        ])
-            ->whereNotNull('sales_partner_commissions')
-            ->whereNotNull('product_amount')
-            ->where('product_amount', '>', 0);
-
-        if ($clinicId) {
-            $aptProdQuery->whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $clinicId));
-        }
-        if ($startDate) {
-            $aptProdQuery->whereDate('payment_date', '>=', $startDate);
-        }
-        if ($endDate) {
-            $aptProdQuery->whereDate('payment_date', '<=', $endDate);
-        }
-
-        foreach ($aptProdQuery->get() as $pmt) {
-            if (! is_array($pmt->sales_partner_commissions)) {
-                continue;
-            }
-            $matched = collect($pmt->sales_partner_commissions)->first(function ($sp) use ($staffId) {
-                if (($sp['partner_type'] ?? null) !== 'staff' || (int) ($sp['partner_id'] ?? 0) !== $staffId) {
-                    return false;
+            foreach ($pkgPayQuery->get([
+                'ap.id',
+                'ap.master_appointment_id',
+                'ap.receipt_number',
+                'ap.payment_date',
+                'ap.service_amount',
+                'ap.product_amount',
+                'ap.amount',
+                'ap.sales_partner_commissions',
+                'ap.created_at',
+                'ma.appointment_number',
+                'ma.booking_type',
+                'ma.appointment_fees',
+                'ma.sales_partners as master_sales_partners',
+            ]) as $pmt) {
+                $rawDate = $pmt->payment_date ?: $pmt->created_at;
+                $effDate = $rawDate ? substr((string) $rawDate, 0, 10) : null;
+                if (! $this->isWithinDateRange($effDate, $startDate, $endDate)) {
+                    continue;
                 }
 
-                return ((float) ($sp['product_percentage'] ?? 0) > 0) || ((float) ($sp['product_commission_amount'] ?? 0) > 0);
-            });
-            if (! $matched) {
-                continue;
+                $shares = $this->resolvePaymentStaffServiceSharesFromRow($pmt, [$staffId], $masterPartnersCache);
+                if (! isset($shares[$staffId])) {
+                    continue;
+                }
+
+                $matchedPayments[] = ['pmt' => $pmt, 'effDate' => $effDate, 'share' => $shares[$staffId]];
+                $matchedMasterIds[(int) $pmt->master_appointment_id] = true;
             }
 
-            $records->push([
-                'id' => "aptprod-{$pmt->id}",
-                'master_appointment_id' => $pmt->master_appointment_id,
-                'record_type' => 'retail',
-                'reference_number' => $pmt->receipt_number ?: ($pmt->masterAppointment?->appointment_number ?: "PMT-#{$pmt->id}"),
-                'title' => 'Appointment Retail Products',
-                'subtitle' => $pmt->masterAppointment?->appointment_number ?: 'Package Retail',
-                'patient_name' => $pmt->masterAppointment?->customer?->name ?: 'Walk-in Patient',
-                'patient_mobile' => $pmt->masterAppointment?->customer?->mobile,
-                'record_date' => $pmt->payment_date ? Carbon::parse($pmt->payment_date)->toDateString() : null,
-                'biz_volume' => round((float) $pmt->product_amount, 2),
-            ]);
+            $mastersById = collect();
+            if (! empty($matchedMasterIds)) {
+                $mastersById = MasterAppointment::with([
+                    'customer:id,name,mobile',
+                    'packageServices.service:id,name',
+                    'sessions.service:id,name',
+                ])
+                    ->whereIn('id', array_keys($matchedMasterIds))
+                    ->get(['id', 'appointment_number', 'booking_type', 'customer_id', 'appointment_fees'])
+                    ->keyBy('id');
+            }
+
+            foreach ($matchedPayments as $entry) {
+                $pmt = $entry['pmt'];
+                $mid = (int) $pmt->master_appointment_id;
+                $master = $mastersById->get($mid);
+                if (! $master) {
+                    continue;
+                }
+
+                $serviceCash = (float) ($pmt->service_amount > 0
+                    ? $pmt->service_amount
+                    : ($pmt->product_amount > 0 ? 0.0 : ($pmt->amount ?? 0.0)));
+                $myShare = $entry['share'];
+                $pkgFee = (float) ($master->appointment_fees ?? 0);
+                $pct = $myShare['percentage'];
+
+                $subtitleParts = [];
+                if ($pmt->receipt_number) {
+                    $subtitleParts[] = "Receipt: {$pmt->receipt_number}";
+                }
+                $subtitleParts[] = 'Paid: ₹'.number_format($serviceCash, 0).' / ₹'.number_format($pkgFee > 0 ? $pkgFee : $serviceCash, 0);
+                if ($pct !== null && $pct > 0) {
+                    $subtitleParts[] = "Ratio: {$pct}%";
+                }
+
+                $records->push([
+                    'id' => "pmt-{$pmt->id}",
+                    'payment_id' => $pmt->id,
+                    'master_appointment_id' => $mid,
+                    'latest_payment_id' => $pmt->id,
+                    'record_type' => 'package',
+                    'booking_type' => $master->booking_type ?: 'appointment',
+                    'reference_number' => $master->appointment_number ?: "MAPT-#{$mid}",
+                    'receipt_number' => $pmt->receipt_number,
+                    'title' => $this->resolveMasterPackageTitle($master),
+                    'subtitle' => implode(' • ', $subtitleParts),
+                    'package_total_fee' => round($pkgFee, 2),
+                    'package_paid_amount' => round($serviceCash, 2),
+                    'commission_percentage' => $pct !== null ? (float) $pct : null,
+                    'patient_name' => $master->customer?->name ?: 'Walk-in Patient',
+                    'patient_mobile' => $master->customer?->mobile,
+                    'record_date' => $entry['effDate'],
+                    'session_time' => null,
+                    'biz_volume' => round($myShare['biz_volume'], 2),
+                ]);
+            }
+        }
+
+        // 2 & 3. Retail Product Sales & Appointment Retail Products (only when type !== package/service)
+        if (! in_array($typeFilter, ['service', 'package'], true)) {
+            $saleQuery = DB::table('product_sales')
+                ->whereNull('deleted_at')
+                ->whereNotNull('sales_partner_commissions');
+
+            if ($clinicId) {
+                $saleQuery->where('clinic_id', $clinicId);
+            }
+            if ($startDate) {
+                $saleQuery->whereDate('sale_date', '>=', $startDate);
+            }
+            if ($endDate) {
+                $saleQuery->whereDate('sale_date', '<=', $endDate);
+            }
+
+            $matchedSaleIds = [];
+            foreach ($saleQuery->get(['id', 'paid_amount', 'sales_partner_commissions']) as $psRow) {
+                if ((float) ($psRow->paid_amount ?? 0) <= 0) {
+                    continue;
+                }
+                $spList = is_string($psRow->sales_partner_commissions)
+                    ? json_decode($psRow->sales_partner_commissions, true)
+                    : $psRow->sales_partner_commissions;
+                if (! is_array($spList)) {
+                    continue;
+                }
+                foreach ($spList as $sp) {
+                    if (($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === $staffId) {
+                        $matchedSaleIds[] = (int) $psRow->id;
+                        break;
+                    }
+                }
+            }
+
+            if (! empty($matchedSaleIds)) {
+                $matchedSales = ProductSale::with([
+                    'customer:id,name,mobile',
+                    'items:id,product_sale_id,product_name,quantity',
+                ])->whereIn('id', $matchedSaleIds)->get();
+
+                foreach ($matchedSales as $ps) {
+                    $itemNames = $ps->items->pluck('product_name')->filter()->take(2)->implode(', ');
+                    $extraItems = $ps->items->count() > 2 ? ' +'.($ps->items->count() - 2).' more' : '';
+
+                    $records->push([
+                        'id' => "sale-{$ps->id}",
+                        'record_type' => 'retail',
+                        'reference_number' => $ps->receipt_number ?: $ps->sale_number,
+                        'title' => $itemNames ? "{$itemNames}{$extraItems}" : 'Retail Product Sale',
+                        'subtitle' => $ps->items->sum('quantity').' unit(s)',
+                        'patient_name' => $ps->customer?->name ?: 'Walk-in Customer',
+                        'patient_mobile' => $ps->customer?->mobile,
+                        'record_date' => $ps->sale_date ? substr((string) $ps->sale_date, 0, 10) : null,
+                        'biz_volume' => round((float) ($ps->paid_amount ?? 0), 2),
+                    ]);
+                }
+            }
+
+            $aptProdQuery = DB::table('appointment_payments as ap')
+                ->join('master_appointments as ma', 'ma.id', '=', 'ap.master_appointment_id')
+                ->leftJoin('customers as c', 'c.id', '=', 'ma.customer_id')
+                ->whereNotNull('ap.sales_partner_commissions')
+                ->whereNotNull('ap.product_amount')
+                ->where('ap.product_amount', '>', 0);
+
+            if ($clinicId) {
+                $aptProdQuery->where('ma.clinic_id', $clinicId);
+            }
+            if ($startDate) {
+                $aptProdQuery->whereDate('ap.payment_date', '>=', $startDate);
+            }
+            if ($endDate) {
+                $aptProdQuery->whereDate('ap.payment_date', '<=', $endDate);
+            }
+
+            foreach ($aptProdQuery->get([
+                'ap.id',
+                'ap.master_appointment_id',
+                'ap.receipt_number',
+                'ap.payment_date',
+                'ap.product_amount',
+                'ap.sales_partner_commissions',
+                'ma.appointment_number',
+                'c.name as customer_name',
+                'c.mobile as customer_mobile',
+            ]) as $pmt) {
+                $spList = is_string($pmt->sales_partner_commissions)
+                    ? json_decode($pmt->sales_partner_commissions, true)
+                    : $pmt->sales_partner_commissions;
+                if (! is_array($spList)) {
+                    continue;
+                }
+                $matched = false;
+                foreach ($spList as $sp) {
+                    if (($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === $staffId
+                        && (((float) ($sp['product_percentage'] ?? 0) > 0) || ((float) ($sp['product_commission_amount'] ?? 0) > 0))) {
+                        $matched = true;
+                        break;
+                    }
+                }
+                if (! $matched) {
+                    continue;
+                }
+
+                $records->push([
+                    'id' => "aptprod-{$pmt->id}",
+                    'master_appointment_id' => $pmt->master_appointment_id,
+                    'record_type' => 'retail',
+                    'reference_number' => $pmt->receipt_number ?: ($pmt->appointment_number ?: "PMT-#{$pmt->id}"),
+                    'title' => 'Appointment Retail Products',
+                    'subtitle' => $pmt->appointment_number ?: 'Package Retail',
+                    'patient_name' => $pmt->customer_name ?: 'Walk-in Patient',
+                    'patient_mobile' => $pmt->customer_mobile,
+                    'record_date' => $pmt->payment_date ? substr((string) $pmt->payment_date, 0, 10) : null,
+                    'biz_volume' => round((float) $pmt->product_amount, 2),
+                ]);
+            }
         }
 
         if (in_array($typeFilter, ['service', 'package'], true)) {

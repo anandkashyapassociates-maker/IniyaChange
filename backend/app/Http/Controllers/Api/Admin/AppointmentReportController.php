@@ -151,12 +151,12 @@ class AppointmentReportController extends Controller
         $this->applyDateFilter($query, 'appointment_date', $preset, $fromDate, $toDate);
 
         // Calculate KPI Summary on filtered master appointment records
-        $summaryQuery = clone $query;
+        $summaryQuery = (clone $query)->setEagerLoads([]);
         $appointmentIds = $summaryQuery->pluck('id');
 
         $totalAppointments = $appointmentIds->count();
-        $totalFees = (float) (clone $query)->sum('appointment_fees');
-        $totalSalesCommission = (float) (clone $query)->sum('sales_commission');
+        $totalFees = (float) (clone $query)->setEagerLoads([])->sum('appointment_fees');
+        $totalSalesCommission = (float) (clone $query)->setEagerLoads([])->sum('sales_commission');
 
         // Aggregate session metrics for these appointments
         $sessionStats = AppointmentSession::whereIn('master_appointment_id', $appointmentIds)
@@ -186,16 +186,22 @@ class AppointmentReportController extends Controller
         $totalDueBalance = max(0.0, round($totalFees - ($summaryActualPaid + $totalDiscount), 2));
 
         $partnerCommSum = 0.0;
-        $paymentsWithPartners = AppointmentPayment::whereIn('master_appointment_id', $appointmentIds)
-            ->whereNotNull('sales_partner_commissions')
-            ->get(['id', 'sales_partner_commissions']);
-        foreach ($paymentsWithPartners as $pmt) {
-            if (! is_array($pmt->sales_partner_commissions)) {
-                continue;
-            }
-            foreach ($pmt->sales_partner_commissions as $sp) {
-                if (($sp['partner_type'] ?? null) === 'staff') {
-                    $partnerCommSum += (float) ($sp['commission_amount'] ?? 0);
+        if ($appointmentIds->isNotEmpty()) {
+            $paymentsWithPartners = \Illuminate\Support\Facades\DB::table('appointment_payments')
+                ->whereIn('master_appointment_id', $appointmentIds)
+                ->whereNotNull('sales_partner_commissions')
+                ->get(['sales_partner_commissions']);
+            foreach ($paymentsWithPartners as $pmt) {
+                $spList = is_string($pmt->sales_partner_commissions)
+                    ? json_decode($pmt->sales_partner_commissions, true)
+                    : $pmt->sales_partner_commissions;
+                if (! is_array($spList)) {
+                    continue;
+                }
+                foreach ($spList as $sp) {
+                    if (($sp['partner_type'] ?? null) === 'staff') {
+                        $partnerCommSum += (float) ($sp['commission_amount'] ?? 0);
+                    }
                 }
             }
         }
@@ -427,7 +433,7 @@ class AppointmentReportController extends Controller
         $this->applyDateFilter($query, 'session_date', $preset, $fromDate, $toDate);
 
         // Calculate KPI Summary on filtered sessions
-        $summaryStats = (clone $query)
+        $summaryStats = (clone $query)->setEagerLoads([])
             ->selectRaw('
                 COUNT(*) as total_sessions,
                 SUM(CASE WHEN status = "completed" THEN 1 ELSE 0 END) as completed_sessions,
@@ -440,7 +446,7 @@ class AppointmentReportController extends Controller
             ')
             ->first();
 
-        $sessionMasterIds = (clone $query)->pluck('master_appointment_id')->filter()->unique()->values();
+        $sessionMasterIds = (clone $query)->setEagerLoads([])->pluck('master_appointment_id')->filter()->unique()->values();
         $actualPaidSum = $sessionMasterIds->isNotEmpty()
             ? (float) AppointmentPayment::whereIn('master_appointment_id', $sessionMasterIds)->sum('amount')
             : 0.0;
@@ -449,10 +455,22 @@ class AppointmentReportController extends Controller
             : 0.0;
         $sessionPaidSum = (float) ($summaryStats->total_patient_paid ?? 0);
 
-        $allFilteredSessions = (clone $query)->with([
-            'service:id,slots,per_slot_price',
-            'packageService:id,slots,per_slot_fee',
-        ])->get(['id', 'service_id', 'master_appointment_service_id', 'slot_number', 'consultation_fee', 'status']);
+        $allFilteredSessions = (clone $query)->setEagerLoads([])
+            ->leftJoin('services as srv_s', 'srv_s.id', '=', 'appointment_sessions.service_id')
+            ->leftJoin('master_appointment_services as mas_s', 'mas_s.id', '=', 'appointment_sessions.master_appointment_service_id')
+            ->leftJoin('services as srv_p', 'srv_p.id', '=', 'mas_s.service_id')
+            ->toBase()
+            ->get([
+                'appointment_sessions.id',
+                'appointment_sessions.master_appointment_service_id',
+                'appointment_sessions.quantity_used',
+                'appointment_sessions.slots_used',
+                'appointment_sessions.status',
+                'srv_s.slots as direct_srv_slots',
+                'mas_s.quantity as mas_qty',
+                'mas_s.slots as mas_slots',
+                'srv_p.slots as pkg_srv_slots',
+            ]);
 
         $totalSlotsSum = 0;
         $completedSlotsSum = 0;
@@ -460,14 +478,15 @@ class AppointmentReportController extends Controller
         $completedQtySum = 0;
         $seenPkgIds = [];
         foreach ($allFilteredSessions as $fs) {
-            $pkg = $fs->packageService;
-            $svc = $fs->service;
-            $slotsPerUnit = max(1, (int) ($pkg?->service?->slots ?? $svc?->slots ?? 1));
-            if ($pkg) {
-                $qTotal = $pkg->resolveQuantity();
+            $slotsPerUnit = max(1, (int) ($fs->pkg_srv_slots ?? $fs->direct_srv_slots ?? 1));
+            $masId = $fs->master_appointment_service_id;
+            if ($masId) {
+                $qTotal = ($fs->mas_qty !== null && (int) $fs->mas_qty > 0)
+                    ? (int) $fs->mas_qty
+                    : max(1, intdiv(max(1, (int) ($fs->mas_slots ?? 1)), $slotsPerUnit));
                 $sTotal = $qTotal * $slotsPerUnit;
-                if (! isset($seenPkgIds[$pkg->id])) {
-                    $seenPkgIds[$pkg->id] = true;
+                if (! isset($seenPkgIds[$masId])) {
+                    $seenPkgIds[$masId] = true;
                     $totalQtySum += $qTotal;
                     $totalSlotsSum += $sTotal;
                 }
@@ -617,16 +636,7 @@ class AppointmentReportController extends Controller
         $bookingTypeMode = strtolower((string) $request->input('booking_type', 'package'));
         $isCounsellingMode = $bookingTypeMode === 'counselling';
 
-        $query = MasterAppointment::with([
-            'clinic:id,clinic_code,name,branch_name,location,city',
-            'customer:id,name,mobile,email,gender,age',
-            'packageServices:id,master_appointment_id,service_id,quantity,slots,unit_price,discount,service_fee,per_slot_fee',
-            'packageServices.service:id,name,slots',
-            'sessions:id,master_appointment_id,master_appointment_service_id,service_id,staff_id,slot_number,quantity_used,slots_used,consultation_fee,payment_amount,status',
-            'sessions.service:id,name,slots,per_slot_price',
-            'sessions.staff:id,staff_code,name,department',
-            'payments:id,master_appointment_id,amount,service_amount,product_amount,service_discount,product_discount,payment_date,payment_mode',
-        ])->where(function ($q) use ($isCounsellingMode) {
+        $filterQuery = MasterAppointment::query()->where(function ($q) use ($isCounsellingMode) {
             if ($isCounsellingMode) {
                 $q->where('booking_type', 'counselling');
             } else {
@@ -636,10 +646,10 @@ class AppointmentReportController extends Controller
 
         // Clinic scoping
         if ($user && ! empty($user->clinic_id)) {
-            $query->where('clinic_id', $user->clinic_id);
+            $filterQuery->where('clinic_id', $user->clinic_id);
         } elseif ($clinicId = $request->input('clinic_id')) {
             if ($clinicId !== 'all') {
-                $query->where('clinic_id', (int) $clinicId);
+                $filterQuery->where('clinic_id', (int) $clinicId);
             }
         }
 
@@ -647,11 +657,11 @@ class AppointmentReportController extends Controller
         $preset = $request->input('preset', 'all_time');
         $fromDate = $request->input('from_date');
         $toDate = $request->input('to_date');
-        $this->applyDateFilter($query, 'appointment_date', $preset, $fromDate, $toDate);
+        $this->applyDateFilter($filterQuery, 'appointment_date', $preset, $fromDate, $toDate);
 
         // Search filter: package #, patient name/mobile, or service name
         if ($search = trim((string) $request->input('search', ''))) {
-            $query->where(function ($q) use ($search) {
+            $filterQuery->where(function ($q) use ($search) {
                 $q->where('appointment_number', 'like', "%{$search}%")
                     ->orWhereHas('customer', function ($cq) use ($search) {
                         $cq->where('name', 'like', "%{$search}%")
@@ -662,14 +672,181 @@ class AppointmentReportController extends Controller
             });
         }
 
-        $allMasters = $query->orderByDesc('appointment_date')
+        $baseMasters = (clone $filterQuery)
+            ->orderByDesc('appointment_date')
             ->orderByDesc('id')
-            ->get();
+            ->toBase()
+            ->get(['id', 'appointment_fees']);
 
         $statusFilter = strtolower((string) $request->input('status', 'all'));
         $paymentStatusFilter = strtolower((string) $request->input('payment_status', 'all'));
 
-        $rows = $allMasters->map(function (MasterAppointment $master) {
+        $masterIds = $baseMasters->pluck('id')->all();
+        $pmtAgg = [];
+        $pkgAgg = [];
+        $sesAgg = [];
+        if (! empty($masterIds)) {
+            foreach (\Illuminate\Support\Facades\DB::table('appointment_payments')
+                ->whereIn('master_appointment_id', $masterIds)
+                ->selectRaw('master_appointment_id, COALESCE(SUM(amount), 0) as paid_sum, COALESCE(SUM(COALESCE(service_discount, 0) + COALESCE(product_discount, 0)), 0) as disc_sum, COUNT(*) as pmt_cnt')
+                ->groupBy('master_appointment_id')
+                ->get() as $row) {
+                $pmtAgg[(int) $row->master_appointment_id] = $row;
+            }
+
+            foreach (\Illuminate\Support\Facades\DB::table('master_appointment_services as mas')
+                ->leftJoin('services as srv', 'srv.id', '=', 'mas.service_id')
+                ->whereIn('mas.master_appointment_id', $masterIds)
+                ->get(['mas.id', 'mas.master_appointment_id', 'mas.quantity', 'mas.slots', 'srv.slots as srv_slots']) as $psRow) {
+                $pkgAgg[(int) $psRow->master_appointment_id][] = $psRow;
+            }
+
+            foreach (\Illuminate\Support\Facades\DB::table('appointment_sessions')
+                ->whereIn('master_appointment_id', $masterIds)
+                ->get(['master_appointment_id', 'master_appointment_service_id', 'quantity_used', 'slots_used', 'payment_amount', 'status']) as $sRow) {
+                $sesAgg[(int) $sRow->master_appointment_id][] = $sRow;
+            }
+        }
+
+        $filteredIds = [];
+        $totalPkgAmt = 0.0;
+        $totalRecAmt = 0.0;
+        $totalDiscAmt = 0.0;
+        $totalPendAmt = 0.0;
+        $paidCount = 0;
+        $partialCount = 0;
+        $unpaidCount = 0;
+
+        foreach ($baseMasters as $m) {
+            $mid = (int) $m->id;
+            $pkgServices = $pkgAgg[$mid] ?? [];
+            $sessions = $sesAgg[$mid] ?? [];
+            $pRow = $pmtAgg[$mid] ?? null;
+
+            $packageAmount = round((float) ($m->appointment_fees ?? 0), 2);
+            $paymentsPaid = $pRow ? round((float) $pRow->paid_sum, 2) : 0.0;
+            $discountAmount = $pRow ? round((float) $pRow->disc_sum, 2) : 0.0;
+            $sessionPaidFallback = 0.0;
+            $hasInProgress = false;
+            $hasCompleted = false;
+            $allCancelled = ! empty($sessions);
+            $completedByPs = [];
+            foreach ($sessions as $s) {
+                $sessionPaidFallback += (float) ($s->payment_amount ?? 0);
+                if ($s->status === AppointmentSession::STATUS_IN_PROGRESS) {
+                    $hasInProgress = true;
+                }
+                if ($s->status === AppointmentSession::STATUS_COMPLETED) {
+                    $hasCompleted = true;
+                    if ($s->master_appointment_service_id) {
+                        $psid = (int) $s->master_appointment_service_id;
+                        $completedByPs[$psid]['slots'] = ($completedByPs[$psid]['slots'] ?? 0) + max(1, (int) ($s->slots_used ?? 1));
+                        $completedByPs[$psid]['qty'] = ($completedByPs[$psid]['qty'] ?? 0) + max(1, (int) ($s->quantity_used ?? 1));
+                    }
+                }
+                if ($s->status !== AppointmentSession::STATUS_CANCELLED) {
+                    $allCancelled = false;
+                }
+            }
+            $sessionPaidFallback = round($sessionPaidFallback, 2);
+            $receivedAmount = ($pRow && (int) $pRow->pmt_cnt > 0) ? $paymentsPaid : $sessionPaidFallback;
+            $pendingAmount = max(0.0, round($packageAmount - ($receivedAmount + $discountAmount), 2));
+
+            if ($packageAmount > 0 && $pendingAmount <= 0.01) {
+                $paymentStatus = 'paid';
+            } elseif ($receivedAmount > 0 || $discountAmount > 0) {
+                $paymentStatus = 'partial';
+            } else {
+                $paymentStatus = 'unpaid';
+            }
+
+            if ($paymentStatusFilter !== '' && $paymentStatusFilter !== 'all' && $paymentStatus !== $paymentStatusFilter) {
+                continue;
+            }
+
+            $totalQty = 0;
+            $completedQty = 0;
+            if (! empty($pkgServices)) {
+                foreach ($pkgServices as $ps) {
+                    $slotsPerUnit = max(1, (int) ($ps->srv_slots ?? 1));
+                    $psTotalQty = ($ps->quantity !== null && (int) $ps->quantity > 0)
+                        ? (int) $ps->quantity
+                        : max(1, intdiv(max(1, (int) ($ps->slots ?? 1)), $slotsPerUnit));
+                    $comp = $completedByPs[(int) $ps->id] ?? ['slots' => 0, 'qty' => 0];
+                    $psDoneQty = $slotsPerUnit > 1
+                        ? min($psTotalQty, intdiv($comp['slots'], $slotsPerUnit))
+                        : min($psTotalQty, $comp['qty']);
+                    $totalQty += $psTotalQty;
+                    $completedQty += $psDoneQty;
+                }
+            } else {
+                foreach ($sessions as $s) {
+                    $totalQty += 1;
+                    $sDone = $s->status === AppointmentSession::STATUS_COMPLETED ? max(1, (int) ($s->quantity_used ?? 1)) : 0;
+                    $completedQty += min(1, $sDone);
+                }
+            }
+
+            if ($totalQty > 0 && $completedQty >= $totalQty) {
+                $packageStatus = 'completed';
+            } elseif ($allCancelled) {
+                $packageStatus = 'cancelled';
+            } elseif ($hasInProgress || $completedQty > 0 || $hasCompleted) {
+                $packageStatus = 'in_progress';
+            } else {
+                $packageStatus = 'pending';
+            }
+
+            if ($statusFilter !== '' && $statusFilter !== 'all' && $packageStatus !== $statusFilter) {
+                continue;
+            }
+
+            $filteredIds[] = $mid;
+            $totalPkgAmt += $packageAmount;
+            $totalRecAmt += $receivedAmount;
+            $totalDiscAmt += $discountAmount;
+            $totalPendAmt += $pendingAmount;
+            if ($paymentStatus === 'paid') {
+                $paidCount++;
+            } elseif ($paymentStatus === 'partial') {
+                $partialCount++;
+            } else {
+                $unpaidCount++;
+            }
+        }
+
+        $summary = [
+            'total_packages' => count($filteredIds),
+            'total_package_amount' => round($totalPkgAmt, 2),
+            'total_received_amount' => round($totalRecAmt, 2),
+            'total_discount_amount' => round($totalDiscAmt, 2),
+            'total_pending_amount' => round($totalPendAmt, 2),
+            'paid_count' => $paidCount,
+            'partial_count' => $partialCount,
+            'unpaid_count' => $unpaidCount,
+        ];
+
+        $perPage = max(1, min(100, (int) $request->input('per_page', 20)));
+        $page = max(1, (int) $request->input('page', 1));
+        $pageIds = array_slice($filteredIds, ($page - 1) * $perPage, $perPage);
+
+        $pageMasters = collect();
+        if (! empty($pageIds)) {
+            $loaded = MasterAppointment::with([
+                'clinic:id,clinic_code,name,branch_name,location,city',
+                'customer:id,name,mobile,email,gender,age',
+                'packageServices:id,master_appointment_id,service_id,quantity,slots,unit_price,discount,service_fee,per_slot_fee',
+                'packageServices.service:id,name,slots',
+                'sessions:id,master_appointment_id,master_appointment_service_id,service_id,staff_id,slot_number,quantity_used,slots_used,consultation_fee,payment_amount,status',
+                'sessions.service:id,name,slots,per_slot_price',
+                'sessions.staff:id,staff_code,name,department',
+                'payments:id,master_appointment_id,amount,service_amount,product_amount,service_discount,product_discount,payment_date,payment_mode',
+            ])->whereIn('id', $pageIds)->get()->keyBy('id');
+
+            $pageMasters = collect($pageIds)->map(fn ($id) => $loaded->get($id))->filter()->values();
+        }
+
+        $rows = $pageMasters->map(function (MasterAppointment $master) {
             $pkgServices = $master->packageServices ?? collect();
             $sessions = $master->sessions ?? collect();
             $payments = $master->payments ?? collect();
@@ -779,30 +956,9 @@ class AppointmentReportController extends Controller
             ];
         });
 
-        // Apply post-computed status filters
-        if ($statusFilter !== '' && $statusFilter !== 'all') {
-            $rows = $rows->where('package_status', $statusFilter)->values();
-        }
-        if ($paymentStatusFilter !== '' && $paymentStatusFilter !== 'all') {
-            $rows = $rows->where('payment_status', $paymentStatusFilter)->values();
-        }
-
-        $summary = [
-            'total_packages' => $rows->count(),
-            'total_package_amount' => round((float) $rows->sum('package_amount'), 2),
-            'total_received_amount' => round((float) $rows->sum('received_amount'), 2),
-            'total_discount_amount' => round((float) $rows->sum('discount_amount'), 2),
-            'total_pending_amount' => round((float) $rows->sum('pending_amount'), 2),
-            'paid_count' => $rows->where('payment_status', 'paid')->count(),
-            'partial_count' => $rows->where('payment_status', 'partial')->count(),
-            'unpaid_count' => $rows->where('payment_status', 'unpaid')->count(),
-        ];
-
-        $perPage = max(1, min(100, (int) $request->input('per_page', 20)));
-        $page = max(1, (int) $request->input('page', 1));
         $paginated = new \Illuminate\Pagination\LengthAwarePaginator(
-            $rows->forPage($page, $perPage)->values(),
-            $rows->count(),
+            $rows,
+            count($filteredIds),
             $perPage,
             $page,
             ['path' => $request->url(), 'query' => $request->query()]

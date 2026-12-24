@@ -22,6 +22,7 @@ use App\Models\Vendor;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class SuperAdminDashboardController extends Controller
 {
@@ -254,24 +255,24 @@ class SuperAdminDashboardController extends Controller
 
         // Staff Business Volume (strictly completed clinical service slots only; pending slots excluded)
         $todayStr = $today->toDateString();
-        $completedStaffSessions = AppointmentSession::with([
-            'packageService:id,slots,service_fee,per_slot_fee',
-            'service:id,price,slots,per_slot_price',
-        ])
-            ->where('status', AppointmentSession::STATUS_COMPLETED)
+        $completedStaffSessions = DB::table('appointment_sessions as s')
+            ->leftJoin('master_appointment_services as mas', 'mas.id', '=', 's.master_appointment_service_id')
+            ->leftJoin('services as srv', 'srv.id', '=', 's.service_id')
+            ->where('s.status', AppointmentSession::STATUS_COMPLETED)
             ->where(function ($q) {
-                $q->whereNotNull('executed_by_staff_id')
-                    ->orWhereNotNull('staff_id');
+                $q->whereNotNull('s.executed_by_staff_id')
+                    ->orWhereNotNull('s.staff_id');
             })
             ->get([
-                'id',
-                'master_appointment_service_id',
-                'service_id',
-                'staff_id',
-                'executed_by_staff_id',
-                'consultation_fee',
-                'session_date',
-                'updated_at',
+                's.consultation_fee',
+                's.session_date',
+                's.updated_at',
+                'mas.slots as mas_slots',
+                'mas.service_fee as mas_fee',
+                'mas.per_slot_fee as mas_per_slot',
+                'srv.price as srv_price',
+                'srv.slots as srv_slots',
+                'srv.per_slot_price as srv_per_slot',
             ]);
 
         $totalStaffBusinessVolume = 0.0;
@@ -280,21 +281,30 @@ class SuperAdminDashboardController extends Controller
         $todayCompletedStaffSlotsCount = 0;
 
         foreach ($completedStaffSessions as $cs) {
-            $slotVolume = $this->resolveSessionBusinessVolume($cs);
-            $perSlot = $cs->packageService?->per_slot_fee !== null
-                ? (float) $cs->packageService->per_slot_fee
-                : ($cs->service?->per_slot_price !== null
-                    ? (float) $cs->service->per_slot_price
-                    : 0.0);
+            $slotVolume = 0.0;
+            if ($cs->consultation_fee !== null && (float) $cs->consultation_fee > 0) {
+                $slotVolume = round((float) $cs->consultation_fee, 2);
+            } elseif ($cs->mas_per_slot !== null && (float) $cs->mas_per_slot > 0) {
+                $slotVolume = round((float) $cs->mas_per_slot, 2);
+            } elseif ((float) ($cs->mas_fee ?? 0) > 0) {
+                $slotVolume = round((float) $cs->mas_fee / max(1, (int) ($cs->mas_slots ?? 1)), 2);
+            } elseif ($cs->srv_per_slot !== null && (float) $cs->srv_per_slot > 0) {
+                $slotVolume = round((float) $cs->srv_per_slot, 2);
+            } elseif ((float) ($cs->srv_price ?? 0) > 0) {
+                $slotVolume = round((float) $cs->srv_price / max(1, (int) ($cs->srv_slots ?? 1)), 2);
+            }
+
+            $perSlot = $cs->mas_per_slot !== null
+                ? (float) $cs->mas_per_slot
+                : ($cs->srv_per_slot !== null ? (float) $cs->srv_per_slot : 0.0);
             $slotsInSession = ($perSlot > 0 && (float) ($cs->consultation_fee ?? 0) > $perSlot)
                 ? max(1, (int) round((float) $cs->consultation_fee / $perSlot))
                 : 1;
             $totalStaffBusinessVolume += $slotVolume;
             $completedStaffSlotsCount += $slotsInSession;
 
-            $effDate = $cs->session_date
-                ? Carbon::parse($cs->session_date)->toDateString()
-                : ($cs->updated_at ? $cs->updated_at->toDateString() : null);
+            $effRaw = $cs->session_date ?: $cs->updated_at;
+            $effDate = $effRaw ? substr((string) $effRaw, 0, 10) : null;
             if ($effDate === $todayStr) {
                 $todayStaffBusinessVolume += $slotVolume;
                 $todayCompletedStaffSlotsCount += $slotsInSession;
@@ -366,7 +376,8 @@ class SuperAdminDashboardController extends Controller
 
         $recentAppointments = MasterAppointment::with([
             'customer:id,name,email,mobile',
-            'sessions:id,master_appointment_id,status,session_date,session_time',
+            'sessions:id,master_appointment_id,status,session_date,session_time,payment_amount',
+            'payments:id,master_appointment_id,amount,service_discount,product_discount',
         ])
             ->latest()
             ->take(5)
