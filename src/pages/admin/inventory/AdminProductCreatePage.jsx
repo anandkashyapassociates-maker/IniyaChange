@@ -65,6 +65,10 @@ export default function AdminProductCreatePage() {
 
   // Standard business unit presets
   const commonBusinessUnits = [
+    'Ml',
+    'Gm',
+    'Units',
+    'Cm',
     'Piece',
     'Box',
     'Packet',

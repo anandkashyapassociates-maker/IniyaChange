@@ -600,7 +600,7 @@ class SuperAdminInventoryController extends Controller
             $baseMetrics = clone $query;
             $totalProducts = (clone $baseMetrics)->count();
             $totalStockUnits = (int) (clone $baseMetrics)->sum('quantity');
-            $totalValuation = (float) (clone $baseMetrics)->selectRaw('COALESCE(SUM(quantity * COALESCE(buy_price, 0)), 0) as val')->value('val');
+            $totalValuation = (float) (clone $baseMetrics)->selectRaw('COALESCE(SUM(quantity * COALESCE(NULLIF(average_price, 0), buy_price, 0)), 0) as val')->value('val');
             $totalRetailValue = (float) (clone $baseMetrics)->selectRaw('COALESCE(SUM(quantity * COALESCE(mrp, 0)), 0) as val')->value('val');
             $lowStockCount = (clone $baseMetrics)->whereColumn('quantity', '<=', 'low_stock_threshold')->where('quantity', '>', 0)->count();
             $outOfStockCount = (clone $baseMetrics)->where('quantity', '<=', 0)->count();
@@ -693,11 +693,11 @@ class SuperAdminInventoryController extends Controller
 
         $creditQuery = (clone $baseMetrics)->whereIn('type', ['purchase', 'added']);
         $totalCreditQty = (int) (clone $creditQuery)->sum('quantity');
-        $totalCreditValue = (float) (clone $creditQuery)->selectRaw('COALESCE(SUM(ABS(quantity) * COALESCE(buy_price, 0)), 0) as total_val')->value('total_val');
+        $totalCreditValue = (float) (clone $creditQuery)->selectRaw('COALESCE(SUM(ABS(quantity) * COALESCE(NULLIF(buy_price, 0), average_price, 0)), 0) as total_val')->value('total_val');
 
         $debitQuery = (clone $baseMetrics)->whereIn('type', ['issue', 'issued']);
         $totalDebitQty = abs((int) (clone $debitQuery)->sum('quantity'));
-        $totalDebitValue = (float) (clone $debitQuery)->selectRaw('COALESCE(SUM(ABS(quantity) * COALESCE(buy_price, 0)), 0) as total_val')->value('total_val');
+        $totalDebitValue = (float) (clone $debitQuery)->selectRaw('COALESCE(SUM(ABS(quantity) * COALESCE(NULLIF(buy_price, 0), average_price, 0)), 0) as total_val')->value('total_val');
 
         $perPage = min((int) $request->input('per_page', 15), 100);
         $logs = $query->orderBy('created_at', 'desc')->orderBy('id', 'desc')->paginate($perPage);

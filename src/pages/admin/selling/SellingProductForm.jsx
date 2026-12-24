@@ -26,6 +26,10 @@ import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 import { getImageUrl } from '../../../utils/imageUrl';
 
 const commonBusinessUnits = [
+  'Ml',
+  'Gm',
+  'Units',
+  'Cm',
   'Piece',
   'Bottle',
   'Tube',
@@ -37,8 +41,6 @@ const commonBusinessUnits = [
   'Ampoule',
   'Set',
   'Kit',
-  'Ml',
-  'Gm',
 ];
 
 export default function SellingProductForm({ mode = 'create', productId = null }) {
