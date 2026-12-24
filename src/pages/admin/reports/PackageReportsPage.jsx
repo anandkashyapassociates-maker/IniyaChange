@@ -156,21 +156,23 @@ export default function PackageReportsPage({ role = 'admin', reportMode = 'packa
   const handleExportCSV = () => {
     if (rows.length === 0) return;
     const headers = [
-      'Package #',
+      `${entityLabel} #`,
+      ...(!isCounselling ? ['Package Name'] : []),
       'Booking Date',
       'Patient Name',
       'Mobile',
       'Services',
       'Quantity (Done/Total)',
-      'Total Package Amount',
+      `Total ${entityLabel} Amount`,
       'Received Amount',
       'Discount',
       'Pending Amount',
       'Payment Status',
-      'Package Status',
+      `${entityLabel} Status`,
     ];
     const csvRows = rows.map((r) => [
       r.appointment_number || '',
+      ...(!isCounselling ? [r.package_name || r.notes || ''] : []),
       r.appointment_date || '',
       r.customer?.name || 'Walk-in',
       r.customer?.mobile || '',
@@ -368,7 +370,7 @@ export default function PackageReportsPage({ role = 'admin', reportMode = 'packa
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={isCounselling ? 'Search patient name, mobile, counselling #...' : 'Search patient name, mobile, package #, service...'}
+              placeholder={isCounselling ? 'Search patient name, mobile, counselling #...' : 'Search patient name, mobile, package #, package name, service...'}
               className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20"
             />
           </div>
@@ -431,6 +433,9 @@ export default function PackageReportsPage({ role = 'admin', reportMode = 'packa
             <thead>
               <tr className="bg-slate-50/90 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                 <th className="py-3.5 px-4 whitespace-nowrap">{entityLabel} #</th>
+                {!isCounselling && (
+                  <th className="py-3.5 px-4 whitespace-nowrap">Package Name</th>
+                )}
                 <th className="py-3.5 px-4 whitespace-nowrap">Date</th>
                 <th className="py-3.5 px-4">Patient</th>
                 <th className="py-3.5 px-4">{isCounselling ? 'Doctor / Counsellor' : 'Services & Quantity'}</th>
@@ -445,14 +450,14 @@ export default function PackageReportsPage({ role = 'admin', reportMode = 'packa
             <tbody className="divide-y divide-slate-100">
               {isLoading && rows.length === 0 ? (
                 <TableLoadingRows
-                  colSpan={10}
+                  colSpan={isCounselling ? 10 : 11}
                   message={`Fetching ${isCounselling ? 'counselling' : 'package'} reports...`}
                   rows={5}
                   accent="indigo"
                 />
               ) : rows.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-12 text-center text-slate-400">
+                  <td colSpan={isCounselling ? 10 : 11} className="py-12 text-center text-slate-400">
                     No packages found matching the selected filters.
                   </td>
                 </tr>
@@ -471,6 +476,15 @@ export default function PackageReportsPage({ role = 'admin', reportMode = 'packa
                         r.appointment_number
                       )}
                     </td>
+                    {!isCounselling && (
+                      <td className="py-3.5 px-4">
+                        {r.package_name || r.notes ? (
+                          <span className="font-semibold text-slate-800">{r.package_name || r.notes}</span>
+                        ) : (
+                          <span className="text-slate-400">-</span>
+                        )}
+                      </td>
+                    )}
                     <td className="py-3.5 px-4 font-mono text-slate-600 whitespace-nowrap">
                       {r.appointment_date || '-'}
                     </td>

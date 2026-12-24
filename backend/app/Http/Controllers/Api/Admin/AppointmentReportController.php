@@ -659,10 +659,11 @@ class AppointmentReportController extends Controller
         $toDate = $request->input('to_date');
         $this->applyDateFilter($filterQuery, 'appointment_date', $preset, $fromDate, $toDate);
 
-        // Search filter: package #, patient name/mobile, or service name
+        // Search filter: package #, package name (notes), patient name/mobile, or service name
         if ($search = trim((string) $request->input('search', ''))) {
             $filterQuery->where(function ($q) use ($search) {
                 $q->where('appointment_number', 'like', "%{$search}%")
+                    ->orWhere('notes', 'like', "%{$search}%")
                     ->orWhereHas('customer', function ($cq) use ($search) {
                         $cq->where('name', 'like', "%{$search}%")
                             ->orWhere('mobile', 'like', "%{$search}%");
@@ -935,6 +936,8 @@ class AppointmentReportController extends Controller
             return [
                 'id' => $master->id,
                 'appointment_number' => $master->appointment_number,
+                'package_name' => $master->notes,
+                'notes' => $master->notes,
                 'appointment_date' => $master->appointment_date?->format('Y-m-d') ?? $master->appointment_date,
                 'clinic' => $master->clinic,
                 'customer' => $master->customer,

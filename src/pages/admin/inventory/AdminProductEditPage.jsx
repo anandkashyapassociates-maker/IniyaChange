@@ -68,6 +68,10 @@ export default function AdminProductEditPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const commonBusinessUnits = [
+    'Ml',
+    'Gm',
+    'Units',
+    'Cm',
     'Piece',
     'Box',
     'Packet',
