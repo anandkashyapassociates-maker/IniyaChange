@@ -303,6 +303,28 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
       className: 'font-semibold text-xs',
       render: (row) => {
         const isCounselling = isRowCounselling(row);
+        const rawNotes = String(row.notes || '').trim();
+        const isLegacyImportNote = /^zenoti\b/i.test(rawNotes);
+        let packageLabel = !isLegacyImportNote ? rawNotes : '';
+        if (!packageLabel && Array.isArray(row.package_services) && row.package_services.length > 0) {
+          const grouped = new Map();
+          row.package_services.forEach((ps) => {
+            const name = ps?.service?.name;
+            if (!name) return;
+            const qty = Math.max(1, Number(ps?.quantity || 1));
+            grouped.set(name, (grouped.get(name) || 0) + qty);
+          });
+          packageLabel = Array.from(grouped.entries())
+            .map(([name, qty]) => (qty > 1 ? `${name} x${qty}` : name))
+            .join(', ');
+        }
+        if (!packageLabel && Array.isArray(row.sessions) && row.sessions.length > 0) {
+          const uniqueNames = Array.from(
+            new Set(row.sessions.map((s) => s?.service?.name || s?.treatment_details).filter(Boolean))
+          );
+          packageLabel = uniqueNames.join(', ');
+        }
+
         return (
           <button
             onClick={() =>
@@ -324,10 +346,10 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
               <span className="block text-[10px] font-bold uppercase tracking-wider text-cyan-700">
                 Counselling
               </span>
-            ) : row.notes ? (
-              <span className="flex items-center gap-1 text-[11px] font-semibold text-indigo-700 max-w-[180px] truncate" title={row.notes}>
+            ) : packageLabel ? (
+              <span className="flex items-center gap-1 text-[11px] font-semibold text-indigo-700 max-w-[200px] truncate" title={packageLabel}>
                 <Package className="w-3 h-3 text-indigo-500 shrink-0" />
-                <span className="truncate">{row.notes}</span>
+                <span className="truncate">{packageLabel}</span>
               </span>
             ) : null}
           </button>
@@ -985,10 +1007,15 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
         <DataTable
           columns={columns}
           data={appointments}
-          loading={loading}
+          isLoading={loading}
+          loadingMessage={
+            isCounsellingMode
+              ? 'Loading counselling directory...'
+              : 'Loading packages directory...'
+          }
           pagination={pagination}
           onPageChange={(page) => fetchAppointments(page)}
-          emptyMessage={
+          emptyDescription={
             isCounsellingMode
               ? 'No counselling records found matching your search or filters.'
               : 'No master appointments found matching your search or filters.'
