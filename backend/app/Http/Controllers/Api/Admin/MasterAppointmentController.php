@@ -138,7 +138,9 @@ class MasterAppointmentController extends Controller
         }
 
         $perPage = (int) $request->input('per_page', 10);
-        $appointments = $query->orderByDesc('id')->paginate($perPage);
+        $appointments = $query->orderByDesc('appointment_date')
+            ->orderByDesc('id')
+            ->paginate($perPage);
 
         // Append session & package slot count statistics to each master appointment
         $appointments->getCollection()->transform(function (MasterAppointment $appt) {
