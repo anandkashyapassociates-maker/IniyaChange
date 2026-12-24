@@ -117,11 +117,24 @@ class RetailReportController extends Controller
         if ($staffId) {
             $targetStaffId = (int) $staffId;
             $matchingIds = (clone $query)
+                ->setEagerLoads([])
                 ->whereNotNull('sales_partner_commissions')
+                ->toBase()
                 ->get(['id', 'sales_partner_commissions'])
-                ->filter(function (ProductSale $sale) use ($targetStaffId) {
-                    return collect($sale->sales_partner_commissions ?? [])
-                        ->contains(fn ($sp) => ($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === $targetStaffId);
+                ->filter(function ($sale) use ($targetStaffId) {
+                    $spList = is_string($sale->sales_partner_commissions)
+                        ? json_decode($sale->sales_partner_commissions, true)
+                        : $sale->sales_partner_commissions;
+                    if (! is_array($spList)) {
+                        return false;
+                    }
+                    foreach ($spList as $sp) {
+                        if (($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === $targetStaffId) {
+                            return true;
+                        }
+                    }
+
+                    return false;
                 })
                 ->pluck('id')
                 ->all();
@@ -129,8 +142,8 @@ class RetailReportController extends Controller
             $query->whereIn('id', ! empty($matchingIds) ? $matchingIds : [0]);
         }
 
-        // Summary KPIs across full filtered dataset
-        $summarySales = (clone $query)->get([
+        // Summary KPIs across full filtered dataset (strip eager loads so all 750+ rows aren't hydrated)
+        $summarySales = (clone $query)->setEagerLoads([])->toBase()->get([
             'id',
             'subtotal',
             'discount_amount',
@@ -159,10 +172,13 @@ class RetailReportController extends Controller
 
         $totalStaffCommission = 0.0;
         foreach ($summarySales as $saleRow) {
-            if (! is_array($saleRow->sales_partner_commissions)) {
+            $spList = is_string($saleRow->sales_partner_commissions)
+                ? json_decode($saleRow->sales_partner_commissions, true)
+                : $saleRow->sales_partner_commissions;
+            if (! is_array($spList)) {
                 continue;
             }
-            foreach ($saleRow->sales_partner_commissions as $sp) {
+            foreach ($spList as $sp) {
                 if (($sp['partner_type'] ?? null) !== 'staff') {
                     continue;
                 }

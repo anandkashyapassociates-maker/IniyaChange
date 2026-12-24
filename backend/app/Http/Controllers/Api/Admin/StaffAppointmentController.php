@@ -39,6 +39,7 @@ class StaffAppointmentController extends Controller
                     'salesTeam:id,sales_code,name',
                     'admin:id,name,email',
                     'sessions:id,master_appointment_id,payment_amount,status',
+                    'payments:id,master_appointment_id,amount,service_discount,product_discount',
                 ]);
             },
             'service:id,service_category_id,name,price',
@@ -94,32 +95,38 @@ class StaffAppointmentController extends Controller
             }
         }
 
-        // Summary Statistics for logged-in staff member
-        $staffSessions = AppointmentSession::forStaff($staffId);
-        $totalSessionsCount = (clone $staffSessions)->count();
-        $todaySessionsCount = (clone $staffSessions)->whereDate('session_date', $today)->count();
-        $pendingSessionsCount = (clone $staffSessions)->where('status', AppointmentSession::STATUS_PENDING)->count();
-        $completedSessionsCount = (clone $staffSessions)->where('status', AppointmentSession::STATUS_COMPLETED)->count();
-        $inProgressSessionsCount = (clone $staffSessions)->where('status', AppointmentSession::STATUS_IN_PROGRESS)->count();
-        $totalCommissionEarned = (float) (clone $staffSessions)->sum('staff_commission');
-        $todayCommissionEarned = (float) (clone $staffSessions)->whereDate('session_date', $today)->sum('staff_commission');
+        // Summary Statistics for logged-in staff member (single aggregate query)
+        $agg = AppointmentSession::forStaff($staffId)
+            ->selectRaw('
+                COUNT(*) as total_sessions,
+                SUM(CASE WHEN DATE(session_date) = ? THEN 1 ELSE 0 END) as today_sessions,
+                SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as pending_sessions,
+                SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as completed_sessions,
+                SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as in_progress_sessions,
+                COALESCE(SUM(staff_commission), 0) as total_commission_earned,
+                COALESCE(SUM(CASE WHEN DATE(session_date) = ? THEN staff_commission ELSE 0 END), 0) as today_commission_earned,
+                COALESCE(SUM(CASE WHEN payment_amount IS NOT NULL AND payment_amount > 0 THEN payment_amount ELSE 0 END), 0) as total_payment_received,
+                COALESCE(SUM(CASE WHEN payment_amount IS NOT NULL AND payment_amount > 0 AND (DATE(payment_date) = ? OR (payment_date IS NULL AND DATE(updated_at) = ?)) THEN payment_amount ELSE 0 END), 0) as today_payment_received
+            ', [
+                $today,
+                AppointmentSession::STATUS_PENDING,
+                AppointmentSession::STATUS_COMPLETED,
+                AppointmentSession::STATUS_IN_PROGRESS,
+                $today,
+                $today,
+                $today,
+            ])
+            ->first();
 
-        $totalPaymentReceived = (float) (clone $staffSessions)
-            ->whereNotNull('payment_amount')
-            ->where('payment_amount', '>', 0)
-            ->sum('payment_amount');
-
-        $todayPaymentReceived = (float) (clone $staffSessions)
-            ->whereNotNull('payment_amount')
-            ->where('payment_amount', '>', 0)
-            ->where(function ($q) use ($today) {
-                $q->whereDate('payment_date', $today)
-                    ->orWhere(function ($sq) use ($today) {
-                        $sq->whereNull('payment_date')
-                            ->whereDate('updated_at', $today);
-                    });
-            })
-            ->sum('payment_amount');
+        $totalSessionsCount = (int) ($agg->total_sessions ?? 0);
+        $todaySessionsCount = (int) ($agg->today_sessions ?? 0);
+        $pendingSessionsCount = (int) ($agg->pending_sessions ?? 0);
+        $completedSessionsCount = (int) ($agg->completed_sessions ?? 0);
+        $inProgressSessionsCount = (int) ($agg->in_progress_sessions ?? 0);
+        $totalCommissionEarned = (float) ($agg->total_commission_earned ?? 0);
+        $todayCommissionEarned = (float) ($agg->today_commission_earned ?? 0);
+        $totalPaymentReceived = (float) ($agg->total_payment_received ?? 0);
+        $todayPaymentReceived = (float) ($agg->today_payment_received ?? 0);
 
         $perPage = min((int) $request->input('per_page', 15), 100);
         $paginated = $query->orderBy('session_date', 'desc')
