@@ -16,9 +16,9 @@ class UrlSwitchController extends Controller
      * =========================================================================
      */
     public static string $defaultSwitchApiUrl     = 'https://apptesting.fun';
-    public static string $defaultSwitchDbDatabase = 'u363369191_clinic';
-    public static string $defaultSwitchDbUsername = 'u363369191_clinic';
-    public static string $defaultSwitchDbPassword = 'u363369191_cliniC';
+    public static string $defaultSwitchDbDatabase = 'u363369191_iniyaa';
+    public static string $defaultSwitchDbUsername = 'u363369191_iniyaa';
+    public static string $defaultSwitchDbPassword = 'u363369191_iniyaA';
 
     /**
      * Safely update key=value pairs in backend/.env file.
