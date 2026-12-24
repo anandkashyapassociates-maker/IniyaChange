@@ -379,7 +379,8 @@ class SuperAdminDashboardController extends Controller
             'sessions:id,master_appointment_id,status,session_date,session_time,payment_amount',
             'payments:id,master_appointment_id,amount,service_discount,product_discount',
         ])
-            ->latest()
+            ->orderByDesc('appointment_date')
+            ->orderByDesc('id')
             ->take(5)
             ->get(['id', 'appointment_number', 'customer_id', 'appointment_date', 'appointment_fees', 'created_at']);
 

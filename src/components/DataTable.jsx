@@ -7,9 +7,11 @@ export default function DataTable({
   columns,
   data = [],
   isLoading = false,
+  loading = false,
   loadingMessage = 'Fetching directory records...',
   emptyTitle = 'No records available',
   emptyDescription = 'There are no items to show.',
+  emptyMessage,
   searchValue,
   onSearchChange,
   searchPlaceholder = 'Search records...',
@@ -18,8 +20,10 @@ export default function DataTable({
   extraHeaderActions,
   containerClassName,
 }) {
-  const showInitialLoader = isLoading && !data.length;
-  const showRefetchOverlay = isLoading && data.length > 0;
+  const activeLoading = Boolean(isLoading || loading);
+  const showInitialLoader = activeLoading && !data.length;
+  const showRefetchOverlay = activeLoading && data.length > 0;
+  const resolvedEmptyDescription = emptyMessage || emptyDescription;
 
   return (
     <div className={containerClassName || "bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden"}>
@@ -52,7 +56,7 @@ export default function DataTable({
           <TableLoader message={loadingMessage} rows={5} showHeader />
         ) : !data.length ? (
           <div className="py-12">
-            <EmptyState title={emptyTitle} description={emptyDescription} />
+            <EmptyState title={emptyTitle} description={resolvedEmptyDescription} />
           </div>
         ) : (
           <>
