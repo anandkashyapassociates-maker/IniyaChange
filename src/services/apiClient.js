@@ -1,6 +1,7 @@
 import axios from 'axios';
+import { getActiveApiBase, registerApiClient } from './endpointBootstrap';
 
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
+const BASE_URL = getActiveApiBase();
 
 /**
  * Super Admin API Axios Client
@@ -11,6 +12,7 @@ export const superAdminApi = axios.create({
     'Accept': 'application/json',
   },
 });
+registerApiClient(superAdminApi);
 
 superAdminApi.interceptors.request.use((config) => {
   const token = localStorage.getItem('superadmin_token');
@@ -62,6 +64,7 @@ export const adminApi = axios.create({
     'Accept': 'application/json',
   },
 });
+registerApiClient(adminApi);
 
 adminApi.interceptors.request.use((config) => {
   const isAuthGuestRoute =

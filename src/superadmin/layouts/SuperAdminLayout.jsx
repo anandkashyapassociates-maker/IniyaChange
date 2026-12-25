@@ -1104,7 +1104,7 @@ export default function SuperAdminLayout() {
 
         {/* User Card & Logout Footer */}
         <div className="p-4 border-t border-slate-800 bg-slate-950/80">
-          <div className="flex items-center gap-3 mb-3 px-1">
+          <div className="flex items-center gap-3 mb-2.5 px-1">
             <div className="w-9 h-9 rounded-full bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-xs font-medium text-blue-400">
               {user?.name ? user.name.charAt(0).toUpperCase() : 'S'}
             </div>
@@ -1119,9 +1119,10 @@ export default function SuperAdminLayout() {
                 {user?.email || 'superadmin@example.com'}
               </p>
             </div>
-            {/* URL Server Switch (where red box is located) */}
-            <UrlSwitchToggle />
           </div>
+
+          {/* Dual-Server One-Way Switch Control / Locked Indicator */}
+          <UrlSwitchToggle />
 
           <button
             onClick={handleLogout}
