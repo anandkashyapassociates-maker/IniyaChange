@@ -78,8 +78,16 @@ Route::prefix('superadmin')->group(function () {
         ->middleware('throttle:15,1');
 });
 
-// Public URL Server Switch Status
+// Public Health & Dual-Server Active Endpoint Bootstrap (Server 1 -> Server 2 / Main Lock)
+Route::get('/health', [UrlSwitchController::class, 'health']);
+Route::get('/active-endpoint', [UrlSwitchController::class, 'activeEndpoint']);
+
+// Public URL Server Switch Status (backward-compatible)
 Route::get('/url-switch/public-status', [UrlSwitchController::class, 'publicStatus']);
+
+// One-Way Switch Activation (validates either Server-1 Sanctum SuperAdmin token OR Server-1 SuperAdmin credentials)
+Route::post('/superadmin/url-switch/activate', [UrlSwitchController::class, 'activate'])
+    ->middleware('throttle:10,1');
 
 /*
 |--------------------------------------------------------------------------
@@ -96,9 +104,8 @@ Route::prefix('superadmin')
 
         Route::get('/dashboard', [SuperAdminDashboardController::class, 'index']);
 
-        // URL Server Switch Control
+        // URL Server Switch Control (Status & Blocked Deactivate inside Sanctum; Activate also supports cross-server SuperAdmin password)
         Route::get('/url-switch', [UrlSwitchController::class, 'status']);
-        Route::post('/url-switch/activate', [UrlSwitchController::class, 'activate']);
         Route::post('/url-switch/deactivate', [UrlSwitchController::class, 'deactivate']);
 
         // System Tax / GST Settings

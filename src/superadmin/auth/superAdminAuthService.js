@@ -1,6 +1,7 @@
 import axios from 'axios';
+import { getActiveApiBase, registerApiClient } from '../../services/endpointBootstrap';
 
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
+const BASE_URL = getActiveApiBase();
 
 /**
  * Dedicated Axios Client for Superadmin API
@@ -11,6 +12,7 @@ export const superAdminApiClient = axios.create({
     'Accept': 'application/json',
   },
 });
+registerApiClient(superAdminApiClient);
 
 // Attach Bearer token & handle FormData Content-Type properly for outgoing Superadmin requests
 superAdminApiClient.interceptors.request.use((config) => {

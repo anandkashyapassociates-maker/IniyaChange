@@ -1,18 +1,11 @@
+import { getRuntimeBackendOrigin } from '../services/endpointBootstrap';
+
 /**
- * Helper to get the backend base origin URL (e.g. "https://backend.apptesting.fun").
- * Derived dynamically from VITE_API_BASE_URL.
+ * Helper to get the active backend base origin URL (e.g. "https://apptesting.fun" or "https://theclinicdesks.com").
+ * Derived dynamically from runtime active endpoint bootstrap.
  */
 function getBackendOrigin() {
-  const apiBase = import.meta.env.VITE_API_BASE_URL || '';
-  if (typeof apiBase === 'string' && (apiBase.startsWith('http://') || apiBase.startsWith('https://'))) {
-    try {
-      const url = new URL(apiBase);
-      return url.origin; // e.g. "https://backend.apptesting.fun"
-    } catch {
-      return apiBase.replace(/\/api\/?$/, '');
-    }
-  }
-  return '';
+  return getRuntimeBackendOrigin();
 }
 
 /**
