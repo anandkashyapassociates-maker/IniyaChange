@@ -53,14 +53,9 @@ export default function UrlSwitchToggle() {
     return null;
   }
 
-  // Minimal locked state once switched (no reverse option)
+  // Hide completely once switched to Server 1 (no badge or text shown)
   if (isLockedToMain) {
-    return (
-      <div className="mb-2.5 px-2.5 py-2 rounded-xl bg-emerald-950/60 border border-emerald-500/30 flex items-center gap-2 text-[10px] text-emerald-300 select-none">
-        <Lock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-        <span className="font-semibold leading-tight">Switched</span>
-      </div>
-    );
+    return null;
   }
 
   const storedSuperAdmin = (() => {
