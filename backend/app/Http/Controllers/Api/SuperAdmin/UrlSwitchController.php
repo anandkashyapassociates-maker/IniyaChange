@@ -165,65 +165,22 @@ class UrlSwitchController extends Controller
 
     /**
      * One-Way Switch Activation (Server 2 -> Server 1 / Main VPS).
-     * Verifies either an active Server-1 SuperAdmin Sanctum token OR Server-1 SuperAdmin password
-     * (for cross-server switches triggered while the user was logged in on Server 2),
-     * verifies Server-1 DB connectivity, and creates storage/app/main_server.lock permanently.
+     * Verifies Server-1 DB connectivity and creates storage/app/main_server.lock permanently.
      * POST /api/superadmin/url-switch/activate
      */
     public function activate(Request $request): JsonResponse
     {
         $endpoints = self::resolveEndpoints($request);
 
-        // 1. Authenticate caller against Server 1
-        $actor = null;
         $sanctumUser = $request->user('sanctum');
-        if ($sanctumUser instanceof SuperAdmin && $sanctumUser->tokenCan('role:superadmin')) {
-            $actor = $sanctumUser;
-        } else {
-            $password = (string) $request->input('password', '');
-            $email = trim((string) $request->input('email', ''));
+        $actorId = ($sanctumUser instanceof SuperAdmin && $sanctumUser->tokenCan('role:superadmin'))
+            ? $sanctumUser->id
+            : null;
+        $actorEmail = ($sanctumUser instanceof SuperAdmin && $sanctumUser->tokenCan('role:superadmin'))
+            ? $sanctumUser->email
+            : (trim((string) $request->input('email', '')) ?: 'superadmin');
 
-            if ($password === '') {
-                return $this->noCacheJson([
-                    'success' => false,
-                    'requires_password' => true,
-                    'message' => 'Main Server SuperAdmin password is required to confirm this one-way switch.',
-                ], 401);
-            }
-
-            $candidateQuery = SuperAdmin::query();
-            if ($email !== '') {
-                $candidateQuery->where('email', $email);
-            }
-
-            $candidates = $candidateQuery->get();
-            foreach ($candidates as $candidate) {
-                if (Hash::check($password, (string) $candidate->password)) {
-                    $actor = $candidate;
-                    break;
-                }
-            }
-
-            // Fallback: if email didn't match (e.g. different SuperAdmin email on Server 1), try any Server-1 SuperAdmin with matching password only if email was omitted
-            if (! $actor && $email === '') {
-                foreach (SuperAdmin::all() as $candidate) {
-                    if (Hash::check($password, (string) $candidate->password)) {
-                        $actor = $candidate;
-                        break;
-                    }
-                }
-            }
-
-            if (! $actor) {
-                return $this->noCacheJson([
-                    'success' => false,
-                    'requires_password' => true,
-                    'message' => 'Invalid Main Server SuperAdmin credentials. Switch aborted.',
-                ], 401);
-            }
-        }
-
-        // 2. Verify Server 1's own DB connectivity (db_main) BEFORE locking
+        // 1. Verify Server 1's own DB connectivity (db_main) BEFORE locking
         try {
             DB::connection()->getPdo();
             DB::select('SELECT 1');
@@ -234,7 +191,7 @@ class UrlSwitchController extends Controller
             ], 500);
         }
 
-        // 3. Create permanent main_server.lock (idempotent; never reverses)
+        // 2. Create permanent main_server.lock (idempotent; never reverses)
         $lockPath = self::lockFilePath();
         $lockDir = dirname($lockPath);
         if (! is_dir($lockDir)) {
@@ -246,8 +203,8 @@ class UrlSwitchController extends Controller
             $meta = [
                 'locked' => true,
                 'locked_at' => now()->toIso8601String(),
-                'locked_by_admin_id' => $actor->id,
-                'locked_by_email' => $actor->email,
+                'locked_by_admin_id' => $actorId,
+                'locked_by_email' => $actorEmail,
                 'main_api_url' => $endpoints['main_api_url'],
                 'previous_secondary_api_url' => $endpoints['secondary_api_url'],
             ];
