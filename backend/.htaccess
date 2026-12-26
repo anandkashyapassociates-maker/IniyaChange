@@ -1,10 +1,26 @@
+DirectoryIndex index.php index.html
+
 <IfModule mod_rewrite.c>
     RewriteEngine On
     Options +FollowSymLinks -Indexes
 
+    # Forward Authorization & XSRF headers cleanly under LiteSpeed / FastCGI
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    RewriteCond %{HTTP:x-xsrf-token} .
+    RewriteRule .* - [E=HTTP_X_XSRF_TOKEN:%{HTTP:X-XSRF-Token}]
+
+    # Block direct external access to sensitive Laravel files/folders if DocRoot points to backend/
+    RewriteCond %{THE_REQUEST} \s/+(\.env|composer\.(json|lock)|artisan|package\.json|phpunit\.xml|app/|bootstrap/|config/|database/|resources/|routes/|tests/|vendor/) [NC]
+    RewriteRule ^ - [F,L]
+
     # Route storage requests directly through Laravel to bypass LiteSpeed Symlink Protection
     RewriteRule ^public/storage/(.*)$ public/index.php [L,QSA]
     RewriteRule ^storage/(.*)$ public/index.php [L,QSA]
+
+    # Route root "/" directly to Laravel front controller (avoids directory 403 on public/)
+    RewriteRule ^$ public/index.php [L]
 
     RewriteCond %{REQUEST_URI} !^/public
     RewriteCond %{REQUEST_URI} !^public
