@@ -277,7 +277,7 @@ export default function SellingProductSellPage() {
     }
 
     // Mandatory commission choice: either give commission to at least one staff OR choose No Staff's Commission
-    const committedRows = salesPartnerRows.slice(0, -1).filter((r) => r.partnerUid);
+    const committedRows = salesPartnerRows.filter((r) => r.partnerUid);
     if (committedRows.length === 0 && commissionMode !== 'none') {
       toast.warning('Please click "Add Commission" to select Give Staff\'s Commission or No Staff\'s Commission.');
       return;
@@ -682,7 +682,7 @@ export default function SellingProductSellPage() {
             </div>
 
             {(() => {
-              const addedCount = salesPartnerRows.slice(0, -1).filter((r) => r.partnerUid).length;
+              const addedCount = salesPartnerRows.filter((r) => r.partnerUid).length;
               const isNoComm = addedCount === 0 && commissionMode === 'none';
               return (
                 <button
@@ -714,7 +714,7 @@ export default function SellingProductSellPage() {
             })()}
           </div>
 
-          {salesPartnerRows.slice(0, -1).filter((r) => r.partnerUid).length === 0 && commissionMode !== 'none' && (
+          {salesPartnerRows.filter((r) => r.partnerUid).length === 0 && commissionMode !== 'none' && (
             <div className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200/80 text-rose-700 text-[11px] font-semibold">
               Please click &ldquo;Add Commission&rdquo; to select Give Staff&apos;s Commission or No Staff&apos;s Commission.
             </div>
@@ -1361,6 +1361,19 @@ export default function SellingProductSellPage() {
                   <button
                     type="button"
                     onClick={() => {
+                      if (commissionMode === 'give' && row.partnerUid) {
+                        const newPct = parseFloat(row.productPercentage) || 0;
+                        if (newPct < 1) {
+                          toast.error('Please enter at least 1% commission.');
+                          return;
+                        }
+                        const existingPctSum = addedRows.reduce((sum, r) => sum + (parseFloat(r.productPercentage) || 0), 0);
+                        if (existingPctSum + newPct > 100) {
+                          toast.error(`Total commission cannot exceed 100% (Remaining: ${(100 - existingPctSum).toFixed(2)}%).`);
+                          return;
+                        }
+                        setSalesPartnerRows((prev) => [...prev, { partnerUid: '', productPercentage: '' }]);
+                      }
                       setIsCommissionModalOpen(false);
                       setOpenDropdownIdx(null);
                     }}

@@ -636,6 +636,7 @@ class ProductSaleController extends Controller
                         'name' => $sp['name'] ?? null,
                         'code' => $sp['code'] ?? null,
                         'product_percentage' => $productPct,
+                        'biz_volume' => $productCommAmt,
                         'product_commission_amount' => $productCommAmt,
                         'commission_amount' => $productCommAmt,
                     ];
@@ -645,13 +646,14 @@ class ProductSaleController extends Controller
 
             $finalCommissions = $existingPartners
                 ->map(function (array $sp, int $idx) use ($installmentCommissions) {
-                    $icAmt = (float) ($installmentCommissions[$idx]['commission_amount'] ?? 0);
-                    $prevAmt = (float) ($sp['commission_amount'] ?? $sp['product_commission_amount'] ?? 0);
-                    $newAmt = round($prevAmt + $icAmt, 2);
+                    $icAmt = (float) ($installmentCommissions[$idx]['biz_volume'] ?? $installmentCommissions[$idx]['commission_amount'] ?? 0);
+                    $prevBiz = (float) ($sp['biz_volume'] ?? $sp['commission_amount'] ?? $sp['product_commission_amount'] ?? 0);
+                    $newBiz = round($prevBiz + $icAmt, 2);
 
                     return array_merge($sp, [
-                        'product_commission_amount' => $newAmt,
-                        'commission_amount' => $newAmt,
+                        'biz_volume' => $newBiz,
+                        'product_commission_amount' => $newBiz,
+                        'commission_amount' => $newBiz,
                     ]);
                 })
                 ->values()

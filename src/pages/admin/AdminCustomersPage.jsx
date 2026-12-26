@@ -554,6 +554,14 @@ export default function AdminCustomersPage({ role = 'admin' }) {
         }
       />
 
+      {/* Quick View OPD Card Modal */}
+      {selectedCustomer && (
+        <PatientOpdCardModal
+          customer={selectedCustomer}
+          onClose={() => setSelectedCustomer(null)}
+        />
+      )}
+
       {/* Confirm Delete Dialog */}
       <ConfirmDialog
         isOpen={deleteDialog.isOpen}

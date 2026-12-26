@@ -125,6 +125,29 @@ class StaffBizCommissionController extends Controller
     }
 
     /**
+     * Resolve one staff member's retail product biz volume share from a commission entry.
+     */
+    private function resolveProductSaleStaffShare(array $sp, float $realizedPaid): float
+    {
+        if (($sp['partner_type'] ?? null) !== 'staff' || ! empty($sp['no_commission']) || empty($sp['partner_id'])) {
+            return 0.0;
+        }
+
+        $pct = (float) ($sp['product_percentage'] ?? $sp['percentage'] ?? 0);
+        $explicitAmt = (float) ($sp['biz_volume'] ?? $sp['product_commission_amount'] ?? $sp['commission_amount'] ?? 0);
+
+        if ($explicitAmt > 0) {
+            return round($explicitAmt, 2);
+        }
+
+        if ($pct > 0 && $realizedPaid > 0) {
+            return round(($realizedPaid * $pct) / 100, 2);
+        }
+
+        return 0.0;
+    }
+
+    /**
      * Resolve per-staff package biz volume & commission shares for a single collected payment.
      * Uses collected service cash × staff package percentage (frozen at 1st payment).
      *
@@ -290,7 +313,8 @@ class StaffBizCommissionController extends Controller
         ?int $clinicId,
         ?string $startDate,
         ?string $endDate,
-        array &$uniquePaidPackagesOut = []
+        array &$uniquePaidPackagesOut = [],
+        array &$uniqueRetailBillsOut = []
     ): array {
         $metrics = [];
         $paidPackagesByStaff = [];
@@ -304,6 +328,7 @@ class StaffBizCommissionController extends Controller
                 'total_biz_volume' => 0.0,
                 'today_biz_volume' => 0.0,
                 'retail_product_volume' => 0.0,
+                'today_retail_volume' => 0.0,
                 'retail_sales_count' => 0,
                 'session_commission' => 0.0,
                 'partner_commission' => 0.0,
@@ -373,18 +398,26 @@ class StaffBizCommissionController extends Controller
                 if (is_array($commArr)) {
                     $countedAptRetailStaff = [];
                     foreach ($commArr as $sp) {
-                        if (($sp['partner_type'] ?? null) !== 'staff' || empty($sp['partner_id'])) {
+                        if (($sp['partner_type'] ?? null) !== 'staff' || ! empty($sp['no_commission']) || empty($sp['partner_id'])) {
                             continue;
                         }
                         $sid = (int) $sp['partner_id'];
                         if (! isset($metrics[$sid]) || isset($countedAptRetailStaff[$sid])) {
                             continue;
                         }
-                        $hasProdShare = ((float) ($sp['product_percentage'] ?? 0) > 0) || ((float) ($sp['product_commission_amount'] ?? 0) > 0);
-                        if ($hasProdShare) {
-                            $metrics[$sid]['retail_product_volume'] += $prodAmt;
+                        $prodPct = (float) ($sp['product_percentage'] ?? 0);
+                        $explicitProdComm = (float) ($sp['product_commission_amount'] ?? 0);
+                        $prodShare = $explicitProdComm > 0
+                            ? round($explicitProdComm, 2)
+                            : ($prodPct > 0 ? round(($prodAmt * $prodPct) / 100, 2) : 0.0);
+                        if ($prodShare > 0) {
+                            $metrics[$sid]['retail_product_volume'] += $prodShare;
+                            if ($pmtDateStr === $todayStr) {
+                                $metrics[$sid]['today_retail_volume'] += $prodShare;
+                            }
                             $metrics[$sid]['retail_sales_count']++;
                             $countedAptRetailStaff[$sid] = true;
+                            $uniqueRetailBillsOut["apt-{$pmt->id}"] = true;
                         }
                     }
                 }
@@ -428,7 +461,7 @@ class StaffBizCommissionController extends Controller
             $saleQuery->whereDate('sale_date', '<=', $endDate);
         }
 
-        foreach ($saleQuery->get(['paid_amount', 'sales_partner_commissions']) as $ps) {
+        foreach ($saleQuery->get(['id', 'sale_date', 'paid_amount', 'sales_partner_commissions']) as $ps) {
             $realizedSaleVol = (float) ($ps->paid_amount ?? 0);
             if ($realizedSaleVol <= 0) {
                 continue;
@@ -439,18 +472,24 @@ class StaffBizCommissionController extends Controller
             if (! is_array($commArr)) {
                 continue;
             }
+            $saleDateStr = $ps->sale_date ? substr((string) $ps->sale_date, 0, 10) : null;
             $countedStaff = [];
             foreach ($commArr as $sp) {
-                if (($sp['partner_type'] ?? null) !== 'staff') {
-                    continue;
-                }
                 $sid = (int) ($sp['partner_id'] ?? 0);
                 if (! isset($metrics[$sid]) || isset($countedStaff[$sid])) {
                     continue;
                 }
+                $staffRetailShare = $this->resolveProductSaleStaffShare($sp, $realizedSaleVol);
+                if ($staffRetailShare <= 0) {
+                    continue;
+                }
                 $countedStaff[$sid] = true;
-                $metrics[$sid]['retail_product_volume'] += $realizedSaleVol;
+                $metrics[$sid]['retail_product_volume'] += $staffRetailShare;
+                if ($saleDateStr === $todayStr) {
+                    $metrics[$sid]['today_retail_volume'] += $staffRetailShare;
+                }
                 $metrics[$sid]['retail_sales_count']++;
+                $uniqueRetailBillsOut["sale-{$ps->id}"] = true;
             }
         }
 
@@ -488,6 +527,7 @@ class StaffBizCommissionController extends Controller
             $metrics[$sid]['total_biz_volume'] = $bizVol;
             $metrics[$sid]['today_biz_volume'] = $todayBiz;
             $metrics[$sid]['retail_product_volume'] = round((float) $row['retail_product_volume'], 2);
+            $metrics[$sid]['today_retail_volume'] = round((float) $row['today_retail_volume'], 2);
             $metrics[$sid]['session_commission'] = $sessComm;
             $metrics[$sid]['partner_commission'] = $partComm;
             $metrics[$sid]['total_commission'] = $totalComm;
@@ -558,7 +598,8 @@ class StaffBizCommissionController extends Controller
 
         $staffIds = $allMatchingStaff->pluck('id')->map(fn ($id) => (int) $id)->all();
         $uniquePaidPackages = [];
-        $metricsMap = $this->computeStaffMetricsMap($staffIds, $clinicId, $startDate, $endDate, $uniquePaidPackages);
+        $uniqueRetailBills = [];
+        $metricsMap = $this->computeStaffMetricsMap($staffIds, $clinicId, $startDate, $endDate, $uniquePaidPackages, $uniqueRetailBills);
 
         $enriched = $allMatchingStaff->map(function (Staff $staff) use ($metricsMap) {
             $m = $metricsMap[$staff->id] ?? [];
@@ -571,6 +612,7 @@ class StaffBizCommissionController extends Controller
                 'total_biz_volume' => (float) ($m['total_biz_volume'] ?? 0),
                 'today_biz_volume' => (float) ($m['today_biz_volume'] ?? 0),
                 'retail_product_volume' => (float) ($m['retail_product_volume'] ?? 0),
+                'today_retail_volume' => (float) ($m['today_retail_volume'] ?? 0),
                 'retail_sales_count' => (int) ($m['retail_sales_count'] ?? 0),
                 'session_commission' => (float) ($m['session_commission'] ?? 0),
                 'partner_commission' => (float) ($m['partner_commission'] ?? 0),
@@ -590,63 +632,10 @@ class StaffBizCommissionController extends Controller
                 : $enriched->sortByDesc($sortBy)->values();
         }
 
-        // Clinic-wide Retail Product Volume Biz (ProductSale realized payments + AppointmentPayment retail products)
-        $clinicRetailQuery = DB::table('product_sales')->whereNull('deleted_at');
-        if ($clinicId) {
-            $clinicRetailQuery->where('clinic_id', $clinicId);
-        }
-        if ($startDate) {
-            $clinicRetailQuery->whereDate('sale_date', '>=', $startDate);
-        }
-        if ($endDate) {
-            $clinicRetailQuery->whereDate('sale_date', '<=', $endDate);
-        }
-
-        $todayStr = Carbon::today()->toDateString();
-        $clinicRetailVolume = 0.0;
-        $todayClinicRetailVolume = 0.0;
-        $clinicRetailSalesCount = 0;
-
-        foreach ($clinicRetailQuery->get(['sale_date', 'total_amount', 'paid_amount']) as $cps) {
-            $amt = (float) ($cps->paid_amount > 0 ? $cps->paid_amount : $cps->total_amount);
-            if ($amt <= 0) {
-                continue;
-            }
-            $clinicRetailVolume += $amt;
-            $clinicRetailSalesCount++;
-            $sDate = $cps->sale_date ? substr((string) $cps->sale_date, 0, 10) : null;
-            if ($sDate === $todayStr) {
-                $todayClinicRetailVolume += $amt;
-            }
-        }
-
-        $clinicAptProdQuery = DB::table('appointment_payments as ap')
-            ->whereNotNull('ap.product_amount')
-            ->where('ap.product_amount', '>', 0);
-        if ($clinicId) {
-            $clinicAptProdQuery->join('master_appointments as ma', 'ma.id', '=', 'ap.master_appointment_id')
-                ->where('ma.clinic_id', $clinicId);
-        }
-        if ($startDate) {
-            $clinicAptProdQuery->whereDate('ap.payment_date', '>=', $startDate);
-        }
-        if ($endDate) {
-            $clinicAptProdQuery->whereDate('ap.payment_date', '<=', $endDate);
-        }
-        foreach ($clinicAptProdQuery->get(['ap.payment_date', 'ap.product_amount']) as $cap) {
-            $pAmt = (float) ($cap->product_amount ?? 0);
-            if ($pAmt <= 0) {
-                continue;
-            }
-            $clinicRetailVolume += $pAmt;
-            $clinicRetailSalesCount++;
-            $pDate = $cap->payment_date ? substr((string) $cap->payment_date, 0, 10) : null;
-            if ($pDate === $todayStr) {
-                $todayClinicRetailVolume += $pAmt;
-            }
-        }
-
         $uniqueCompletedSlots = count($uniquePaidPackages);
+        $clinicRetailVolume = round((float) $enriched->sum('retail_product_volume'), 2);
+        $todayClinicRetailVolume = round((float) $enriched->sum('today_retail_volume'), 2);
+        $clinicRetailSalesCount = count($uniqueRetailBills);
 
         $summary = [
             'total_staff' => $enriched->count(),
@@ -825,9 +814,10 @@ class StaffBizCommissionController extends Controller
                 $saleQuery->whereDate('sale_date', '<=', $endDate);
             }
 
-            $matchedSaleIds = [];
+            $matchedSalesInfo = [];
             foreach ($saleQuery->get(['id', 'paid_amount', 'sales_partner_commissions']) as $psRow) {
-                if ((float) ($psRow->paid_amount ?? 0) <= 0) {
+                $paidAmt = (float) ($psRow->paid_amount ?? 0);
+                if ($paidAmt <= 0) {
                     continue;
                 }
                 $spList = is_string($psRow->sales_partner_commissions)
@@ -837,33 +827,46 @@ class StaffBizCommissionController extends Controller
                     continue;
                 }
                 foreach ($spList as $sp) {
-                    if (($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === $staffId) {
-                        $matchedSaleIds[] = (int) $psRow->id;
+                    if ((int) ($sp['partner_id'] ?? 0) !== $staffId) {
+                        continue;
+                    }
+                    $share = $this->resolveProductSaleStaffShare($sp, $paidAmt);
+                    if ($share > 0) {
+                        $matchedSalesInfo[(int) $psRow->id] = [
+                            'biz_volume' => $share,
+                            'pct' => (float) ($sp['product_percentage'] ?? $sp['percentage'] ?? 0),
+                        ];
                         break;
                     }
                 }
             }
 
-            if (! empty($matchedSaleIds)) {
+            if (! empty($matchedSalesInfo)) {
                 $matchedSales = ProductSale::with([
                     'customer:id,name,mobile',
                     'items:id,product_sale_id,product_name,quantity',
-                ])->whereIn('id', $matchedSaleIds)->get();
+                ])->whereIn('id', array_keys($matchedSalesInfo))->get();
 
                 foreach ($matchedSales as $ps) {
+                    $info = $matchedSalesInfo[(int) $ps->id];
                     $itemNames = $ps->items->pluck('product_name')->filter()->take(2)->implode(', ');
                     $extraItems = $ps->items->count() > 2 ? ' +'.($ps->items->count() - 2).' more' : '';
+                    $paidAmt = (float) ($ps->paid_amount ?? 0);
+                    $subtitle = $ps->items->sum('quantity').' unit(s) • Paid: ₹'.number_format($paidAmt, 0);
+                    if ($info['pct'] > 0) {
+                        $subtitle .= ' • Ratio: '.$info['pct'].'%';
+                    }
 
                     $records->push([
                         'id' => "sale-{$ps->id}",
                         'record_type' => 'retail',
                         'reference_number' => $ps->receipt_number ?: $ps->sale_number,
                         'title' => $itemNames ? "{$itemNames}{$extraItems}" : 'Retail Product Sale',
-                        'subtitle' => $ps->items->sum('quantity').' unit(s)',
+                        'subtitle' => $subtitle,
                         'patient_name' => $ps->customer?->name ?: 'Walk-in Customer',
                         'patient_mobile' => $ps->customer?->mobile,
                         'record_date' => $ps->sale_date ? substr((string) $ps->sale_date, 0, 10) : null,
-                        'biz_volume' => round((float) ($ps->paid_amount ?? 0), 2),
+                        'biz_volume' => round($info['biz_volume'], 2),
                     ]);
                 }
             }
@@ -902,15 +905,22 @@ class StaffBizCommissionController extends Controller
                 if (! is_array($spList)) {
                     continue;
                 }
-                $matched = false;
+                $matchedShare = 0.0;
                 foreach ($spList as $sp) {
-                    if (($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === $staffId
-                        && (((float) ($sp['product_percentage'] ?? 0) > 0) || ((float) ($sp['product_commission_amount'] ?? 0) > 0))) {
-                        $matched = true;
+                    if (($sp['partner_type'] ?? null) !== 'staff' || ! empty($sp['no_commission']) || (int) ($sp['partner_id'] ?? 0) !== $staffId) {
+                        continue;
+                    }
+                    $prodPct = (float) ($sp['product_percentage'] ?? 0);
+                    $explicitProdComm = (float) ($sp['product_commission_amount'] ?? 0);
+                    $share = $explicitProdComm > 0
+                        ? round($explicitProdComm, 2)
+                        : ($prodPct > 0 ? round(((float) $pmt->product_amount * $prodPct) / 100, 2) : 0.0);
+                    if ($share > 0) {
+                        $matchedShare = $share;
                         break;
                     }
                 }
-                if (! $matched) {
+                if ($matchedShare <= 0) {
                     continue;
                 }
 
@@ -924,7 +934,7 @@ class StaffBizCommissionController extends Controller
                     'patient_name' => $pmt->customer_name ?: 'Walk-in Patient',
                     'patient_mobile' => $pmt->customer_mobile,
                     'record_date' => $pmt->payment_date ? substr((string) $pmt->payment_date, 0, 10) : null,
-                    'biz_volume' => round((float) $pmt->product_amount, 2),
+                    'biz_volume' => round($matchedShare, 2),
                 ]);
             }
         }
