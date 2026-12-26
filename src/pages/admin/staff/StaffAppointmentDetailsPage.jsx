@@ -809,7 +809,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                 <tr className="bg-slate-50/80 text-slate-500 border-b border-slate-200/80 uppercase font-semibold text-[10px] tracking-wider">
                   <th className="py-2.5 px-3">Counselling #</th>
                   <th className="py-2.5 px-3">Counselling / Topic</th>
-                  <th className="py-2.5 px-3 text-right">Fee (â‚¹)</th>
+                  <th className="py-2.5 px-3 text-right">Fee (₹)</th>
                   {!isStaff && <th className="py-2.5 px-3 text-center">Commission</th>}
                 </tr>
               </thead>
@@ -831,7 +831,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                           {s.treatment_details || s.service?.name || 'Counselling Consultation'}
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900">
-                          â‚¹{fee.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          ₹{fee.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
                         {!isStaff && (
                           <td className="py-2.5 px-3 text-center">
@@ -1036,7 +1036,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
               </strong>
               {isStatusLocked && (
                 <span className="text-slate-400 ml-1.5 font-medium">
-                  (Finalized â€¢ Cannot be modified)
+                  (Finalized • Cannot be modified)
                 </span>
               )}
             </p>
@@ -1077,7 +1077,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                     {isCounselling ? 'Update Counselling Status' : 'Update Service Status'}
                   </h3>
                   <p className="text-[11px] text-slate-400">
-                    {isCounselling ? `Counselling #${session.session_number}` : `Service #${session.session_number}`} â€¢ {master.appointment_number} â€¢ {customer.name || 'Patient'}
+                    {isCounselling ? `Counselling #${session.session_number}` : `Service #${session.session_number}`} • {master.appointment_number} • {customer.name || 'Patient'}
                   </p>
                 </div>
               </div>
