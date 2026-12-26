@@ -598,6 +598,9 @@ export default function RetailReportsPage({ role = 'admin' }) {
               <option value="card">Card</option>
               <option value="bank">Bank</option>
               <option value="bank_transfer">Bank Transfer</option>
+              <option value="finance">Finance (All)</option>
+              <option value="Finance - Option-1">Finance - Option-1</option>
+              <option value="Finance - Option-2">Finance - Option-2</option>
             </select>
 
             {hasFilters && (

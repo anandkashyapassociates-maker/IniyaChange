@@ -94,13 +94,25 @@ class RetailReportController extends Controller
             }
         }
 
-        // 5. Payment Mode Filter ('cash', 'upi', 'card', 'bank', 'bank_transfer')
+        // 5. Payment Mode Filter ('cash', 'upi', 'card', 'bank', 'bank_transfer', 'finance', 'Finance - Option-1', ...)
         if ($paymentMode = $request->input('payment_mode')) {
             if ($paymentMode !== 'all') {
-                $query->where(function ($q) use ($paymentMode) {
-                    $q->where('payment_mode', $paymentMode)
-                        ->orWhereHas('payments', function ($pq) use ($paymentMode) {
-                            $pq->where('payment_mode', $paymentMode);
+                $matchMode = function ($col) use ($paymentMode) {
+                    return function ($q) use ($col, $paymentMode) {
+                        $lower = strtolower(trim((string) $paymentMode));
+                        if ($lower === 'finance') {
+                            $q->whereRaw("LOWER({$col}) LIKE ?", ['%finance%']);
+                        } elseif (in_array($lower, ['bank', 'bank_transfer'], true)) {
+                            $q->whereIn(DB::raw("LOWER({$col})"), ['bank', 'bank_transfer']);
+                        } else {
+                            $q->where($col, $paymentMode);
+                        }
+                    };
+                };
+                $query->where(function ($q) use ($matchMode) {
+                    $q->where($matchMode('payment_mode'))
+                        ->orWhereHas('payments', function ($pq) use ($matchMode) {
+                            $pq->where($matchMode('payment_mode'));
                         });
                 });
             }

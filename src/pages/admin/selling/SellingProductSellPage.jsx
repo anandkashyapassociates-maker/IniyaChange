@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import PatientSelectDropdown from '../../../components/admin/PatientSelectDropdown';
 import ProductSaleReceiptModal from '../../../components/admin/ProductSaleReceiptModal';
+import PaymentModeSelector from '../../../components/admin/PaymentModeSelector';
 import sellingProductService, { mapSalePartnerOptions } from '../../../services/sellingProductService';
 import { useToast } from '../../../context/ToastContext';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
@@ -318,6 +319,11 @@ export default function SellingProductSellPage() {
       }
     }
 
+    if (String(paymentMode || '').trim().toLowerCase() === 'finance') {
+      toast.warning('Please select a Finance option (Option-1 or Option-2).');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const firstSalesTeam = filledPartners.find((p) => p.partner_type === 'sales_team');
@@ -468,20 +474,11 @@ export default function SellingProductSellPage() {
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
               Payment Mode <span className="text-rose-500">*</span>
             </label>
-            <div className="relative">
-              <CreditCard className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <select
-                value={paymentMode}
-                onChange={(e) => setPaymentMode(e.target.value)}
-                className="w-full pl-9 pr-3 py-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-500 focus:outline-none"
-              >
-                <option value="cash">Cash</option>
-                <option value="upi">UPI</option>
-                <option value="card">Card</option>
-                <option value="bank_transfer">Bank Transfer</option>
-                <option value="other">Other</option>
-              </select>
-            </div>
+            <PaymentModeSelector
+              value={paymentMode}
+              onChange={setPaymentMode}
+              variant="select"
+            />
           </div>
 
           {!user?.clinic_id && clinics.length > 0 && (
@@ -693,13 +690,12 @@ export default function SellingProductSellPage() {
                     }
                     setIsCommissionModalOpen(true);
                   }}
-                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer shrink-0 ${
-                    addedCount > 0
-                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 shadow-xs'
-                      : isNoComm
-                        ? 'bg-slate-800 hover:bg-slate-900 text-white border-slate-800 shadow-xs'
-                        : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'
-                  }`}
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer shrink-0 ${addedCount > 0
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 shadow-xs'
+                    : isNoComm
+                      ? 'bg-slate-800 hover:bg-slate-900 text-white border-slate-800 shadow-xs'
+                      : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'
+                    }`}
                 >
                   <Users className="w-3.5 h-3.5" />
                   <span>
@@ -723,287 +719,285 @@ export default function SellingProductSellPage() {
 
         {/* Previous inline Partner & Product Commission card hidden (now inside modal) */}
         {false && (
-        <div className="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/80 space-y-3 text-xs">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-200/80">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-xs">
-                <Users className="w-4 h-4" />
+          <div className="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/80 space-y-3 text-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-200/80">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-xs">
+                  <Users className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                    Staff &amp; Product Commission <span className="text-slate-400 font-normal normal-case">(Optional)</span>
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Select Staff member and assign Product Commission (%) on paid product amount.
+                  </p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                  Staff &amp; Product Commission <span className="text-slate-400 font-normal normal-case">(Optional)</span>
-                </h3>
-                <p className="text-[11px] text-slate-500">
-                  Select Staff member and assign Product Commission (%) on paid product amount.
-                </p>
-              </div>
+
+              <button
+                type="button"
+                disabled={!salesPartnerRows[salesPartnerRows.length - 1]?.partnerUid}
+                onClick={() => {
+                  const activeRow = salesPartnerRows[salesPartnerRows.length - 1];
+                  if (!activeRow?.partnerUid) return;
+                  const newPct = parseFloat(activeRow.productPercentage) || 0;
+                  if (newPct < 1) {
+                    toast.error('Please enter at least 1% commission.');
+                    return;
+                  }
+                  const existingPctSum = salesPartnerRows
+                    .slice(0, -1)
+                    .reduce((sum, r) => sum + (parseFloat(r.productPercentage) || 0), 0);
+                  if (existingPctSum + newPct > 100) {
+                    toast.error(`Total commission cannot exceed 100% (Remaining: ${(100 - existingPctSum).toFixed(2)}%).`);
+                    return;
+                  }
+                  setSalesPartnerRows((prev) => [...prev, { partnerUid: '', productPercentage: '' }]);
+                  setOpenDropdownIdx(null);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors cursor-pointer w-fit disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Staff</span>
+              </button>
             </div>
 
-            <button
-              type="button"
-              disabled={!salesPartnerRows[salesPartnerRows.length - 1]?.partnerUid}
-              onClick={() => {
-                const activeRow = salesPartnerRows[salesPartnerRows.length - 1];
-                if (!activeRow?.partnerUid) return;
-                const newPct = parseFloat(activeRow.productPercentage) || 0;
-                if (newPct < 1) {
-                  toast.error('Please enter at least 1% commission.');
-                  return;
-                }
-                const existingPctSum = salesPartnerRows
-                  .slice(0, -1)
-                  .reduce((sum, r) => sum + (parseFloat(r.productPercentage) || 0), 0);
-                if (existingPctSum + newPct > 100) {
-                  toast.error(`Total commission cannot exceed 100% (Remaining: ${(100 - existingPctSum).toFixed(2)}%).`);
-                  return;
-                }
-                setSalesPartnerRows((prev) => [...prev, { partnerUid: '', productPercentage: '' }]);
-                setOpenDropdownIdx(null);
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors cursor-pointer w-fit disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Staff</span>
-            </button>
-          </div>
+            <div className="space-y-2.5">
+              {(() => {
+                const idx = salesPartnerRows.length - 1;
+                const row = salesPartnerRows[idx] || { partnerUid: '', productPercentage: '' };
+                const selectedPartner = partnerOptions.find((p) => p.uid === row.partnerUid) || null;
+                const prodPctVal = parseFloat(row.productPercentage) || 0;
+                const prodCommissionRupees = (commissionBaseAmount * prodPctVal) / 100;
 
-          <div className="space-y-2.5">
-            {(() => {
-              const idx = salesPartnerRows.length - 1;
-              const row = salesPartnerRows[idx] || { partnerUid: '', productPercentage: '' };
-              const selectedPartner = partnerOptions.find((p) => p.uid === row.partnerUid) || null;
-              const prodPctVal = parseFloat(row.productPercentage) || 0;
-              const prodCommissionRupees = (commissionBaseAmount * prodPctVal) / 100;
+                const addedUids = new Set(salesPartnerRows.slice(0, -1).map((r) => r.partnerUid));
+                const filteredPartners = partnerOptions.filter((p) => {
+                  if (addedUids.has(p.uid)) return false;
+                  if (!partnerSearch.trim()) return true;
+                  const q = partnerSearch.toLowerCase();
+                  return (
+                    (p.name && p.name.toLowerCase().includes(q)) ||
+                    (p.code && p.code.toLowerCase().includes(q)) ||
+                    (p.phone && p.phone.toLowerCase().includes(q)) ||
+                    (p.badge && p.badge.toLowerCase().includes(q))
+                  );
+                });
 
-              const addedUids = new Set(salesPartnerRows.slice(0, -1).map((r) => r.partnerUid));
-              const filteredPartners = partnerOptions.filter((p) => {
-                if (addedUids.has(p.uid)) return false;
-                if (!partnerSearch.trim()) return true;
-                const q = partnerSearch.toLowerCase();
                 return (
-                  (p.name && p.name.toLowerCase().includes(q)) ||
-                  (p.code && p.code.toLowerCase().includes(q)) ||
-                  (p.phone && p.phone.toLowerCase().includes(q)) ||
-                  (p.badge && p.badge.toLowerCase().includes(q))
-                );
-              });
-
-              return (
-                <div
-                  key={idx}
-                  className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start bg-white p-3.5 rounded-2xl border border-slate-200"
-                >
-                  {/* Searchable Staff Partner Selector */}
-                  <div className="md:col-span-6 relative">
-                    <label className="text-[10px] font-semibold text-slate-600 block mb-1">
-                      Staff Member
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOpenDropdownIdx(openDropdownIdx === idx ? null : idx);
-                        setPartnerSearch('');
-                      }}
-                      className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl flex items-center justify-between gap-2 text-left hover:border-emerald-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 cursor-pointer"
-                    >
-                      <span className="truncate font-medium text-slate-800">
-                        {selectedPartner
-                          ? `${selectedPartner.name}${selectedPartner.code ? ` (${selectedPartner.code})` : ''}`
-                          : isLoadingOptions
-                            ? 'Loading staff...'
-                            : 'Select Staff Member...'}
-                      </span>
-                      <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    </button>
-
-                    {selectedPartner && (
-                      <div className="mt-1.5 flex items-center gap-1.5 text-[10px] text-emerald-700 bg-emerald-50 px-2 py-1 rounded-md border border-emerald-200/70">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-                        <span className="font-semibold truncate">{selectedPartner.name}</span>
-                        {selectedPartner.code && <span className="text-slate-500">({selectedPartner.code})</span>}
-                        <span className="ml-auto px-1.5 py-0.2 bg-white border border-emerald-200 rounded text-[9px] font-bold uppercase text-emerald-700">
-                          {selectedPartner.badge}
+                  <div
+                    key={idx}
+                    className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start bg-white p-3.5 rounded-2xl border border-slate-200"
+                  >
+                    {/* Searchable Staff Partner Selector */}
+                    <div className="md:col-span-6 relative">
+                      <label className="text-[10px] font-semibold text-slate-600 block mb-1">
+                        Staff Member
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenDropdownIdx(openDropdownIdx === idx ? null : idx);
+                          setPartnerSearch('');
+                        }}
+                        className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl flex items-center justify-between gap-2 text-left hover:border-emerald-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 cursor-pointer"
+                      >
+                        <span className="truncate font-medium text-slate-800">
+                          {selectedPartner
+                            ? `${selectedPartner.name}${selectedPartner.code ? ` (${selectedPartner.code})` : ''}`
+                            : isLoadingOptions
+                              ? 'Loading staff...'
+                              : 'Select Staff Member...'}
                         </span>
-                      </div>
-                    )}
+                        <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      </button>
 
-                    {openDropdownIdx === idx && (
-                      <div className="absolute z-30 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden">
-                        <div className="p-2 border-b border-slate-100 flex items-center gap-1.5 bg-slate-50">
-                          <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <input
-                            type="text"
-                            autoFocus
-                            value={partnerSearch}
-                            onChange={(e) => setPartnerSearch(e.target.value)}
-                            placeholder="Search staff name, code, phone..."
-                            className="w-full text-xs bg-transparent focus:outline-hidden text-slate-800"
-                          />
+                      {selectedPartner && (
+                        <div className="mt-1.5 flex items-center gap-1.5 text-[10px] text-emerald-700 bg-emerald-50 px-2 py-1 rounded-md border border-emerald-200/70">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                          <span className="font-semibold truncate">{selectedPartner.name}</span>
+                          {selectedPartner.code && <span className="text-slate-500">({selectedPartner.code})</span>}
+                          <span className="ml-auto px-1.5 py-0.2 bg-white border border-emerald-200 rounded text-[9px] font-bold uppercase text-emerald-700">
+                            {selectedPartner.badge}
+                          </span>
                         </div>
-                        <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
-                          {filteredPartners.length === 0 ? (
-                            <div className="p-3 text-center text-[11px] text-slate-400">
-                              No matching staff member found.
-                            </div>
-                          ) : (
-                            filteredPartners.map((p) => {
-                              const isSelectedElsewhere = salesPartnerRows.some(
-                                (r, rIdx) => rIdx !== idx && r.partnerUid === p.uid
-                              );
-                              return (
-                                <button
-                                  key={p.uid}
-                                  type="button"
-                                  disabled={isSelectedElsewhere}
-                                  onClick={() => {
-                                    if (isSelectedElsewhere) return;
-                                    setSalesPartnerRows((prev) =>
-                                      prev.map((r, rIdx) => (rIdx === idx ? { ...r, partnerUid: p.uid } : r))
-                                    );
-                                    setOpenDropdownIdx(null);
-                                    setPartnerSearch('');
-                                  }}
-                                  className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 ${
-                                    isSelectedElsewhere
+                      )}
+
+                      {openDropdownIdx === idx && (
+                        <div className="absolute z-30 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden">
+                          <div className="p-2 border-b border-slate-100 flex items-center gap-1.5 bg-slate-50">
+                            <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <input
+                              type="text"
+                              autoFocus
+                              value={partnerSearch}
+                              onChange={(e) => setPartnerSearch(e.target.value)}
+                              placeholder="Search staff name, code, phone..."
+                              className="w-full text-xs bg-transparent focus:outline-hidden text-slate-800"
+                            />
+                          </div>
+                          <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
+                            {filteredPartners.length === 0 ? (
+                              <div className="p-3 text-center text-[11px] text-slate-400">
+                                No matching staff member found.
+                              </div>
+                            ) : (
+                              filteredPartners.map((p) => {
+                                const isSelectedElsewhere = salesPartnerRows.some(
+                                  (r, rIdx) => rIdx !== idx && r.partnerUid === p.uid
+                                );
+                                return (
+                                  <button
+                                    key={p.uid}
+                                    type="button"
+                                    disabled={isSelectedElsewhere}
+                                    onClick={() => {
+                                      if (isSelectedElsewhere) return;
+                                      setSalesPartnerRows((prev) =>
+                                        prev.map((r, rIdx) => (rIdx === idx ? { ...r, partnerUid: p.uid } : r))
+                                      );
+                                      setOpenDropdownIdx(null);
+                                      setPartnerSearch('');
+                                    }}
+                                    className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 ${isSelectedElsewhere
                                       ? 'bg-slate-50 text-slate-400 cursor-not-allowed opacity-65'
                                       : row.partnerUid === p.uid
                                         ? 'bg-emerald-50/80 font-bold text-emerald-800 hover:bg-emerald-50 cursor-pointer'
                                         : 'text-slate-700 hover:bg-emerald-50 cursor-pointer'
-                                  }`}
-                                >
-                                  <div className="min-w-0">
-                                    <div className="truncate font-medium">
-                                      {p.name} {p.code ? <span className="text-slate-400">({p.code})</span> : null}
+                                      }`}
+                                  >
+                                    <div className="min-w-0">
+                                      <div className="truncate font-medium">
+                                        {p.name} {p.code ? <span className="text-slate-400">({p.code})</span> : null}
+                                      </div>
+                                      {p.phone && <div className="text-[10px] text-slate-400">{p.phone}</div>}
                                     </div>
-                                    {p.phone && <div className="text-[10px] text-slate-400">{p.phone}</div>}
-                                  </div>
-                                  <span
-                                    className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase shrink-0 ${
-                                      isSelectedElsewhere
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase shrink-0 ${isSelectedElsewhere
                                         ? 'bg-slate-200 text-slate-500'
                                         : p.partner_type === 'sales_team'
                                           ? 'bg-emerald-100 text-emerald-700'
                                           : 'bg-sky-100 text-sky-700'
-                                    }`}
-                                  >
-                                    {isSelectedElsewhere ? 'Already Added' : p.badge}
-                                  </span>
-                                </button>
-                              );
-                            })
-                          )}
+                                        }`}
+                                    >
+                                      {isSelectedElsewhere ? 'Already Added' : p.badge}
+                                    </span>
+                                  </button>
+                                );
+                              })
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    )}
-                  </div>
+                      )}
+                    </div>
 
-                  {/* Product Commission (%) */}
-                  <div className="md:col-span-5">
-                    <label className="text-[10px] font-semibold text-slate-600 block mb-1">
-                      Product Commission (%)
-                    </label>
-                    <div className="relative">
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        max="100"
-                        value={row.productPercentage}
-                        onChange={(e) => {
-                          const val = e.target.value;
+                    {/* Product Commission (%) */}
+                    <div className="md:col-span-5">
+                      <label className="text-[10px] font-semibold text-slate-600 block mb-1">
+                        Product Commission (%)
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          max="100"
+                          value={row.productPercentage}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setSalesPartnerRows((prev) =>
+                              prev.map((r, rIdx) => (rIdx === idx ? { ...r, productPercentage: val } : r))
+                            );
+                          }}
+                          placeholder="0"
+                          className="w-full pl-3 pr-7 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 font-mono font-bold text-slate-800"
+                        />
+                        <Percent className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2" />
+                      </div>
+                      <div className="mt-1 text-[10px] text-slate-500 font-mono">
+                        Product Comm:{' '}
+                        <strong className="text-emerald-700">
+                          ₹{prodCommissionRupees.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </strong>
+                      </div>
+                    </div>
+
+                    {/* Remove Row */}
+                    <div className="md:col-span-1 flex md:justify-end md:pt-5">
+                      <button
+                        type="button"
+                        onClick={() => {
                           setSalesPartnerRows((prev) =>
-                            prev.map((r, rIdx) => (rIdx === idx ? { ...r, productPercentage: val } : r))
+                            prev.length > 1
+                              ? prev.filter((_, rIdx) => rIdx !== idx)
+                              : [{ partnerUid: '', productPercentage: '' }]
                           );
+                          if (openDropdownIdx === idx) setOpenDropdownIdx(null);
                         }}
-                        placeholder="0"
-                        className="w-full pl-3 pr-7 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 font-mono font-bold text-slate-800"
-                      />
-                      <Percent className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2" />
-                    </div>
-                    <div className="mt-1 text-[10px] text-slate-500 font-mono">
-                      Product Comm:{' '}
-                      <strong className="text-emerald-700">
-                        ₹{prodCommissionRupees.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </strong>
-                    </div>
-                  </div>
-
-                  {/* Remove Row */}
-                  <div className="md:col-span-1 flex md:justify-end md:pt-5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSalesPartnerRows((prev) =>
-                          prev.length > 1
-                            ? prev.filter((_, rIdx) => rIdx !== idx)
-                            : [{ partnerUid: '', productPercentage: '' }]
-                        );
-                        if (openDropdownIdx === idx) setOpenDropdownIdx(null);
-                      }}
-                      title="Remove"
-                      className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })()}
-
-            {/* Previously Added Staff (Compact Details List) */}
-            {salesPartnerRows.length > 1 && (
-              <div className="pt-2 border-t border-slate-100 space-y-2">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Added Partners ({salesPartnerRows.length - 1})
-                </div>
-                <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-slate-50/40 overflow-hidden">
-                  {salesPartnerRows.slice(0, -1).map((addedRow, aIdx) => {
-                    const partner = partnerOptions.find((p) => p.uid === addedRow.partnerUid) || null;
-                    const pct = parseFloat(addedRow.productPercentage) || 0;
-                    const commAmt = (commissionBaseAmount * pct) / 100;
-                    return (
-                      <div
-                        key={aIdx}
-                        className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs hover:bg-slate-50 transition-colors"
+                        title="Remove"
+                        className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
                       >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-                          <span className="font-semibold text-slate-800 truncate">
-                            {partner ? partner.name : 'No Staff Selected'}
-                          </span>
-                          {partner?.code && (
-                            <span className="text-[11px] text-slate-400 shrink-0">({partner.code})</span>
-                          )}
-                          {partner?.badge && (
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[9px] font-bold uppercase text-emerald-700 shrink-0">
-                              {partner.badge}
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Previously Added Staff (Compact Details List) */}
+              {salesPartnerRows.length > 1 && (
+                <div className="pt-2 border-t border-slate-100 space-y-2">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Added Partners ({salesPartnerRows.length - 1})
+                  </div>
+                  <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-slate-50/40 overflow-hidden">
+                    {salesPartnerRows.slice(0, -1).map((addedRow, aIdx) => {
+                      const partner = partnerOptions.find((p) => p.uid === addedRow.partnerUid) || null;
+                      const pct = parseFloat(addedRow.productPercentage) || 0;
+                      const commAmt = (commissionBaseAmount * pct) / 100;
+                      return (
+                        <div
+                          key={aIdx}
+                          className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs hover:bg-slate-50 transition-colors"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                            <span className="font-semibold text-slate-800 truncate">
+                              {partner ? partner.name : 'No Staff Selected'}
                             </span>
-                          )}
+                            {partner?.code && (
+                              <span className="text-[11px] text-slate-400 shrink-0">({partner.code})</span>
+                            )}
+                            {partner?.badge && (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[9px] font-bold uppercase text-emerald-700 shrink-0">
+                                {partner.badge}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-3 shrink-0">
+                            <span className="text-[11px] font-semibold text-slate-600">
+                              {pct}% <span className="text-emerald-600 font-bold">(₹{commAmt.toFixed(2)})</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSalesPartnerRows((prev) => prev.filter((_, rIdx) => rIdx !== aIdx));
+                                setOpenDropdownIdx(null);
+                              }}
+                              title="Remove"
+                              className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-3 shrink-0">
-                          <span className="text-[11px] font-semibold text-slate-600">
-                            {pct}% <span className="text-emerald-600 font-bold">(₹{commAmt.toFixed(2)})</span>
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSalesPartnerRows((prev) => prev.filter((_, rIdx) => rIdx !== aIdx));
-                              setOpenDropdownIdx(null);
-                            }}
-                            title="Remove"
-                            className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
-        </div>
         )}
 
         {/* Billing Summary & Submit */}
@@ -1027,11 +1021,10 @@ export default function SellingProductSellPage() {
                 Discounted Amount (₹)
               </label>
               <div
-                className={`w-full px-3 py-2.5 rounded-xl border font-mono font-bold flex items-center justify-between ${
-                  totalDiscountAmount > 0
-                    ? 'border-rose-200 bg-rose-50/60 text-rose-700'
-                    : 'border-slate-200 bg-slate-50/80 text-slate-500'
-                }`}
+                className={`w-full px-3 py-2.5 rounded-xl border font-mono font-bold flex items-center justify-between ${totalDiscountAmount > 0
+                  ? 'border-rose-200 bg-rose-50/60 text-rose-700'
+                  : 'border-slate-200 bg-slate-50/80 text-slate-500'
+                  }`}
               >
                 <span className="text-[11px] font-sans font-medium opacity-80">Calculated</span>
                 <span>
@@ -1173,11 +1166,10 @@ export default function SellingProductSellPage() {
                   <button
                     type="button"
                     onClick={() => setCommissionMode('give')}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                      commissionMode === 'give'
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                    }`}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${commissionMode === 'give'
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
                   >
                     Give Staff&apos;s Commission
                   </button>
@@ -1188,11 +1180,10 @@ export default function SellingProductSellPage() {
                       setSalesPartnerRows([{ partnerUid: '', productPercentage: '' }]);
                       setOpenDropdownIdx(null);
                     }}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                      commissionMode === 'none'
-                        ? 'bg-slate-900 text-white'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                    }`}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${commissionMode === 'none'
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
                   >
                     No Staff&apos;s Commission
                   </button>

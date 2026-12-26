@@ -132,6 +132,14 @@ class AppointmentReportController extends Controller
                 $query->whereDoesntHave('sessions', function ($sq) {
                     $sq->whereNotNull('payment_amount')->where('payment_amount', '>', 0);
                 });
+            } elseif ($paymentStatus === 'finance') {
+                $query->where(function ($q) {
+                    $q->whereHas('payments', function ($pq) {
+                        $pq->whereRaw("LOWER(payment_mode) LIKE '%finance%'");
+                    })->orWhereHas('sessions', function ($sq) {
+                        $sq->whereRaw("LOWER(payment_mode) LIKE '%finance%'");
+                    });
+                });
             } elseif (in_array($paymentStatus, ['cash', 'upi', 'card', 'bank'], true)) {
                 $query->where(function ($q) use ($paymentStatus) {
                     $q->whereHas('payments', function ($pq) use ($paymentStatus) {
@@ -420,6 +428,8 @@ class AppointmentReportController extends Controller
                 $query->where(function ($q) {
                     $q->whereNull('payment_amount')->orWhere('payment_amount', '<=', 0);
                 });
+            } elseif ($paymentStatus === 'finance') {
+                $query->whereRaw("LOWER(payment_mode) LIKE '%finance%'");
             } elseif (in_array($paymentStatus, ['cash', 'upi', 'card', 'bank'], true)) {
                 $query->where('payment_mode', $paymentStatus);
             }
@@ -605,6 +615,7 @@ class AppointmentReportController extends Controller
             ['id' => 'upi', 'label' => 'UPI / QR Mode'],
             ['id' => 'card', 'label' => 'Card Mode'],
             ['id' => 'bank', 'label' => 'Bank Transfer Mode'],
+            ['id' => 'finance', 'label' => 'Finance Mode'],
         ];
 
         return response()->json([

@@ -946,6 +946,7 @@ export default function AppointmentReportsPage({
               <option value="upi">UPI / QR Mode</option>
               <option value="card">Card Mode</option>
               <option value="bank">Bank Mode</option>
+              <option value="finance">Finance Mode</option>
             </select>
           </div>
           */}

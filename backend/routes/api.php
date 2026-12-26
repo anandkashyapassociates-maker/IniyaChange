@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\Admin\MasterAppointmentController;
 use App\Http\Controllers\Api\Admin\ProductController;
 use App\Http\Controllers\Api\Admin\ProductSaleController;
 use App\Http\Controllers\Api\Admin\RetailReportController;
+use App\Http\Controllers\Api\Admin\SalesAndTaxReportController;
 use App\Http\Controllers\Api\Admin\SellingProductController;
 use App\Http\Controllers\Api\Admin\ServiceManagementController;
 use App\Http\Controllers\Api\Admin\SessionRescheduleController;
@@ -233,6 +234,8 @@ Route::prefix('superadmin')
             Route::get('/', [RetailReportController::class, 'index']);
             Route::get('/filter-options', [RetailReportController::class, 'filterOptions']);
         });
+        Route::get('/reports/sales', [SalesAndTaxReportController::class, 'salesReport']);
+        Route::get('/reports/tax', [SalesAndTaxReportController::class, 'taxReport']);
 
         // Client Management / Patient Directory (SuperAdmin Oversight)
         Route::get('/customers/stats', [CustomerManagementController::class, 'stats']);
@@ -533,6 +536,8 @@ Route::prefix('admin')
                 Route::get('/', [RetailReportController::class, 'index']);
                 Route::get('/filter-options', [RetailReportController::class, 'filterOptions']);
             });
+            Route::get('/reports/sales', [SalesAndTaxReportController::class, 'salesReport']);
+            Route::get('/reports/tax', [SalesAndTaxReportController::class, 'taxReport']);
 
             // ==========================================
             // PAYOUTS REPORTS & AUDIT STATEMENT (READ-ONLY)
