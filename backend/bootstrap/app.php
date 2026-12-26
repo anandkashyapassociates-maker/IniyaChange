@@ -18,7 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectGuestsTo(function (Request $request) {
-            if ($request->expectsJson() || $request->is('api/*')) {
+            if ($request->expectsJson() || $request->is('api/*') || PHP_SAPI === 'cli-server' || app()->isLocal()) {
                 return null;
             }
 
@@ -30,6 +30,10 @@ return Application::configure(basePath: dirname(__DIR__))
         });
 
         $middleware->redirectUsersTo(function (Request $request) {
+            if ($request->expectsJson() || $request->is('api/*') || PHP_SAPI === 'cli-server' || app()->isLocal()) {
+                return null;
+            }
+
             $user = $request->user();
             if ($user instanceof SuperAdmin) {
                 return '/superadmin/dashboard';

@@ -15,6 +15,8 @@ class InventoryProduct extends Model
 
     protected $table = 'inventory_products';
 
+    public const RETAIL_TYPES = ['Retail Products', 'Retail', 'Selling'];
+
     /**
      * The attributes that are mass assignable.
      *
@@ -269,21 +271,21 @@ class InventoryProduct extends Model
     }
 
     /**
-     * Scope to only Selling products.
+     * Scope to only Retail / Selling products.
      */
     public function scopeSelling($query)
     {
-        return $query->where('product_type', 'Selling');
+        return $query->whereIn('product_type', self::RETAIL_TYPES);
     }
 
     /**
-     * Scope to Consumable / Inventory Management products (excluding Selling).
+     * Scope to Consumable / Inventory Management products (excluding Retail).
      */
     public function scopeConsumableInventory($query)
     {
         return $query->where(function ($q) {
             $q->whereNull('product_type')
-                ->orWhere('product_type', '!=', 'Selling');
+                ->orWhereNotIn('product_type', self::RETAIL_TYPES);
         });
     }
 }

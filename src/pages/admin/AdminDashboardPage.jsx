@@ -428,15 +428,15 @@ export default function AdminDashboardPage() {
                 <div>
                   <h4 className="text-sm font-bold text-slate-900 flex flex-wrap items-center gap-2">
                     <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-purple-100 text-purple-800 border border-purple-300">
-                      Selling Product
+                      Retail Product
                     </span>
-                    <span className="text-rose-950">Selling Products Low Stock Alert</span>
+                    <span className="text-rose-950">Retail Products Low Stock Alert</span>
                     <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-600 text-white shadow-2xs">
                       {sellingLowStockCount} item{sellingLowStockCount > 1 ? 's' : ''} low / out of stock
                     </span>
                   </h4>
                   <p className="text-xs text-slate-700 mt-1">
-                    Patient-sellable products are low or out of stock. Replenish via Selling Product Stock Ledger.
+                    Patient-sellable retail products are low or out of stock. Replenish via Retail Products Stock Ledger.
                     {selling_low_stock_products.length > 0 && (
                       <span className="ml-1.5 font-semibold text-rose-700">
                         ({selling_low_stock_products.map((p) => `${p.product_name}: ${p.quantity}`).join(', ')})
@@ -449,7 +449,7 @@ export default function AdminDashboardPage() {
                 to="/admin/selling-products/stocks"
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-orange-600 hover:from-rose-700 hover:to-orange-700 text-white text-xs font-bold shadow-sm transition-all shrink-0"
               >
-                <span>Review Selling Stock</span>
+                <span>Review Retail Stock</span>
                 <ChevronRight className="w-4 h-4" />
               </Link>
             </div>
@@ -1683,7 +1683,7 @@ export default function AdminDashboardPage() {
                     <h3 className="text-sm font-bold text-slate-900 font-display tracking-tight">
                       Low Stock Watchlist
                     </h3>
-                    <p className="text-xs text-slate-500 font-medium mt-0.5">Consumable &amp; Selling product alerts</p>
+                    <p className="text-xs text-slate-500 font-medium mt-0.5">Consumable &amp; Retail product alerts</p>
                   </div>
                 </div>
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200/80 text-[11px] font-bold font-mono shadow-2xs shrink-0">
@@ -1738,11 +1738,11 @@ export default function AdminDashboardPage() {
                   )}
                 </div>
 
-                {/* 2. Selling Products */}
+                {/* 2. Retail Products */}
                 <div className="pt-2 border-t border-slate-100">
                   <div className="flex items-center justify-between mb-1.5">
                     <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      Selling Products ({sellingLowStockCount})
+                      Retail Products ({sellingLowStockCount})
                     </span>
                     <Link to="/admin/selling-products/stocks" className="text-[11px] font-semibold text-emerald-600 hover:underline">
                       Ledger →
@@ -1751,7 +1751,7 @@ export default function AdminDashboardPage() {
                   {selling_low_stock_products.length === 0 ? (
                     <div className="py-3 px-2 rounded-xl bg-emerald-50/50 text-[11px] text-emerald-700 font-medium flex items-center gap-1.5">
                       <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                      <span>All selling products are adequately stocked.</span>
+                      <span>All retail products are adequately stocked.</span>
                     </div>
                   ) : (
                     <div className="divide-y divide-slate-100/70">
@@ -1764,7 +1764,7 @@ export default function AdminDashboardPage() {
                                 {item.product_name}
                               </span>
                               <span className="text-[10px] text-slate-400 block truncate">
-                                Selling Product • Unit: {item.business_unit || 'Item'} • Threshold: {item.low_stock_threshold || 10}
+                                Retail Product • Unit: {item.business_unit || 'Item'} • Threshold: {item.low_stock_threshold || 10}
                               </span>
                             </div>
                             <span

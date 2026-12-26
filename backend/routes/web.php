@@ -28,8 +28,32 @@ Route::get('/debug-storage', [StorageFileController::class, 'debug']);
 Route::match(['GET', 'HEAD', 'OPTIONS'], '/storage/{path?}', [StorageFileController::class, 'show'])
     ->where('path', '.*');
 
-// 4. SPA Fallback (excludes api, sanctum, up, fix-storage-link, debug-storage, and storage)
-Route::get('/{any?}', function () {
+// 4. SPA Fallback (disabled when running via `php artisan serve` or local backend-only mode)
+Route::get('/{any?}', function (?string $any = null) {
+    if (PHP_SAPI === 'cli-server' || app()->isLocal()) {
+        $path = trim((string) $any, '/');
+        $isPanelPath = $path === ''
+            || $path === 'admin'
+            || str_starts_with($path, 'admin/')
+            || $path === 'superadmin'
+            || str_starts_with($path, 'superadmin/');
+
+        if ($path === '') {
+            return response()->json([
+                'status' => 'ok',
+                'service' => 'Iniya Backend API',
+                'message' => 'Backend API server is running. Access the Admin / Super Admin panel from the frontend URL.',
+            ]);
+        }
+
+        return response()->json([
+            'status' => 'forbidden',
+            'message' => $isPanelPath
+                ? 'Admin and Super Admin panels cannot be accessed directly from the backend server. Please use the frontend URL.'
+                : 'Not found on backend API server. Please use the frontend URL.',
+        ], $isPanelPath ? 403 : 404);
+    }
+
     $indexPath = public_path('index.html');
     if (file_exists($indexPath)) {
         return response()->file($indexPath, [

@@ -1243,7 +1243,7 @@ export default function SuperAdminLayout() {
       </header>
 
         {/* Page View Body */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-3 sm:pb-4 lg:pb-5 max-w-7xl w-full mx-auto">
+        <main className="flex-1 px-4 py-4 sm:px-6 sm:py-5 lg:px-7 lg:py-5 pb-3 sm:pb-4 lg:pb-5 max-w-full w-full">
           <Outlet />
         </main>
 

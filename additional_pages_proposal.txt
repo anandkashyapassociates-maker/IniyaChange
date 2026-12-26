@@ -1,0 +1,86 @@
+================================================================================
+INIYACHANGE — ADDITIONAL PAGES & REPORTS PROPOSAL (FROM ZENOTI EXCEL SHEETS)
+Generated: 2026-12-25
+Source File: imports/zenoti data.xlsx
+================================================================================
+
+Below are the additional modules/reports present in the Zenoti export that do not
+yet have dedicated pages in IniyaChange. You can review and let us know which
+ones you would like us to build in the next phase.
+
+--------------------------------------------------------------------------------
+1. STAFF ATTENDANCE & SHIFT SCHEDULE TRACKER
+--------------------------------------------------------------------------------
+Source Sheet: "Attendance" (5,316 rows)
+Key Data Available:
+- Date, Employee Name, Job/Role, Work Center, Schedule Status (Working/Off)
+- Shift Schedule (e.g., 11:00 AM - 09:00 PM), Scheduled Hours
+- Actual Check-Ins, Actual Hours, Serviced Hours, Booked Hours
+- Missed Check-Ins, Missed Checkouts, Vacation Hours, Holiday Hours
+
+Proposed Page Features:
+- Daily/Monthly Staff Attendance Register (Filter by Staff, Date Range, Status)
+- Shift Schedule vs Actual Serviced/Booked Hours comparison
+- Late/Missed Check-In & Check-Out alerts + Leave/Vacation summary
+
+--------------------------------------------------------------------------------
+2. PACKAGE BENEFITS, REDEMPTIONS & EXPIRY TRACKER
+--------------------------------------------------------------------------------
+Source Sheets: "Packages" (1,035 rows), "Package Benefits Detail" (1,846 rows)
+Key Data Available:
+- Invoice No, Package Name, Package Category, Guest Name, Sale Date
+- Start Date, Expiry Date, Grace Period Expiry Date, Package Status (Active/Closed/Expired)
+- Per-Service Benefit Breakdown: Accrued Qty, Value, Redeemed Qty, Redeemed Value, Balance Qty
+- Refunded Value, Balance Value, Expired Value, Suspense
+
+Proposed Page Features:
+- Dedicated Running Packages & Expiry Dashboard (Active / Expiring Soon / Expired / Closed)
+- Patient-wise remaining session quotas & unredeemed balance value view
+- Quick "Book Next Session" & Redemption History timeline per package
+
+--------------------------------------------------------------------------------
+3. INVENTORY COGS, STOCK AGING, AUDIT HISTORY & REORDER ALERTS
+--------------------------------------------------------------------------------
+Source Sheets:
+- "Cost of Goods" (2,174 rows)
+- "Inventory Aging" (214 rows)
+- "Audit History" (2,148 rows)
+- "All Products Alert" / "Retail Product Report"
+- "Stock Ledger" (3,037 rows — already imported into inventory_stock_logs)
+
+Proposed Page Features:
+- Cost of Goods Sold (COGS) & Gross Profit Margin Report (Selling vs Consumable)
+- Inventory Aging Report (0-30 days, 31-60 days, 61-90 days, >90 days idle stock)
+- Stock Audit & Reconciliation History (Before Audit vs Audited vs Reconciled Qty/Value)
+- Low-Stock & Desired/Order/Alert Level Replenishment Page
+
+--------------------------------------------------------------------------------
+4. GST TAX, DELETED GST SEQUENCES & INVOICE REOPEN AUDIT LOG
+--------------------------------------------------------------------------------
+Source Sheets:
+- "Sales Tax" (6,756 rows)
+- "GST Deleted Sequences" (221 rows)
+- "Appointments - Reopen" (65 rows)
+
+Proposed Page Features:
+- Detailed GST Tax Summary Report (Taxable vs Non-Taxable Sales, CGST/SGST/IGST split)
+- Deleted/Voided GST Sequence Audit Trail (GST Sequence #, GSTIN, Receipt No, Deleted Amount)
+- Reopened/Edited Invoices Log (Who reopened, Reopen Date, Reason/Comments)
+
+--------------------------------------------------------------------------------
+5. CASH VS ACCRUAL REVENUE & EMPLOYEE SPLIT COMMISSION REPORT
+--------------------------------------------------------------------------------
+Source Sheets:
+- "Sales-Accrual" (6,763 rows) vs "Sales-Cash" (5,953 rows)
+- "Employee Sales" (6,633 rows) & "Master Employee Metrics" (50 employees)
+
+Proposed Page Features:
+- Side-by-side Accrual Billing vs Cash-Basis Collections Reconciliation Report
+- Employee-wise Sales Split & Commission Report (Service vs Product vs Package split %,
+  New vs Repeat Guest Invoices, Commissionable Discount, Net vs Collected comparison)
+
+================================================================================
+Note: Core operational data (Appointments, Sessions, Payments, Retail Product Sales,
+Inventory Products & Stock Logs, Services, Staff, Customers) has already been
+imported and reconciled with zero discrepancy.
+================================================================================
