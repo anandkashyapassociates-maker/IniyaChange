@@ -8,6 +8,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import sellingProductService from '../../services/sellingProductService';
+import PaymentModeSelector from './PaymentModeSelector';
 import { useToast } from '../../context/ToastContext';
 
 export default function ProductSaleCollectDueModal({
@@ -101,6 +102,11 @@ export default function ProductSaleCollectDueModal({
       toast.warning(
         `Amount + discount (₹${totalSettling.toLocaleString('en-IN')}) exceeds the remaining balance of ₹${dueBalance.toLocaleString('en-IN')}.`
       );
+      return;
+    }
+
+    if (String(paymentMode || '').trim().toLowerCase() === 'finance') {
+      toast.warning('Please select a Finance option (Option-1 or Option-2).');
       return;
     }
 
@@ -320,27 +326,12 @@ export default function ProductSaleCollectDueModal({
                 <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block">
                   Payment Mode *
                 </label>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {[
-                    { id: 'cash', label: 'Cash' },
-                    { id: 'upi', label: 'UPI' },
-                    { id: 'card', label: 'Card' },
-                    { id: 'bank_transfer', label: 'Bank' },
-                  ].map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => setPaymentMode(m.id)}
-                      className={`py-2 px-1 rounded-xl border text-[11px] font-bold transition-all cursor-pointer ${
-                        paymentMode === m.id
-                          ? 'bg-emerald-600 text-white border-emerald-600'
-                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                      }`}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
+                <PaymentModeSelector
+                  value={paymentMode}
+                  onChange={setPaymentMode}
+                  bankId="bank_transfer"
+                  upiLabel="UPI"
+                />
               </div>
             </div>
 

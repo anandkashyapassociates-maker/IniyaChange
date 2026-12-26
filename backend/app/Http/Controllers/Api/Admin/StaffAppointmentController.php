@@ -153,6 +153,28 @@ class StaffAppointmentController extends Controller
     }
 
     /**
+     * Resolve target appointment session by exact session id first, falling back to master_appointment_id only if not found.
+     *
+     * @param  array<int, string|callable>  $with
+     */
+    private function resolveTargetSession(Request $request, string|int $id, array $with = []): ?AppointmentSession
+    {
+        $user = $request->user();
+        $isAdmin = $user instanceof \App\Models\Admin;
+
+        $baseQuery = fn () => $isAdmin
+            ? AppointmentSession::whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $user->clinic_id))
+            : AppointmentSession::forStaff($user->id);
+
+        $session = $baseQuery()->with($with)->where('id', $id)->first();
+        if (! $session) {
+            $session = $baseQuery()->with($with)->where('master_appointment_id', $id)->first();
+        }
+
+        return $session;
+    }
+
+    /**
      * Show single appointment session details for the staff member.
      */
     public function show(Request $request, string|int $id): JsonResponse
@@ -166,47 +188,36 @@ class StaffAppointmentController extends Controller
             ], 403);
         }
 
-        // Find the session actively assigned to or executed by this staff member (or within admin's clinic)
-        $sessionQuery = $isAdmin
-            ? AppointmentSession::whereHas('masterAppointment', fn($mq) => $mq->where('clinic_id', $user->clinic_id))
-            : AppointmentSession::forStaff($user->id);
-
-        $session = $sessionQuery
-            ->with([
-                'masterAppointment' => function ($q) {
-                    $q->with([
-                        'clinic:id,clinic_code,name,branch_name,location,city',
-                        'customer:id,name,email,mobile,gender,age,address,image',
-                        'salesTeam:id,sales_code,name,department,mobile',
-                        'admin:id,name,email',
-                        'packageServices' => function ($pq) {
-                            $pq->with('service:id,service_category_id,name,price,slots,per_slot_price')->orderBy('id');
-                        },
-                        'sessions' => function ($sq) {
-                            $sq->with([
-                                'staff:id,staff_code,name,department,designation,mobile',
-                                'executedBy:id,staff_code,name,department,designation,mobile',
-                                'service:id,service_category_id,name,price,slots,per_slot_price',
-                                'service.category:id,name',
-                                'packageService:id,master_appointment_id,service_id,slots,service_fee,per_slot_fee',
-                                'inventoryProduct:id,product_name,business_unit',
-                            ])->orderBy('session_number');
-                        },
-                    ]);
-                },
-                'staff:id,staff_code,name,department,designation,mobile',
-                'executedBy:id,staff_code,name,department,designation,mobile',
-                'service:id,service_category_id,name,price,slots,per_slot_price',
-                'service.category:id,name',
-                'packageService:id,master_appointment_id,service_id,slots,service_fee,per_slot_fee',
-                'inventoryProduct:id,product_name,business_unit',
-                'rescheduleHistories',
-            ])
-            ->where(function ($q) use ($id) {
-                $q->where('id', $id)
-                    ->orWhere('master_appointment_id', $id);
-            })
-            ->first();
+        $session = $this->resolveTargetSession($request, $id, [
+            'masterAppointment' => function ($q) {
+                $q->with([
+                    'clinic:id,clinic_code,name,branch_name,location,city',
+                    'customer:id,name,email,mobile,gender,age,address,image',
+                    'salesTeam:id,sales_code,name,department,mobile',
+                    'admin:id,name,email',
+                    'packageServices' => function ($pq) {
+                        $pq->with('service:id,service_category_id,name,price,slots,per_slot_price')->orderBy('id');
+                    },
+                    'sessions' => function ($sq) {
+                        $sq->with([
+                            'staff:id,staff_code,name,department,designation,mobile',
+                            'executedBy:id,staff_code,name,department,designation,mobile',
+                            'service:id,service_category_id,name,price,slots,per_slot_price',
+                            'service.category:id,name',
+                            'packageService:id,master_appointment_id,service_id,slots,service_fee,per_slot_fee',
+                            'inventoryProduct:id,product_name,business_unit',
+                        ])->orderBy('session_number');
+                    },
+                ]);
+            },
+            'staff:id,staff_code,name,department,designation,mobile',
+            'executedBy:id,staff_code,name,department,designation,mobile',
+            'service:id,service_category_id,name,price,slots,per_slot_price',
+            'service.category:id,name',
+            'packageService:id,master_appointment_id,service_id,slots,service_fee,per_slot_fee',
+            'inventoryProduct:id,product_name,business_unit',
+            'rescheduleHistories',
+        ]);
 
         if (! $session) {
             return response()->json([
@@ -270,16 +281,7 @@ class StaffAppointmentController extends Controller
             ], 403);
         }
 
-        $sessionQuery = $isAdmin
-            ? AppointmentSession::whereHas('masterAppointment', fn($mq) => $mq->where('clinic_id', $user->clinic_id))
-            : AppointmentSession::forStaff($user->id);
-
-        $session = $sessionQuery
-            ->where(function ($q) use ($id) {
-                $q->where('id', $id)
-                    ->orWhere('master_appointment_id', $id);
-            })
-            ->first();
+        $session = $this->resolveTargetSession($request, $id);
 
         if (! $session) {
             return response()->json([
@@ -488,16 +490,7 @@ class StaffAppointmentController extends Controller
             ], 403);
         }
 
-        $sessionQuery = $isAdmin
-            ? AppointmentSession::whereHas('masterAppointment', fn($mq) => $mq->where('clinic_id', $user->clinic_id))
-            : AppointmentSession::forStaff($user->id);
-
-        $session = $sessionQuery
-            ->where(function ($q) use ($id) {
-                $q->where('id', $id)
-                    ->orWhere('master_appointment_id', $id);
-            })
-            ->first();
+        $session = $this->resolveTargetSession($request, $id);
 
         if (! $session) {
             return response()->json([
@@ -639,15 +632,7 @@ class StaffAppointmentController extends Controller
             'quantity' => ['required', 'integer', 'min:1'],
         ]);
 
-        $sessionQuery = $isAdmin
-            ? AppointmentSession::whereHas('masterAppointment', fn($mq) => $mq->where('clinic_id', $user->clinic_id))
-            : AppointmentSession::forStaff($user->id);
-
-        $session = $sessionQuery
-            ->where(function ($q) use ($id) {
-                $q->where('id', $id)->orWhere('master_appointment_id', $id);
-            })
-            ->first();
+        $session = $this->resolveTargetSession($request, $id);
 
         if (! $session) {
             return response()->json(['message' => 'Appointment session not found or not assigned to you.'], 404);
@@ -725,15 +710,7 @@ class StaffAppointmentController extends Controller
             return response()->json(['message' => 'Access restricted to staff or admin members only.'], 403);
         }
 
-        $sessionQuery = $isAdmin
-            ? AppointmentSession::whereHas('masterAppointment', fn($mq) => $mq->where('clinic_id', $user->clinic_id))
-            : AppointmentSession::forStaff($user->id);
-
-        $session = $sessionQuery
-            ->where(function ($q) use ($id) {
-                $q->where('id', $id)->orWhere('master_appointment_id', $id);
-            })
-            ->first();
+        $session = $this->resolveTargetSession($request, $id);
 
         if (! $session) {
             return response()->json(['message' => 'Appointment session not found or not assigned to you.'], 404);

@@ -28,6 +28,7 @@ import {
 import adminMasterAppointmentService from '../../services/adminMasterAppointmentService';
 import adminClinicManagementService from '../../services/adminClinicManagementService';
 import AppointmentReceiptModal from '../../components/admin/AppointmentReceiptModal';
+import PaymentModeSelector from '../../components/admin/PaymentModeSelector';
 import LoadingState from '../../components/LoadingState';
 import TableLoader, { TableFetchOverlay } from '../../components/TableLoader';
 import { useToast } from '../../context/ToastContext';
@@ -461,6 +462,11 @@ export default function AdminAppointmentCollectionPage() {
           });
         }
       }
+    }
+
+    if (String(paymentMode || '').trim().toLowerCase() === 'finance') {
+      toast.warning('Please select a Finance option (Option-1 or Option-2).');
+      return;
     }
 
     setIsSubmitting(true);
@@ -1003,26 +1009,12 @@ export default function AdminAppointmentCollectionPage() {
                 <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block">
                   Payment Channel / Mode *
                 </label>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {[
-                    { id: 'cash', label: 'Cash' },
-                    { id: 'upi', label: 'UPI / QR' },
-                    { id: 'card', label: 'Card' },
-                    { id: 'bank', label: 'Bank' },
-                  ].map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => setPaymentMode(m.id)}
-                      className={`py-2 px-1 text-center rounded-xl border text-[11px] font-bold transition-all cursor-pointer ${paymentMode === m.id
-                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                        }`}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
+                <PaymentModeSelector
+                  value={paymentMode}
+                  onChange={setPaymentMode}
+                  bankId="bank"
+                  upiLabel="UPI / QR"
+                />
               </div>
             </div>
 

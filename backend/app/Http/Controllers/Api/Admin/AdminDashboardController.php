@@ -42,6 +42,9 @@ class AdminDashboardController extends Controller
         if (in_array($normalized, ['bank', 'bank_transfer', 'neft', 'rtgs', 'imps'], true)) {
             return 'bank';
         }
+        if (str_contains($normalized, 'finance') || str_contains($normalized, 'emi') || str_contains($normalized, 'bajaj') || str_contains($normalized, 'fibe')) {
+            return 'finance';
+        }
 
         return $normalized;
     }
@@ -199,6 +202,7 @@ class AdminDashboardController extends Controller
             'upi' => 0.0,
             'card' => 0.0,
             'bank' => 0.0,
+            'finance' => 0.0,
         ];
         $total = 0.0;
         $today = 0.0;
@@ -770,6 +774,7 @@ class AdminDashboardController extends Controller
                 'upi' => 0.0,
                 'card' => 0.0,
                 'bank' => 0.0,
+                'finance' => 0.0,
             ];
             $staffModeRows = DB::table('appointment_sessions')
                 ->where(function ($q) use ($adminId) {

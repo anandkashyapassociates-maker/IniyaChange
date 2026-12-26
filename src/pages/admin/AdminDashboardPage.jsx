@@ -1016,6 +1016,40 @@ export default function AdminDashboardPage() {
                   </div>
                 </div>
               </div>
+
+              {/* Tile 5: Finance */}
+              <div className="sm:col-span-2 p-3.5 rounded-2xl bg-slate-50/70 hover:bg-white border border-slate-200/70 hover:border-amber-200 hover:shadow-md hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group/tile">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 via-orange-500 to-yellow-500 text-white flex items-center justify-center icon-3d shadow-sm shadow-amber-500/20 group-hover/tile:scale-110 group-hover/tile:rotate-6 transition-all duration-300 shrink-0">
+                      <IndianRupee className="w-4 h-4 drop-shadow-xs" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-xs font-bold text-slate-800 block truncate group-hover/tile:text-amber-700 transition-colors">
+                        Finance
+                      </span>
+                      <span className="text-[10px] text-slate-400 block font-medium">EMI / Finance Partner</span>
+                    </div>
+                  </div>
+                  <span className="font-mono font-black text-slate-900 text-sm tabular-numbers break-all text-right">
+                    ₹{(payment_modes.finance || 0).toLocaleString('en-IN')}
+                  </span>
+                </div>
+                <div className="mt-3">
+                  <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono mb-1">
+                    <span>Share</span>
+                    <span className="font-bold text-slate-600">
+                      {totalPatientPaid > 0 ? Math.round(((payment_modes.finance || 0) / totalPatientPaid) * 100) : 0}%
+                    </span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-slate-200/80 overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-amber-400 via-orange-500 to-yellow-500 rounded-full transition-all duration-1000 ease-out"
+                      style={{ width: `${totalPatientPaid > 0 ? Math.round(((payment_modes.finance || 0) / totalPatientPaid) * 100) : 0}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
           ) : (
