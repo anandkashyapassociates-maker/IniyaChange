@@ -144,6 +144,11 @@ class ProductController extends Controller
 
             $openingQty = isset($validated['product_unit']) ? (int) $validated['product_unit'] : 1;
 
+            $category = InventoryCategory::find($validated['category_id']);
+            $defaultProductType = ($category && ! in_array($category->product_type, InventoryProduct::RETAIL_TYPES, true))
+                ? ($category->product_type ?: 'Consumable')
+                : 'Consumable';
+
             $product = InventoryProduct::create([
                 'clinic_id' => $clinicId,
                 'category_id' => $validated['category_id'],
@@ -159,7 +164,7 @@ class ProductController extends Controller
                 'selling_price' => $sellingPrice ?? $mrp,
                 'gst_percentage' => $gstPct,
                 'low_stock_threshold' => isset($validated['low_stock_threshold']) ? (int) $validated['low_stock_threshold'] : 10,
-                'product_type' => ! empty($validated['product_type']) && $validated['product_type'] !== 'Selling' ? $validated['product_type'] : 'Consumable',
+                'product_type' => ! empty($validated['product_type']) && ! in_array($validated['product_type'], InventoryProduct::RETAIL_TYPES, true) ? $validated['product_type'] : $defaultProductType,
                 'custom_product_type' => ($validated['product_type'] ?? null) === 'Other' ? ($validated['custom_product_type'] ?? null) : null,
                 'status' => $validated['status'] ?? 'active',
                 'created_by_admin_id' => $admin->id,

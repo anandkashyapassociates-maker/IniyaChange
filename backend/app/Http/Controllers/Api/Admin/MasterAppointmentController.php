@@ -386,7 +386,7 @@ class MasterAppointmentController extends Controller
 
         $consumableFillersQuery = InventoryProduct::where('status', 'active')
             ->whereHas('category', function ($q) {
-                $q->where('product_type', 'Consumables Fillers')
+                $q->whereIn('product_type', ['Consumable Fillers', 'Consumables Fillers'])
                     ->orWhere('name', 'like', '%filler%')
                     ->orWhere('slug', 'like', '%filler%');
             })

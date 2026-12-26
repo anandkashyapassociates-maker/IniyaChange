@@ -753,7 +753,7 @@ class InventoryStockController extends Controller
 
         $categories = InventoryCategory::mainCategories()
             ->where(function ($q) {
-                $q->whereNull('product_type')->orWhere('product_type', '!=', 'Selling');
+                $q->whereNull('product_type')->orWhereNotIn('product_type', InventoryProduct::RETAIL_TYPES);
             })
             ->where('status', 'active')
             ->orderBy('name', 'asc')

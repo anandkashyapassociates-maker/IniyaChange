@@ -605,7 +605,8 @@ class StaffAppointmentController extends Controller
         }
 
         $query = \App\Models\InventoryProduct::whereHas('category', function ($q) {
-            $q->where('product_type', 'Consumables Fillers');
+            $q->whereIn('product_type', ['Consumable Fillers', 'Consumables Fillers'])
+                ->orWhere('name', 'like', '%filler%');
         })->where('status', 'active')->where('quantity', '>', 0);
 
         if ($user->clinic_id) {
@@ -659,8 +660,8 @@ class StaffAppointmentController extends Controller
         $product = \App\Models\InventoryProduct::with('category')->findOrFail($validated['product_id']);
         $catType = $product->category?->product_type ?? '';
         $catName = $product->category?->name ?? '';
-        if (! in_array($catType, ['Consumables Fillers', 'Consumable'], true) && $catName !== 'Consumables Fillers') {
-            return response()->json(['message' => 'Only Consumables Fillers products can be used here.'], 422);
+        if (! in_array($catType, ['Consumable Fillers', 'Consumables Fillers', 'Consumable'], true) && ! in_array($catName, ['Consumable Fillers', 'Consumables Fillers'], true)) {
+            return response()->json(['message' => 'Only Consumable Fillers products can be used here.'], 422);
         }
 
         $used = is_array($session->used_products) ? $session->used_products : [];

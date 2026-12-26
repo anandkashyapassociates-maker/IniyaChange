@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AdminActivityLog;
 use App\Models\InventoryBrand;
+use App\Models\InventoryCategory;
+use App\Models\InventoryProduct;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -19,7 +21,7 @@ class InventoryBrandController extends Controller
     public function index(Request $request): JsonResponse
     {
         $query = InventoryBrand::where(function ($q) {
-            $q->whereNull('product_type')->orWhere('product_type', '!=', 'Selling');
+            $q->whereNull('product_type')->orWhereNotIn('product_type', InventoryProduct::RETAIL_TYPES);
         })
             ->with(['creator:id,name,email', 'category:id,name,slug'])
             ->withCount('products')
@@ -57,7 +59,7 @@ class InventoryBrandController extends Controller
     {
         $query = InventoryBrand::active()
             ->where(function ($q) {
-                $q->whereNull('product_type')->orWhere('product_type', '!=', 'Selling');
+                $q->whereNull('product_type')->orWhereNotIn('product_type', InventoryProduct::RETAIL_TYPES);
             });
 
         if ($categoryId = $request->input('category_id')) {
@@ -82,7 +84,7 @@ class InventoryBrandController extends Controller
                 Rule::exists('inventory_categories', 'id')->where(function ($q) {
                     $q->whereNull('deleted_at')
                         ->where(function ($tq) {
-                            $tq->whereNull('product_type')->orWhere('product_type', '!=', 'Selling');
+                            $tq->whereNull('product_type')->orWhereNotIn('product_type', InventoryProduct::RETAIL_TYPES);
                         });
                 }),
             ],
@@ -94,7 +96,7 @@ class InventoryBrandController extends Controller
                     $q->where('category_id', $request->input('category_id'))
                         ->whereNull('deleted_at')
                         ->where(function ($tq) {
-                            $tq->whereNull('product_type')->orWhere('product_type', '!=', 'Selling');
+                            $tq->whereNull('product_type')->orWhereNotIn('product_type', InventoryProduct::RETAIL_TYPES);
                         });
                 }),
             ],
@@ -122,9 +124,10 @@ class InventoryBrandController extends Controller
         }
 
         $admin = $request->user();
+        $category = InventoryCategory::find($validated['category_id']);
 
         $brand = InventoryBrand::create([
-            'product_type' => 'Consumable',
+            'product_type' => $category?->product_type ?: 'Consumable',
             'category_id' => $validated['category_id'],
             'name' => $validated['name'],
             'slug' => $slug,
@@ -182,7 +185,7 @@ class InventoryBrandController extends Controller
                 Rule::exists('inventory_categories', 'id')->where(function ($q) {
                     $q->whereNull('deleted_at')
                         ->where(function ($tq) {
-                            $tq->whereNull('product_type')->orWhere('product_type', '!=', 'Selling');
+                            $tq->whereNull('product_type')->orWhereNotIn('product_type', InventoryProduct::RETAIL_TYPES);
                         });
                 }),
             ],
@@ -196,7 +199,7 @@ class InventoryBrandController extends Controller
                         $q->where('category_id', $request->input('category_id'))
                             ->whereNull('deleted_at')
                             ->where(function ($tq) {
-                                $tq->whereNull('product_type')->orWhere('product_type', '!=', 'Selling');
+                                $tq->whereNull('product_type')->orWhereNotIn('product_type', InventoryProduct::RETAIL_TYPES);
                             });
                     }),
             ],
@@ -231,7 +234,10 @@ class InventoryBrandController extends Controller
             $counter++;
         }
 
+        $category = InventoryCategory::find($validated['category_id']);
+
         $brand->update([
+            'product_type' => $category?->product_type ?: $brand->product_type,
             'category_id' => $validated['category_id'],
             'name' => $validated['name'],
             'slug' => $slug,

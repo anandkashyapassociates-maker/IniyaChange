@@ -37,11 +37,11 @@ class SellingProductController extends Controller
 
         $categories = InventoryCategory::active()
             ->mainCategories()
-            ->where('product_type', 'Selling')
+            ->whereIn('product_type', InventoryProduct::RETAIL_TYPES)
             ->with([
                 'children' => function ($q) {
                     $q->where('status', 'active')
-                        ->where('product_type', 'Selling')
+                        ->whereIn('product_type', InventoryProduct::RETAIL_TYPES)
                         ->orderBy('name', 'asc')
                         ->select(['id', 'parent_id', 'name', 'slug']);
                 },
@@ -50,7 +50,7 @@ class SellingProductController extends Controller
             ->get(['id', 'name', 'slug']);
 
         $brands = InventoryBrand::active()
-            ->where('product_type', 'Selling')
+            ->whereIn('product_type', InventoryProduct::RETAIL_TYPES)
             ->orderBy('name', 'asc')
             ->get(['id', 'name', 'slug']);
 
@@ -78,7 +78,7 @@ class SellingProductController extends Controller
                 'string',
                 'max:255',
                 Rule::unique('inventory_categories', 'name')->where(function ($q) {
-                    $q->where('product_type', 'Selling')
+                    $q->whereIn('product_type', InventoryProduct::RETAIL_TYPES)
                         ->whereNull('parent_id')
                         ->whereNull('deleted_at');
                 }),
@@ -98,7 +98,7 @@ class SellingProductController extends Controller
 
         $category = InventoryCategory::create([
             'parent_id' => null,
-            'product_type' => 'Selling',
+            'product_type' => 'Retail Products',
             'name' => trim($validated['name']),
             'slug' => $slug,
             'description' => $validated['description'] ?? null,
@@ -132,7 +132,7 @@ class SellingProductController extends Controller
             'parent_id' => [
                 'required',
                 Rule::exists('inventory_categories', 'id')->where(function ($q) {
-                    $q->where('product_type', 'Selling')
+                    $q->whereIn('product_type', InventoryProduct::RETAIL_TYPES)
                         ->whereNull('parent_id')
                         ->whereNull('deleted_at');
                 }),
@@ -142,7 +142,7 @@ class SellingProductController extends Controller
                 'string',
                 'max:255',
                 Rule::unique('inventory_categories', 'name')->where(function ($q) use ($request) {
-                    $q->where('product_type', 'Selling')
+                    $q->whereIn('product_type', InventoryProduct::RETAIL_TYPES)
                         ->where('parent_id', $request->input('parent_id'))
                         ->whereNull('deleted_at');
                 }),
@@ -165,7 +165,7 @@ class SellingProductController extends Controller
 
         $subCategory = InventoryCategory::create([
             'parent_id' => (int) $validated['parent_id'],
-            'product_type' => 'Selling',
+            'product_type' => 'Retail Products',
             'name' => trim($validated['name']),
             'slug' => $slug,
             'description' => $validated['description'] ?? null,
@@ -201,7 +201,7 @@ class SellingProductController extends Controller
                 'string',
                 'max:255',
                 Rule::unique('inventory_brands', 'name')->where(function ($q) {
-                    $q->where('product_type', 'Selling')
+                    $q->whereIn('product_type', InventoryProduct::RETAIL_TYPES)
                         ->whereNull('deleted_at');
                 }),
             ],
@@ -219,7 +219,7 @@ class SellingProductController extends Controller
         $admin = $request->user();
 
         $brand = InventoryBrand::create([
-            'product_type' => 'Selling',
+            'product_type' => 'Retail Products',
             'name' => trim($validated['name']),
             'slug' => $slug,
             'description' => $validated['description'] ?? null,
@@ -310,13 +310,13 @@ class SellingProductController extends Controller
             'category_id' => [
                 'required',
                 Rule::exists('inventory_categories', 'id')->where(function ($q) {
-                    $q->where('product_type', 'Selling')->whereNull('parent_id')->whereNull('deleted_at');
+                    $q->whereIn('product_type', InventoryProduct::RETAIL_TYPES)->whereNull('parent_id')->whereNull('deleted_at');
                 }),
             ],
             'sub_category_id' => [
                 'nullable',
                 Rule::exists('inventory_categories', 'id')->where(function ($q) use ($request) {
-                    $q->where('product_type', 'Selling')
+                    $q->whereIn('product_type', InventoryProduct::RETAIL_TYPES)
                         ->where('parent_id', $request->input('category_id'))
                         ->whereNull('deleted_at');
                 }),
@@ -324,7 +324,7 @@ class SellingProductController extends Controller
             'brand_id' => [
                 'nullable',
                 Rule::exists('inventory_brands', 'id')->where(function ($q) {
-                    $q->where('product_type', 'Selling')->whereNull('deleted_at');
+                    $q->whereIn('product_type', InventoryProduct::RETAIL_TYPES)->whereNull('deleted_at');
                 }),
             ],
             'product_name' => ['required', 'string', 'max:255'],
@@ -393,7 +393,7 @@ class SellingProductController extends Controller
                 'low_stock_threshold' => isset($validated['low_stock_threshold']) ? (int) $validated['low_stock_threshold'] : 10,
                 'inventory_updated_by' => $openingQty > 0 ? $admin->id : null,
                 'inventory_updated_at' => $openingQty > 0 ? $now : null,
-                'product_type' => 'Selling',
+                'product_type' => 'Retail Products',
                 'custom_product_type' => null,
                 'status' => $validated['status'] ?? 'active',
                 'is_used' => $openingQty > 0,
@@ -474,13 +474,13 @@ class SellingProductController extends Controller
             'category_id' => [
                 'required',
                 Rule::exists('inventory_categories', 'id')->where(function ($q) {
-                    $q->where('product_type', 'Selling')->whereNull('parent_id')->whereNull('deleted_at');
+                    $q->whereIn('product_type', InventoryProduct::RETAIL_TYPES)->whereNull('parent_id')->whereNull('deleted_at');
                 }),
             ],
             'sub_category_id' => [
                 'nullable',
                 Rule::exists('inventory_categories', 'id')->where(function ($q) use ($request) {
-                    $q->where('product_type', 'Selling')
+                    $q->whereIn('product_type', InventoryProduct::RETAIL_TYPES)
                         ->where('parent_id', $request->input('category_id'))
                         ->whereNull('deleted_at');
                 }),
@@ -488,7 +488,7 @@ class SellingProductController extends Controller
             'brand_id' => [
                 'nullable',
                 Rule::exists('inventory_brands', 'id')->where(function ($q) {
-                    $q->where('product_type', 'Selling')->whereNull('deleted_at');
+                    $q->whereIn('product_type', InventoryProduct::RETAIL_TYPES)->whereNull('deleted_at');
                 }),
             ],
             'product_name' => ['required', 'string', 'max:255'],
@@ -543,7 +543,7 @@ class SellingProductController extends Controller
                 'mrp' => $mrp,
                 'gst_percentage' => array_key_exists('gst_percentage', $validated) && $validated['gst_percentage'] !== null && $validated['gst_percentage'] !== '' ? round((float) $validated['gst_percentage'], 2) : $product->gst_percentage,
                 'low_stock_threshold' => isset($validated['low_stock_threshold']) ? (int) $validated['low_stock_threshold'] : ($product->low_stock_threshold ?? 10),
-                'product_type' => 'Selling',
+                'product_type' => 'Retail Products',
                 'status' => $validated['status'] ?? $product->status,
             ];
 

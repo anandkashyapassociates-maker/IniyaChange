@@ -36,10 +36,12 @@ import { useSuperAdminAuth } from '../auth/SuperAdminAuthContext';
 import ToastNotifications from '../../components/ToastNotifications';
 import { useToast } from '../../context/ToastContext';
 import UrlSwitchToggle from '../components/UrlSwitchToggle';
+import { getEndpointState } from '../../services/endpointBootstrap';
 import LiveClock from '../../components/LiveClock';
 
 export default function SuperAdminLayout() {
   const { user, logout } = useSuperAdminAuth();
+  const isLockedToMain = Boolean(getEndpointState().isLockedToMain);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef(null);
@@ -1113,9 +1115,17 @@ export default function SuperAdminLayout() {
                 <p className="text-xs font-medium text-white truncate">
                   {user?.name || 'Super Administrator'}
                 </p>
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" title="Active" />
+                <span
+                  className={`w-2 h-2 rounded-full animate-pulse ${
+                    isLockedToMain ? 'bg-emerald-500' : 'bg-amber-400'
+                  }`}
+                />
               </div>
-              <p className="text-[11px] text-slate-400 truncate font-mono">
+              <p
+                className={`text-[11px] truncate font-mono ${
+                  isLockedToMain ? 'text-emerald-400' : 'text-amber-300'
+                }`}
+              >
                 {user?.email || 'superadmin@example.com'}
               </p>
             </div>
@@ -1233,7 +1243,7 @@ export default function SuperAdminLayout() {
       </header>
 
         {/* Page View Body */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-3 sm:pb-4 lg:pb-5 max-w-7xl w-full mx-auto">
+        <main className="flex-1 px-4 py-4 sm:px-6 sm:py-5 lg:px-7 lg:py-5 pb-3 sm:pb-4 lg:pb-5 max-w-full w-full">
           <Outlet />
         </main>
 

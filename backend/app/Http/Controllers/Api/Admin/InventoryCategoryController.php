@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AdminActivityLog;
 use App\Models\InventoryCategory;
+use App\Models\InventoryProduct;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -20,7 +21,7 @@ class InventoryCategoryController extends Controller
     {
         $query = InventoryCategory::mainCategories()
             ->where(function ($q) {
-                $q->whereNull('product_type')->orWhere('product_type', '!=', 'Selling');
+                $q->whereNull('product_type')->orWhereNotIn('product_type', InventoryProduct::RETAIL_TYPES);
             })
             ->with('creator:id,name,email')
             ->withCount('products')
@@ -52,7 +53,7 @@ class InventoryCategoryController extends Controller
         $categories = InventoryCategory::active()
             ->mainCategories()
             ->where(function ($q) {
-                $q->whereNull('product_type')->orWhere('product_type', '!=', 'Selling');
+                $q->whereNull('product_type')->orWhereNotIn('product_type', InventoryProduct::RETAIL_TYPES);
             })
             ->orderBy('name', 'asc')
             ->get(['id', 'name', 'slug']);
@@ -74,7 +75,7 @@ class InventoryCategoryController extends Controller
                     $q->whereNull('parent_id')
                         ->whereNull('deleted_at')
                         ->where(function ($tq) {
-                            $tq->whereNull('product_type')->orWhere('product_type', '!=', 'Selling');
+                            $tq->whereNull('product_type')->orWhereNotIn('product_type', InventoryProduct::RETAIL_TYPES);
                         });
                 }),
             ],
@@ -164,7 +165,7 @@ class InventoryCategoryController extends Controller
                         $q->whereNull('parent_id')
                             ->whereNull('deleted_at')
                             ->where(function ($tq) {
-                                $tq->whereNull('product_type')->orWhere('product_type', '!=', 'Selling');
+                                $tq->whereNull('product_type')->orWhereNotIn('product_type', InventoryProduct::RETAIL_TYPES);
                             });
                     }),
             ],
