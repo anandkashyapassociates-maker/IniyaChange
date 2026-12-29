@@ -248,6 +248,7 @@ Route::prefix('superadmin')
         // ==========================================
         Route::prefix('services-management')->group(function () {
             Route::get('/tree', [ServiceManagementController::class, 'getTree']);
+            Route::get('/staff-options', [ServiceManagementController::class, 'getStaffOptions']);
 
             // Categories
             Route::get('/categories', [ServiceManagementController::class, 'getCategories']);
@@ -313,6 +314,7 @@ Route::prefix('admin')
             Route::post('/{id}/used-products', [StaffAppointmentController::class, 'addUsedProduct']);
             Route::delete('/{id}/used-products/{index}', [StaffAppointmentController::class, 'removeUsedProduct']);
             Route::patch('/{id}/status', [StaffAppointmentController::class, 'updateStatus']);
+            Route::post('/{id}/execution-staff', [StaffAppointmentController::class, 'syncExecutionStaff']);
             Route::post('/{id}/image', [StaffAppointmentController::class, 'uploadImage']);
         });
 
@@ -496,6 +498,7 @@ Route::prefix('admin')
             // ==========================================
             Route::prefix('services-management')->group(function () {
                 Route::get('/tree', [ServiceManagementController::class, 'getTree']);
+                Route::get('/staff-options', [ServiceManagementController::class, 'getStaffOptions']);
 
                 // Categories
                 Route::get('/categories', [ServiceManagementController::class, 'getCategories']);

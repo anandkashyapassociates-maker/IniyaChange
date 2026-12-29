@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -29,6 +29,9 @@ import {
   Lock,
   Eye,
   Printer,
+  Users,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 import staffAppointmentService from '../../../services/staffAppointmentService';
@@ -78,6 +81,42 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
   const [noCommissionSessions, setNoCommissionSessions] = useState({});
   const [slotNumber, setSlotNumber] = useState('');
 
+  // Execution Commission Staff Assignment (stored in separate staff_commissions table)
+  const [execCommRows, setExecCommRows] = useState([]);
+  const [selectedExecStaffId, setSelectedExecStaffId] = useState('');
+  const [isSavingExecStaff, setIsSavingExecStaff] = useState(false);
+  const [commissionQty, setCommissionQty] = useState('1');
+  const qtySyncTimerRef = useRef(null);
+
+  const scheduleQtySync = useCallback(
+    (nextQty) => {
+      if (!sessionData?.id || !hideTopStatusButton || isStaff) return;
+      if (!Array.isArray(execCommRows) || execCommRows.length === 0) return;
+      if (qtySyncTimerRef.current) clearTimeout(qtySyncTimerRef.current);
+      const staffIds = execCommRows.map((r) => Number(r.staff_id));
+      qtySyncTimerRef.current = setTimeout(async () => {
+        try {
+          const res = await staffAppointmentService.syncExecutionStaff(sessionData.id, {
+            staff_ids: staffIds,
+            quantity_used: Math.max(1, Number(nextQty || 1)),
+          });
+          if (res?.success && Array.isArray(res.staff_commissions)) {
+            setExecCommRows(res.staff_commissions);
+          }
+        } catch (err) {
+          console.error('Failed to sync quantity execution commission:', err);
+        }
+      }, 350);
+    },
+    [sessionData?.id, hideTopStatusButton, isStaff, execCommRows]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (qtySyncTimerRef.current) clearTimeout(qtySyncTimerRef.current);
+    };
+  }, []);
+
   useEffect(() => {
     if (!hideTopStatusButton || isStaff) return;
     adminMasterAppointmentService
@@ -113,6 +152,8 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
       if (res) {
         setSessionData(res.session || null);
         setAppointmentData(res.appointment || res.session?.master_appointment || null);
+        const savedExecRows = Array.isArray(res.session?.staff_commissions) ? res.session.staff_commissions : [];
+        setExecCommRows(savedExecRows);
 
         // Pre-fill modal states
         if (res.session?.status) {
@@ -120,6 +161,18 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
         }
         if (res.session?.payment_notes) {
           setPaymentNotes(res.session.payment_notes);
+        }
+        const savedQty = Number(savedExecRows[0]?.quantity_used || res.session?.quantity_used || 0);
+        if (savedQty > 0) {
+          setQuantityUsed(String(savedQty));
+          setCommissionQty(String(savedQty));
+        } else {
+          setQuantityUsed('1');
+          setCommissionQty('1');
+        }
+        const savedSlots = Number(res.session?.slots_used || 0);
+        if (savedSlots > 0) {
+          setSlotsUsed(String(savedSlots));
         }
       }
     } catch (err) {
@@ -216,6 +269,10 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
       }
       if (noCommissionSessions[sessionData.id]) {
         payload.no_commission = true;
+      }
+      const parsedCommQty = parseInt(commissionQty || '1', 10);
+      if (parsedCommQty > 0) {
+        payload.commission_qty = parsedCommQty;
       }
 
       const res = await staffAppointmentService.updateSessionStatus(sessionData.id, payload);
@@ -617,6 +674,230 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
         </div>
       </div>
 
+      {/* Service Execution Staff & Commission (Admin assigns staff; adjusts live with Quantity & divides equally) */}
+      {(() => {
+        const activeQtyMultiplier = isCounselling
+          ? 1
+          : isStatusLocked
+            ? Math.max(1, Number(execCommRows[0]?.quantity_used || session.quantity_used || 1))
+            : Math.max(1, parseInt(commissionQty || '1', 10) || 1);
+
+        const baseExecComm = Number(session.service?.execution_commission ?? 0);
+        const liveTotalPool = Number((baseExecComm * activeQtyMultiplier).toFixed(2));
+        const count = execCommRows.length;
+        const baseShare = count > 0 ? Math.floor((liveTotalPool / count) * 100) / 100 : 0;
+        const remainder = count > 0 ? Number((liveTotalPool - baseShare * count).toFixed(2)) : 0;
+        const sharePct = count > 0 ? Number((100 / count).toFixed(2)) : 0;
+
+        const liveRows = execCommRows.map((row, idx) => ({
+          ...row,
+          live_amount: idx === 0 ? Number((baseShare + remainder).toFixed(2)) : Number(baseShare.toFixed(2)),
+          live_share_pct: sharePct,
+        }));
+
+        const assignedIds = execCommRows.map((r) => Number(r.staff_id));
+        const availableStaff = staffOptions.filter((s) => !assignedIds.includes(Number(s.id)));
+
+        const syncExecStaffToServer = async (nextStaffIds, nextQty) => {
+          setIsSavingExecStaff(true);
+          try {
+            const res = await staffAppointmentService.syncExecutionStaff(session.id, {
+              staff_ids: nextStaffIds,
+              quantity_used: nextQty,
+            });
+            if (res?.success && Array.isArray(res.staff_commissions)) {
+              setExecCommRows(res.staff_commissions);
+              return true;
+            }
+            return false;
+          } catch (err) {
+            console.error('Failed to update execution staff commission:', err);
+            toast.error(err.response?.data?.message || 'Failed to save staff execution commission.');
+            return false;
+          } finally {
+            setIsSavingExecStaff(false);
+          }
+        };
+
+        const handleAddExecStaff = async () => {
+          const sid = Number(selectedExecStaffId);
+          if (!sid || assignedIds.includes(sid)) return;
+          const ok = await syncExecStaffToServer([...assignedIds, sid], activeQtyMultiplier);
+          if (ok) {
+            setSelectedExecStaffId('');
+            toast.success('Staff added to execution commission.');
+          }
+        };
+
+        const handleRemoveExecStaff = async (sid) => {
+          const nextIds = assignedIds.filter((id) => id !== Number(sid));
+          const ok = await syncExecStaffToServer(nextIds, activeQtyMultiplier);
+          if (ok) {
+            toast.success('Staff removed from execution commission.');
+          }
+        };
+
+        const handleCommissionQtyChange = (nextVal) => {
+          const clean = Math.max(1, parseInt(nextVal || '1', 10) || 1);
+          setCommissionQty(String(clean));
+          scheduleQtySync(clean);
+        };
+
+        return (
+          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-2.5 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-200 flex items-center justify-center">
+                  <Users className="w-3.5 h-3.5" />
+                </div>
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                    Service Staff &amp; Execution Commission
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Service: <strong className="text-slate-700">{session.service?.name || session.treatment_details || 'Clinical Service'}</strong>
+                    {baseExecComm > 0 && (
+                      <span>
+                        {' '}• Commission: <strong className="text-indigo-700 font-mono">{formatCurrency(baseExecComm)}</strong> × Qty <strong className="text-slate-800">{activeQtyMultiplier}</strong> = <strong className="text-emerald-700 font-mono">{formatCurrency(liveTotalPool)}</strong>
+                      </span>
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {!isCounselling && hideTopStatusButton && !isStaff && !isStatusLocked && (
+                  <div className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1">
+                    <span className="text-[10px] font-bold uppercase text-slate-500">Qty:</span>
+                    <button
+                      type="button"
+                      onClick={() => handleCommissionQtyChange(activeQtyMultiplier - 1)}
+                      disabled={activeQtyMultiplier <= 1 || isSavingExecStaff}
+                      className="w-6 h-6 rounded-lg bg-white border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+                    >
+                      -
+                    </button>
+                    <input
+                      type="number"
+                      min={1}
+                      value={commissionQty}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        if (raw === '') {
+                          setCommissionQty('');
+                          return;
+                        }
+                        const val = Math.max(1, parseInt(raw, 10) || 1);
+                        setCommissionQty(String(val));
+                        scheduleQtySync(val);
+                      }}
+                      onBlur={() => {
+                        if (!commissionQty || parseInt(commissionQty, 10) < 1) {
+                          handleCommissionQtyChange(1);
+                        }
+                      }}
+                      className="w-12 text-center text-xs font-bold font-mono bg-white border border-slate-200 rounded-lg py-1 focus:outline-hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleCommissionQtyChange(activeQtyMultiplier + 1)}
+                      disabled={isSavingExecStaff}
+                      className="w-6 h-6 rounded-lg bg-white border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+                    >
+                      +
+                    </button>
+                  </div>
+                )}
+                {liveRows.length > 0 && (
+                  <span className="px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono">
+                    {liveRows.length} Staff • {formatCurrency(liveTotalPool)}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {hideTopStatusButton && !isStaff && !isStatusLocked && (
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <select
+                  value={selectedExecStaffId}
+                  onChange={(e) => setSelectedExecStaffId(e.target.value)}
+                  disabled={isSavingExecStaff}
+                  className="flex-1 min-w-0 px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:bg-white font-medium cursor-pointer"
+                >
+                  <option value="">-- Select Staff / Doctor / Therapist --</option>
+                  {availableStaff.map((st) => (
+                    <option key={st.id} value={st.id}>
+                      {st.name} {st.designation ? `(${st.designation})` : st.department ? `(${st.department})` : ''}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleAddExecStaff}
+                  disabled={!selectedExecStaffId || isSavingExecStaff}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors disabled:opacity-40 cursor-pointer shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{isSavingExecStaff ? 'Saving...' : 'Add Staff'}</span>
+                </button>
+              </div>
+            )}
+
+            {liveRows.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {liveRows.map((row) => {
+                  const st = row.staff || {};
+                  return (
+                    <div
+                      key={row.staff_id}
+                      className="p-3 rounded-xl border border-indigo-200/80 bg-indigo-50/40 flex items-center justify-between gap-2.5"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center shrink-0">
+                          {String(st.name || 'ST').slice(0, 2).toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-900 truncate">{st.name || `Staff #${row.staff_id}`}</p>
+                          <p className="text-[11px] text-slate-500 truncate">
+                            {[st.designation || st.department, st.staff_code].filter(Boolean).join(' • ') || 'Therapist / Staff'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <div className="text-right">
+                          <p className="text-sm font-black font-mono text-emerald-700">
+                            {formatCurrency(row.live_amount)}
+                          </p>
+                          <p className="text-[10px] font-semibold text-slate-500">
+                            {row.live_share_pct}% share
+                          </p>
+                        </div>
+                        {hideTopStatusButton && !isStaff && !isStatusLocked && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveExecStaff(row.staff_id)}
+                            disabled={isSavingExecStaff}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-40"
+                            title="Remove Staff"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500 italic bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-200/70">
+                No staff selected yet. Select staff above to assign and divide service execution commission.
+              </p>
+            )}
+          </div>
+        );
+      })()}
+
       {/* Clinical Treatment & Consumables Allocated */}
       <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-4">
         <div className="flex items-center justify-between pb-2 border-b border-slate-100">
@@ -690,15 +971,24 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                       type="number"
                       min={1}
                       max={Math.max(1, balanceQty)}
-                      value={displayQtyUsed}
+                      value={quantityUsed}
                       onChange={(e) => {
-                        const val = parseInt(e.target.value, 10);
-                        if (isNaN(val)) {
-                          setQuantityUsed('1');
+                        const raw = e.target.value;
+                        if (raw === '') {
+                          setQuantityUsed('');
                           return;
                         }
+                        const val = parseInt(raw, 10);
+                        if (isNaN(val)) return;
                         const clamped = Math.min(Math.max(1, balanceQty), Math.max(1, val));
                         setQuantityUsed(String(clamped));
+                        setCommissionQty(String(clamped));
+                        scheduleQtySync(clamped);
+                      }}
+                      onBlur={() => {
+                        if (!quantityUsed || parseInt(quantityUsed, 10) < 1) {
+                          setQuantityUsed('1');
+                        }
                       }}
                       className="w-20 px-2.5 py-1.5 text-center text-xs font-bold font-mono bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20"
                     />
@@ -729,15 +1019,24 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                       type="number"
                       min={1}
                       max={Math.max(1, balanceSlotsPool)}
-                      value={displaySlotsUsed}
+                      value={slotsUsed}
                       onChange={(e) => {
-                        const val = parseInt(e.target.value, 10);
-                        if (isNaN(val)) {
-                          setSlotsUsed('1');
+                        const raw = e.target.value;
+                        if (raw === '') {
+                          setSlotsUsed('');
                           return;
                         }
+                        const val = parseInt(raw, 10);
+                        if (isNaN(val)) return;
                         const clamped = Math.min(Math.max(1, balanceSlotsPool), Math.max(1, val));
                         setSlotsUsed(String(clamped));
+                        setCommissionQty(String(clamped));
+                        scheduleQtySync(clamped);
+                      }}
+                      onBlur={() => {
+                        if (!slotsUsed || parseInt(slotsUsed, 10) < 1) {
+                          setSlotsUsed('1');
+                        }
                       }}
                       className="w-20 px-2.5 py-1.5 text-center text-xs font-bold font-mono bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20"
                     />

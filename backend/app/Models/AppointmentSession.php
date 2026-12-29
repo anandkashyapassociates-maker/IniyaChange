@@ -80,6 +80,7 @@ class AppointmentSession extends Model
         'staff_id',
         'executed_by_staff_id',
         'staff_commission',
+        'execution_commissions',
         'biz_volume',
         'inventory_product_id',
         'inventory_product_ids',
@@ -166,6 +167,7 @@ class AppointmentSession extends Model
             'consultation_fee' => 'decimal:2',
             'session_date' => 'date:Y-m-d',
             'staff_commission' => 'decimal:2',
+            'execution_commissions' => 'array',
             'inventory_product_ids' => 'array',
             'used_products' => 'array',
             'payment_amount' => 'decimal:2',
@@ -258,6 +260,14 @@ class AppointmentSession extends Model
     public function rescheduleHistories(): HasMany
     {
         return $this->hasMany(AppointmentRescheduleHistory::class, 'session_id')->orderByDesc('id');
+    }
+
+    /**
+     * Separate execution staff commissions stored in staff_commissions table.
+     */
+    public function staffCommissions(): HasMany
+    {
+        return $this->hasMany(StaffCommission::class, 'appointment_session_id')->orderBy('id');
     }
 
     /**

@@ -10,6 +10,7 @@ use App\Models\MasterAppointment;
 use App\Models\Payout;
 use App\Models\ProductSale;
 use App\Models\Staff;
+use App\Models\StaffCommission;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -330,6 +331,9 @@ class StaffBizCommissionController extends Controller
                 'retail_product_volume' => 0.0,
                 'today_retail_volume' => 0.0,
                 'retail_sales_count' => 0,
+                'execution_commission' => 0.0,
+                'today_execution_commission' => 0.0,
+                'execution_commission_count' => 0,
                 'session_commission' => 0.0,
                 'partner_commission' => 0.0,
                 'total_commission' => 0.0,
@@ -493,6 +497,38 @@ class StaffBizCommissionController extends Controller
             }
         }
 
+        // 2C. Execution Staff Commissions from separate staff_commissions table
+        $execQuery = DB::table('staff_commissions as sc')
+            ->leftJoin('appointment_sessions as s', 's.id', '=', 'sc.appointment_session_id')
+            ->whereIn('sc.staff_id', $staffIds)
+            ->where('sc.status', '!=', AppointmentSession::STATUS_CANCELLED);
+        if ($clinicId) {
+            $execQuery->where('sc.clinic_id', $clinicId);
+        }
+
+        foreach ($execQuery->get([
+            'sc.staff_id',
+            'sc.commission_amount',
+            'sc.created_at',
+            's.session_date',
+        ]) as $ec) {
+            $sid = (int) ($ec->staff_id ?? 0);
+            if (! isset($metrics[$sid])) {
+                continue;
+            }
+            $rawDate = $ec->session_date ?: $ec->created_at;
+            $effDate = $rawDate ? substr((string) $rawDate, 0, 10) : null;
+            if (! $this->isWithinDateRange($effDate, $startDate, $endDate)) {
+                continue;
+            }
+            $amt = (float) ($ec->commission_amount ?? 0);
+            $metrics[$sid]['execution_commission'] += $amt;
+            $metrics[$sid]['execution_commission_count']++;
+            if ($effDate === $todayStr) {
+                $metrics[$sid]['today_execution_commission'] += $amt;
+            }
+        }
+
         // 3. Paid staff payouts
         $payoutQuery = Payout::where('payout_type', Payout::TYPE_STAFF)
             ->whereIn('staff_id', $staffIds)
@@ -528,6 +564,8 @@ class StaffBizCommissionController extends Controller
             $metrics[$sid]['today_biz_volume'] = $todayBiz;
             $metrics[$sid]['retail_product_volume'] = round((float) $row['retail_product_volume'], 2);
             $metrics[$sid]['today_retail_volume'] = round((float) $row['today_retail_volume'], 2);
+            $metrics[$sid]['execution_commission'] = round((float) $row['execution_commission'], 2);
+            $metrics[$sid]['today_execution_commission'] = round((float) $row['today_execution_commission'], 2);
             $metrics[$sid]['session_commission'] = $sessComm;
             $metrics[$sid]['partner_commission'] = $partComm;
             $metrics[$sid]['total_commission'] = $totalComm;
@@ -614,6 +652,9 @@ class StaffBizCommissionController extends Controller
                 'retail_product_volume' => (float) ($m['retail_product_volume'] ?? 0),
                 'today_retail_volume' => (float) ($m['today_retail_volume'] ?? 0),
                 'retail_sales_count' => (int) ($m['retail_sales_count'] ?? 0),
+                'execution_commission' => (float) ($m['execution_commission'] ?? 0),
+                'today_execution_commission' => (float) ($m['today_execution_commission'] ?? 0),
+                'execution_commission_count' => (int) ($m['execution_commission_count'] ?? 0),
                 'session_commission' => (float) ($m['session_commission'] ?? 0),
                 'partner_commission' => (float) ($m['partner_commission'] ?? 0),
                 'total_commission' => (float) ($m['total_commission'] ?? 0),
@@ -626,7 +667,7 @@ class StaffBizCommissionController extends Controller
         // Sort cleanly (default highest biz volume first, then name)
         $sortBy = $request->input('sort_by', 'total_biz_volume');
         $sortDir = strtolower((string) $request->input('sort_direction', 'desc')) === 'asc' ? 'asc' : 'desc';
-        if (in_array($sortBy, ['total_biz_volume', 'retail_product_volume', 'today_biz_volume', 'total_commission', 'due_commission', 'completed_slots_count', 'name'], true)) {
+        if (in_array($sortBy, ['total_biz_volume', 'execution_commission', 'retail_product_volume', 'today_biz_volume', 'total_commission', 'due_commission', 'completed_slots_count', 'name'], true)) {
             $enriched = $sortDir === 'asc'
                 ? $enriched->sortBy($sortBy)->values()
                 : $enriched->sortByDesc($sortBy)->values();
@@ -647,6 +688,8 @@ class StaffBizCommissionController extends Controller
             'total_retail_volume' => round($clinicRetailVolume, 2),
             'today_retail_volume' => round($todayClinicRetailVolume, 2),
             'total_retail_sales' => $clinicRetailSalesCount,
+            'total_execution_commission' => round((float) $enriched->sum('execution_commission'), 2),
+            'today_execution_commission' => round((float) $enriched->sum('today_execution_commission'), 2),
             'total_commission' => round((float) $enriched->sum('total_commission'), 2),
             'paid_commission' => round((float) $enriched->sum('paid_commission'), 2),
             'due_commission' => round((float) $enriched->sum('due_commission'), 2),
@@ -939,10 +982,50 @@ class StaffBizCommissionController extends Controller
             }
         }
 
+        // 3. Separate Service Execution Commissions from staff_commissions table
+        if (in_array($typeFilter, ['all', 'commission'], true)) {
+            $execCommQuery = StaffCommission::with([
+                'service:id,name',
+                'session:id,session_date,session_number,treatment_details',
+                'masterAppointment:id,appointment_number,customer_id',
+                'masterAppointment.customer:id,name,mobile',
+            ])
+                ->where('staff_id', $staffId)
+                ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
+                ->orderByDesc('id');
+
+            if ($clinicId) {
+                $execCommQuery->where('clinic_id', $clinicId);
+            }
+
+            foreach ($execCommQuery->get() as $ec) {
+                $rawDate = $ec->session?->session_date ?: $ec->created_at;
+                $effDate = $rawDate ? Carbon::parse($rawDate)->toDateString() : null;
+                if (! $this->isWithinDateRange($effDate, $startDate, $endDate)) {
+                    continue;
+                }
+
+                $records->push([
+                    'id' => "execcomm-{$ec->id}",
+                    'master_appointment_id' => $ec->master_appointment_id,
+                    'record_type' => 'commission',
+                    'reference_number' => $ec->masterAppointment?->appointment_number ?: "SES-#{$ec->appointment_session_id}",
+                    'title' => $ec->service?->name ?: ($ec->session?->treatment_details ?: 'Service Execution Commission'),
+                    'subtitle' => "Qty: {$ec->quantity_used} • Base: ₹" . number_format((float) $ec->base_commission, 2) . " • Share: {$ec->share_percentage}%",
+                    'patient_name' => $ec->masterAppointment?->customer?->name ?: 'Patient',
+                    'patient_mobile' => $ec->masterAppointment?->customer?->mobile,
+                    'record_date' => $effDate,
+                    'biz_volume' => round((float) $ec->commission_amount, 2),
+                ]);
+            }
+        }
+
         if (in_array($typeFilter, ['service', 'package'], true)) {
             $records = $records->where('record_type', 'package')->values();
         } elseif ($typeFilter === 'retail') {
             $records = $records->where('record_type', 'retail')->values();
+        } elseif ($typeFilter === 'commission') {
+            $records = $records->where('record_type', 'commission')->values();
         }
 
         $needle = strtolower(trim($search));
