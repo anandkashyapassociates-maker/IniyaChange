@@ -206,7 +206,7 @@ export default function Sidebar({
           },
           {
             to: '/admin/my-biz-volume',
-            label: 'Staff Biz Volume',
+            label: 'Staff Reports',
             icon: Wallet,
             color: 'from-purple-600 to-indigo-600',
           },
@@ -740,7 +740,7 @@ export default function Sidebar({
                         }
                       >
                         <Wallet className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">Staff Biz Volume</span>
+                        <span className="truncate">Staff Reports</span>
                       </NavLink>
 
                       {/* <NavLink

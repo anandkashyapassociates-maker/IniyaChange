@@ -62,6 +62,8 @@ export function StaffBizCommissionView({
     total_retail_volume: 0,
     today_retail_volume: 0,
     total_retail_sales: 0,
+    total_execution_commission: 0,
+    today_execution_commission: 0,
   });
   const [pagination, setPagination] = useState({
     current_page: 1,
@@ -117,8 +119,8 @@ export function StaffBizCommissionView({
         setClinics(res.clinics);
       }
     } catch (err) {
-      console.error('Failed to load staff biz commission:', err);
-      toast.error('Failed to load Staff Biz Volume metrics. Please try again.');
+      console.error('Failed to load staff reports:', err);
+      toast.error('Failed to load Staff Reports. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -163,10 +165,10 @@ export function StaffBizCommissionView({
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-                Staff Biz Volume
+                Staff Reports
               </h1>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200 font-mono">
-                Packages &amp; Retail
+                Commission, Packages &amp; Retail
               </span>
             </div>
             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
@@ -179,7 +181,7 @@ export function StaffBizCommissionView({
                   {clinicInfo.clinic_code}
                 </span>
               )}
-              <span>&bull; Package Payment Biz Volume &amp; Retail Product Volume</span>
+              <span>&bull; Staff Commission, Package Biz Volume &amp; Retail Product Volume</span>
             </p>
           </div>
         </div>
@@ -195,8 +197,8 @@ export function StaffBizCommissionView({
         </button>
       </div>
 
-      {/* 3-Card Single-Row KPI Summary Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {/* 4-Card KPI Summary Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs min-w-0">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -209,6 +211,21 @@ export function StaffBizCommissionView({
           </p>
           <p className="text-xs text-slate-500 mt-1">
             {summary.active_staff} active staff &bull; {summary.total_paid_packages ?? summary.total_completed_slots} paid package{(summary.total_paid_packages ?? summary.total_completed_slots) === 1 ? '' : 's'}
+          </p>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-purple-200/80 p-5 shadow-xs min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-purple-700">
+              Total Staff Commission
+            </span>
+            <Award className="w-4 h-4 text-purple-600 shrink-0" />
+          </div>
+          <p className="text-lg sm:text-xl lg:text-2xl font-black text-purple-700 mt-1.5 tabular-numbers break-words leading-snug">
+            {formatCurrency(summary.total_execution_commission)}
+          </p>
+          <p className="text-xs text-purple-600 mt-1 font-medium">
+            {formatCurrency(summary.today_execution_commission)} earned today (execution)
           </p>
         </div>
 
@@ -289,6 +306,7 @@ export function StaffBizCommissionView({
               className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 font-medium"
             >
               <option value="total_biz_volume">Highest Biz Volume</option>
+              <option value="execution_commission">Highest Staff Commission</option>
               <option value="retail_product_volume">Highest Retail Volume</option>
               <option value="name">Staff Name (A-Z)</option>
             </select>
@@ -367,22 +385,23 @@ export function StaffBizCommissionView({
       {/* Main Table */}
       <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
         <div className="relative overflow-x-auto">
-          <TableFetchOverlay isLoading={isLoading && staffRows.length > 0} message="Fetching Staff Biz Volume metrics..." accent="purple" />
+          <TableFetchOverlay isLoading={isLoading && staffRows.length > 0} message="Fetching Staff Reports..." accent="purple" />
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50/80 border-b border-slate-200 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
                 <th className="py-3.5 px-4">#</th>
                 <th className="py-3.5 px-4">Staff Details</th>
+                <th className="py-3.5 px-4 text-right">Staff Commission</th>
                 <th className="py-3.5 px-4 text-right">Total Biz Volume</th>
                 <th className="py-3.5 px-4 text-right">Retail Product Volume</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
               {isLoading && staffRows.length === 0 ? (
-                <TableLoadingRows colSpan={4} message="Fetching Staff Biz Volume metrics..." rows={5} accent="purple" />
+                <TableLoadingRows colSpan={5} message="Fetching Staff Reports..." rows={5} accent="purple" />
               ) : staffRows.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="py-12 text-center text-slate-400">
+                  <td colSpan={5} className="py-12 text-center text-slate-400">
                     <AlertCircle className="w-7 h-7 mx-auto mb-2 text-slate-300" />
                     No staff records match the selected filters.
                   </td>
@@ -430,6 +449,21 @@ export function StaffBizCommissionView({
                               {row.mobile || row.email || '—'}
                             </div>
                           </div>
+                        </div>
+                      </td>
+
+                      <td className="py-3.5 px-4 text-right whitespace-nowrap tabular-numbers">
+                        <div className="flex flex-col items-end gap-1.5">
+                          <div className="font-mono font-black text-purple-700 text-sm">
+                            {formatCurrency(row.execution_commission)}
+                          </div>
+                          <Link
+                            to={buildDetailUrl(row.id, 'commission')}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200 transition-colors"
+                          >
+                            <Eye className="w-3 h-3" />
+                            <span>Detailed View</span>
+                          </Link>
                         </div>
                       </td>
 

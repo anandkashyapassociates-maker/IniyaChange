@@ -984,6 +984,11 @@ export default function AdminServicesManagementPage() {
                               <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/70">
                                 Before GST: ₹{Number(svc.price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })} + {svcGst}% GST
                               </span>
+                              {Number(svc.execution_commission || 0) > 0 && (
+                                <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200/70">
+                                  Exec. Comm: ₹{Number(svc.execution_commission || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                </span>
+                              )}
                             </div>
                           );
                         })()}

@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { X, Sparkles, Loader2, IndianRupee, Lock, Percent } from 'lucide-react';
-import adminServiceManagementService from '../../services/adminServiceManagementService';
+import { X, Sparkles, Loader2, IndianRupee, Lock, Percent, Users } from 'lucide-react';
 
 export default function ServiceModal({
   isOpen,
@@ -23,6 +22,7 @@ export default function ServiceModal({
   const [price, setPrice] = useState('');
   const [hasEditedPrice, setHasEditedPrice] = useState(false);
   const [description, setDescription] = useState('');
+  const [executionCommission, setExecutionCommission] = useState('');
   const [error, setError] = useState('');
 
   const numericGstPct = useMemo(() => {
@@ -55,6 +55,11 @@ export default function ServiceModal({
       const inclP = editGstPct > 0 ? Number((baseP * (1 + editGstPct / 100)).toFixed(2)) : baseP;
       setPrice(service.price !== undefined && service.price !== null ? String(inclP) : '');
       setDescription(service.description || '');
+      setExecutionCommission(
+        service.execution_commission !== undefined && service.execution_commission !== null && Number(service.execution_commission) > 0
+          ? String(Number(service.execution_commission))
+          : ''
+      );
     } else {
       const catId = defaultCategoryId ? String(defaultCategoryId) : categories[0]?.id ? String(categories[0].id) : '';
       setSelectedCategoryId(catId);
@@ -69,6 +74,7 @@ export default function ServiceModal({
       setGstRate('');
       setPrice('');
       setDescription('');
+      setExecutionCommission('');
     }
     setError('');
   }, [service, defaultCategoryId, defaultSubCategoryId, categories, isOpen]);
@@ -97,6 +103,11 @@ export default function ServiceModal({
     () => Number(Math.max(0, totalInclGst - beforeGstPrice).toFixed(2)),
     [totalInclGst, beforeGstPrice]
   );
+
+  const numericExecutionCommission = useMemo(() => {
+    const val = parseFloat(executionCommission);
+    return Number.isNaN(val) || val < 0 ? 0 : Number(val.toFixed(2));
+  }, [executionCommission]);
 
   if (!isOpen) return null;
 
@@ -127,6 +138,10 @@ export default function ServiceModal({
       setError('Please enter a valid Service Price (0 or higher).');
       return;
     }
+    if (executionCommission !== '' && (isNaN(Number(executionCommission)) || Number(executionCommission) < 0)) {
+      setError('Please enter a valid Execution Commission (0 or higher).');
+      return;
+    }
     setError('');
     onSubmit({
       service_category_id: Number(selectedSubCategoryId),
@@ -135,6 +150,7 @@ export default function ServiceModal({
       gst_rate: Number(gstRate),
       slots: Math.max(1, parseInt(slots, 10) || 1),
       duration_minutes: parsedDuration,
+      execution_commission: numericExecutionCommission,
       description: description.trim() || null,
       status: service?.status || 'active',
     });
@@ -142,9 +158,9 @@ export default function ServiceModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-fadeIn">
-      <div className="w-full max-w-md bg-white rounded-lg shadow-xl border border-slate-200 overflow-hidden">
+      <div className="w-full max-w-lg max-h-[92vh] bg-white rounded-lg shadow-xl border border-slate-200 overflow-hidden flex flex-col">
         {/* Header */}
-        <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-white">
+        <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-white shrink-0">
           <div className="flex items-center space-x-2.5">
             <div className="w-9 h-9 rounded-md bg-gradient-to-tr from-teal-500 via-emerald-500 to-teal-700 text-white flex items-center justify-center shrink-0 shadow-xs">
               <Sparkles className="w-4 h-4" />
@@ -166,7 +182,7 @@ export default function ServiceModal({
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto flex-1">
           {error && (
             <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-md">
               {error}
@@ -373,6 +389,29 @@ export default function ServiceModal({
               <span className="font-mono">
                 ₹{totalInclGst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </span>
+            </div>
+          </div>
+
+          {/* Execution Commission (₹) */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5 flex items-center gap-1.5">
+              <Users className="w-3.5 h-3.5 text-indigo-600" />
+              <span>Execution Commission (₹)</span>
+            </label>
+            <div className="relative">
+              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                <IndianRupee className="w-4 h-4" />
+              </div>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={executionCommission}
+                onChange={(e) => setExecutionCommission(e.target.value)}
+                placeholder="e.g. 100 (Per unit execution commission)"
+                disabled={loading}
+                className="w-full pl-8 pr-3 py-2 bg-white border border-slate-300 rounded-md text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all font-semibold"
+              />
             </div>
           </div>
 

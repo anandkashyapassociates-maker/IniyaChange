@@ -22,6 +22,8 @@ class Service extends Model
         'slots',
         'duration_minutes',
         'per_slot_price',
+        'execution_commission',
+        'execution_commission_staff',
         'status',
     ];
 
@@ -31,6 +33,8 @@ class Service extends Model
         'slots' => 'integer',
         'duration_minutes' => 'integer',
         'per_slot_price' => 'decimal:2',
+        'execution_commission' => 'decimal:2',
+        'execution_commission_staff' => 'array',
     ];
 
     /**

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AppointmentSession;
 use App\Models\Service;
 use App\Models\ServiceCategory;
+use App\Models\Staff;
 use App\Models\SystemSetting;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -303,37 +304,33 @@ class ServiceManagementController extends Controller
     }
 
     /**
+     * List active Staff / Doctors / Therapists for execution commission assignment.
+     */
+    public function getStaffOptions(Request $request): JsonResponse
+    {
+        $query = Staff::where('status', 'active')
+            ->select('id', 'clinic_id', 'staff_code', 'name', 'department', 'designation')
+            ->orderBy('name');
+
+        if ($clinicId = $request->input('clinic_id')) {
+            if ($clinicId !== 'all') {
+                $query->where('clinic_id', (int) $clinicId);
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => $query->get(),
+        ]);
+    }
+
+    /**
      * Store a new Service.
      */
     public function storeService(Request $request): JsonResponse
     {
-        $validated = $request->validate([
-            'service_category_id' => [
-                'required',
-                Rule::exists('service_categories', 'id')->where(function ($q) {
-                    $q->where('type', 'sub_category')->whereNotNull('parent_id');
-                }),
-            ],
-            'name' => ['required', 'string', 'max:150'],
-            'price' => ['required', 'numeric', 'min:0'],
-            'gst_rate' => ['required', 'numeric', Rule::in([0, 5, 18])],
-            'slots' => ['required', 'integer', 'min:1'],
-            'duration_minutes' => ['required', 'integer', 'min:1', 'max:1440'],
-            'description' => ['nullable', 'string', 'max:2000'],
-            'status' => ['nullable', Rule::in(['active', 'inactive'])],
-        ]);
-
-        $service = Service::create([
-            'service_category_id' => $validated['service_category_id'],
-            'name' => $validated['name'],
-            'price' => $validated['price'],
-            'gst_rate' => (float) $validated['gst_rate'],
-            'slots' => max(1, (int) ($validated['slots'] ?? 1)),
-            'duration_minutes' => max(1, (int) $validated['duration_minutes']),
-            'per_slot_price' => null,
-            'description' => $validated['description'] ?? null,
-            'status' => $validated['status'] ?? 'active',
-        ]);
+        $payload = $this->validateAndBuildServicePayload($request, 'active');
+        $service = Service::create($payload);
 
         return response()->json([
             'success' => true,
@@ -349,7 +346,24 @@ class ServiceManagementController extends Controller
     public function updateService(Request $request, int $id): JsonResponse
     {
         $service = Service::findOrFail($id);
+        $payload = $this->validateAndBuildServicePayload($request, $service->status ?? 'active');
+        $service->update($payload);
 
+        return response()->json([
+            'success' => true,
+            'message' => 'Service updated successfully.',
+            'data' => $service->fresh(['category.parent']),
+            'service_gst_percentage' => SystemSetting::getServiceGstPercentage(),
+        ]);
+    }
+
+    /**
+     * Validate request and build service payload including equally divided execution commission.
+     *
+     * @return array<string, mixed>
+     */
+    protected function validateAndBuildServicePayload(Request $request, string $defaultStatus): array
+    {
         $validated = $request->validate([
             'service_category_id' => [
                 'required',
@@ -364,9 +378,14 @@ class ServiceManagementController extends Controller
             'duration_minutes' => ['required', 'integer', 'min:1', 'max:1440'],
             'description' => ['nullable', 'string', 'max:2000'],
             'status' => ['nullable', Rule::in(['active', 'inactive'])],
+            'execution_commission' => ['nullable', 'numeric', 'min:0'],
+            'execution_commission_staff_ids' => ['nullable', 'array'],
+            'execution_commission_staff_ids.*' => ['integer', 'distinct', 'exists:staff,id'],
         ]);
 
-        $service->update([
+        $executionCommission = round((float) ($validated['execution_commission'] ?? 0), 2);
+
+        return [
             'service_category_id' => $validated['service_category_id'],
             'name' => $validated['name'],
             'price' => $validated['price'],
@@ -374,16 +393,61 @@ class ServiceManagementController extends Controller
             'slots' => max(1, (int) ($validated['slots'] ?? 1)),
             'duration_minutes' => max(1, (int) $validated['duration_minutes']),
             'per_slot_price' => null,
+            'execution_commission' => $executionCommission,
             'description' => $validated['description'] ?? null,
-            'status' => $validated['status'] ?? $service->status ?? 'active',
-        ]);
+            'status' => $validated['status'] ?? $defaultStatus,
+        ];
+    }
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Service updated successfully.',
-            'data' => $service->fresh(['category.parent']),
-            'service_gst_percentage' => SystemSetting::getServiceGstPercentage(),
-        ]);
+    /**
+     * Divide total execution commission equally among assigned staff/doctors/therapists.
+     *
+     * @param  array<int, int|string>  $staffIds
+     * @return array<int, array<string, mixed>>
+     */
+    protected function buildExecutionCommissionStaff(float $totalCommission, array $staffIds): array
+    {
+        $uniqueIds = array_values(array_unique(array_filter(array_map('intval', $staffIds), fn ($id) => $id > 0)));
+        if (empty($uniqueIds)) {
+            return [];
+        }
+
+        $staffMap = Staff::whereIn('id', $uniqueIds)
+            ->get(['id', 'staff_code', 'name', 'department', 'designation'])
+            ->keyBy('id');
+
+        $orderedStaff = [];
+        foreach ($uniqueIds as $sid) {
+            if ($staffMap->has($sid)) {
+                $orderedStaff[] = $staffMap->get($sid);
+            }
+        }
+
+        $count = count($orderedStaff);
+        if ($count === 0) {
+            return [];
+        }
+
+        $total = max(0.0, round($totalCommission, 2));
+        $base = floor(($total / $count) * 100) / 100;
+        $remainder = round($total - ($base * $count), 2);
+        $sharePct = round(100 / $count, 2);
+
+        $result = [];
+        foreach ($orderedStaff as $idx => $staff) {
+            $amt = $idx === 0 ? round($base + $remainder, 2) : round($base, 2);
+            $result[] = [
+                'staff_id' => (int) $staff->id,
+                'staff_code' => $staff->staff_code,
+                'name' => $staff->name,
+                'department' => $staff->department,
+                'designation' => $staff->designation,
+                'share_percentage' => $sharePct,
+                'commission_amount' => $amt,
+            ];
+        }
+
+        return $result;
     }
 
     /**

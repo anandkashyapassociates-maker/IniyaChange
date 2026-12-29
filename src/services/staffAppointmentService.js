@@ -37,6 +37,14 @@ export const staffAppointmentService = {
   },
 
   /**
+   * Sync execution staff members & quantity-adjusted commission into staff_commissions table.
+   */
+  async syncExecutionStaff(id, payload) {
+    const response = await adminApi.post(`/admin/my-appointments/${id}/execution-staff`, payload);
+    return response.data;
+  },
+
+  /**
    * Upload or update clinical session image.
    */
   async uploadSessionImage(id, formDataOrPayload) {

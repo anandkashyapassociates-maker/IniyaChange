@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AppointmentSession;
 use App\Models\MasterAppointment;
 use App\Models\Staff;
+use App\Models\StaffCommission;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -196,13 +197,13 @@ class StaffAppointmentController extends Controller
                     'salesTeam:id,sales_code,name,department,mobile',
                     'admin:id,name,email',
                     'packageServices' => function ($pq) {
-                        $pq->with('service:id,service_category_id,name,price,slots,per_slot_price')->orderBy('id');
+                        $pq->with('service:id,service_category_id,name,price,slots,per_slot_price,execution_commission')->orderBy('id');
                     },
                     'sessions' => function ($sq) {
                         $sq->with([
                             'staff:id,staff_code,name,department,designation,mobile',
                             'executedBy:id,staff_code,name,department,designation,mobile',
-                            'service:id,service_category_id,name,price,slots,per_slot_price',
+                            'service:id,service_category_id,name,price,slots,per_slot_price,execution_commission',
                             'service.category:id,name',
                             'packageService:id,master_appointment_id,service_id,slots,service_fee,per_slot_fee',
                             'inventoryProduct:id,product_name,business_unit',
@@ -212,11 +213,12 @@ class StaffAppointmentController extends Controller
             },
             'staff:id,staff_code,name,department,designation,mobile',
             'executedBy:id,staff_code,name,department,designation,mobile',
-            'service:id,service_category_id,name,price,slots,per_slot_price',
+            'service:id,service_category_id,name,price,slots,per_slot_price,execution_commission',
             'service.category:id,name',
             'packageService:id,master_appointment_id,service_id,slots,service_fee,per_slot_fee',
             'inventoryProduct:id,product_name,business_unit',
             'rescheduleHistories',
+            'staffCommissions.staff:id,staff_code,name,department,designation',
         ]);
 
         if (! $session) {
@@ -225,12 +227,14 @@ class StaffAppointmentController extends Controller
             ], 404);
         }
 
-        // Compute staff's commission from Partner's Commission (earned from payments, or expected from sales_partners)
-        $staffId = $request->user()?->id;
+        // Compute commission for the executing/assigned staff member (Admin sees practitioner's commission)
+        $staffId = $isAdmin
+            ? ($session->executed_by_staff_id ?: $session->staff_id)
+            : $request->user()?->id;
         $master = $session->masterAppointment;
         $earnedComm = 0.0;
         $staffPct = 0.0;
-        if ($master) {
+        if ($master && $staffId) {
             if (is_array($master->sales_partners)) {
                 foreach ($master->sales_partners as $sp) {
                     if (($sp['partner_type'] ?? null) === 'staff' && (int) ($sp['partner_id'] ?? 0) === (int) $staffId) {
@@ -264,6 +268,56 @@ class StaffAppointmentController extends Controller
         return response()->json([
             'session' => $session,
             'appointment' => $session->masterAppointment,
+        ]);
+    }
+
+    /**
+     * Add / remove execution staff on an appointment session and recalculate divided commission
+     * inside the separate staff_commissions table based on quantity_used.
+     */
+    public function syncExecutionStaff(Request $request, string|int $id): JsonResponse
+    {
+        $user = $request->user();
+        if (! ($user instanceof \App\Models\Admin)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Only clinic administrators can assign execution staff commissions.',
+            ], 403);
+        }
+
+        $session = $this->resolveTargetSession($request, $id, ['service:id,slots,execution_commission', 'masterAppointment:id,clinic_id']);
+        if (! $session) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Appointment session record not found.',
+            ], 404);
+        }
+
+        $validated = $request->validate([
+            'staff_ids' => ['present', 'array'],
+            'staff_ids.*' => ['integer', 'distinct', 'exists:staff,id'],
+            'quantity_used' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        $qtyUsed = isset($validated['quantity_used'])
+            ? max(1, (int) $validated['quantity_used'])
+            : max(1, (int) ($session->quantity_used ?: 1));
+
+        // Keep quantity_used adjusted on session when pending/in_progress if explicitly sent
+        if (isset($validated['quantity_used']) && ! in_array($session->status, [AppointmentSession::STATUS_COMPLETED, AppointmentSession::STATUS_CANCELLED], true)) {
+            $slotsPerUnit = max(1, (int) ($session->service?->slots ?? 1));
+            $updateFields = $slotsPerUnit > 1
+                ? ['slots_used' => $qtyUsed]
+                : ['quantity_used' => $qtyUsed, 'slots_used' => $qtyUsed];
+            $session->update($updateFields);
+        }
+
+        $rows = StaffCommission::syncForSession($session, $validated['staff_ids'], $qtyUsed, $user->id);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Execution staff commission updated.',
+            'staff_commissions' => $rows,
         ]);
     }
 
@@ -340,6 +394,7 @@ class StaffAppointmentController extends Controller
             'payment_mode' => ['nullable', 'string', 'max:50'],
             'payment_notes' => ['nullable', 'string', 'max:1000'],
             'no_commission' => ['nullable', 'boolean'],
+            'commission_qty' => ['nullable', 'integer', 'min:1'],
         ]);
 
         if ($isAdmin && $validated['status'] === AppointmentSession::STATUS_COMPLETED) {
@@ -429,6 +484,20 @@ class StaffAppointmentController extends Controller
         }
 
         $session->update($updateData);
+
+        // Sync separate staff_commissions table rows for this session (updated status & quantity_used)
+        $existingExecRows = StaffCommission::where('appointment_session_id', $session->id)
+            ->orderBy('id')
+            ->get();
+        if ($existingExecRows->isNotEmpty()) {
+            $existingExecStaffIds = $existingExecRows->pluck('staff_id')->all();
+            $slotsPerUnit = max(1, (int) ($session->service?->slots ?? 1));
+            $savedCommQty = (int) ($existingExecRows->first()?->quantity_used ?? 1);
+            $effectiveQty = isset($validated['commission_qty'])
+                ? max(1, (int) $validated['commission_qty'])
+                : max($savedCommQty, $slotsPerUnit > 1 ? max(1, $slotsUsed) : max(1, $qtyUsed));
+            StaffCommission::syncForSession($session, $existingExecStaffIds, $effectiveQty, $isAdmin ? $user->id : null);
+        }
 
         // Credit Biz Volume to assigned staff when a slot is completed/closed (scaled by slots completed)
         if ($validated['status'] === AppointmentSession::STATUS_COMPLETED && (float) ($session->biz_volume ?? 0) <= 0) {

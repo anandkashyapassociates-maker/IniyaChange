@@ -60,6 +60,11 @@ export const adminServiceManagementService = {
   },
 
   // Services
+  getStaffOptions: async (params = {}) => {
+    const { client, prefix } = getClient();
+    const res = await client.get(`${prefix}/staff-options`, { params });
+    return res.data;
+  },
   getServices: async (params = {}) => {
     const { client, prefix } = getClient();
     const res = await client.get(`${prefix}/services`, { params });

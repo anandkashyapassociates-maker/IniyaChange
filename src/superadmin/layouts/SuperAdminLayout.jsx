@@ -571,7 +571,7 @@ export default function SuperAdminLayout() {
                     }
                   >
                     <Wallet className="w-3.5 h-3.5 shrink-0" />
-                    <span>Staff Biz Volume</span>
+                    <span>Staff Reports</span>
                   </NavLink>
                   */}
                 </div>
@@ -1027,7 +1027,7 @@ export default function SuperAdminLayout() {
                     }
                   >
                     <Wallet className="w-3.5 h-3.5 shrink-0" />
-                    <span>Staff Biz Volume</span>
+                    <span>Staff Reports</span>
                   </NavLink>
                 </div>
               )}
