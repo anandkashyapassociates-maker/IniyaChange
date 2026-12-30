@@ -32,6 +32,7 @@ import {
   Stethoscope,
   ShoppingBag,
   Percent,
+  ShieldCheck,
 } from 'lucide-react';
 import { useSuperAdminAuth } from '../auth/SuperAdminAuthContext';
 import ToastNotifications from '../../components/ToastNotifications';
@@ -555,6 +556,23 @@ export default function SuperAdminLayout() {
                   >
                     <ListFilter className="w-3.5 h-3.5 shrink-0" />
                     <span>Staff Details</span>
+                  </NavLink>
+
+                  {/* 3. Staff KYC Verification */}
+                  <NavLink
+                    to="/superadmin/staff-management/kyc"
+                    end
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={({ isActive }) =>
+                      `flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
+                        isActive
+                          ? 'bg-emerald-600/20 text-emerald-300 font-medium border border-emerald-500/30'
+                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/50'
+                      }`
+                    }
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                    <span>Staff KYC</span>
                   </NavLink>
 
                   {/* 3. Staff Biz Volume (Moved to Reports & Analytics)

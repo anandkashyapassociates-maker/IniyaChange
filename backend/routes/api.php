@@ -22,12 +22,14 @@ use App\Http\Controllers\Api\Admin\ServiceManagementController;
 use App\Http\Controllers\Api\Admin\SessionRescheduleController;
 use App\Http\Controllers\Api\Admin\StaffAppointmentController;
 use App\Http\Controllers\Api\Admin\StaffBizCommissionController;
+use App\Http\Controllers\Api\Admin\StaffKycController;
 use App\Http\Controllers\Api\Admin\StaffPaymentController;
 use App\Http\Controllers\Api\SuperAdmin\AdminManagementController;
 use App\Http\Controllers\Api\SuperAdmin\ClinicManagementController;
 use App\Http\Controllers\Api\SuperAdmin\CustomerManagementController;
 use App\Http\Controllers\Api\SuperAdmin\PayoutController;
 use App\Http\Controllers\Api\SuperAdmin\SalesMemberManagementController;
+use App\Http\Controllers\Api\SuperAdmin\StaffKycManagementController;
 use App\Http\Controllers\Api\SuperAdmin\StaffManagementController;
 use App\Http\Controllers\Api\SuperAdmin\SuperAdminAuthController;
 use App\Http\Controllers\Api\SuperAdmin\SuperAdminCategoryController;
@@ -139,6 +141,13 @@ Route::prefix('superadmin')
         Route::get('/staff/departments', [StaffManagementController::class, 'departments']);
         Route::get('/staff/biz-commission', [StaffBizCommissionController::class, 'index']);
         Route::get('/staff/biz-commission/{id}', [StaffBizCommissionController::class, 'show']);
+
+        // Staff KYC Verification Management
+        Route::get('/staff-kyc/stats', [StaffKycManagementController::class, 'stats']);
+        Route::get('/staff-kyc', [StaffKycManagementController::class, 'index']);
+        Route::get('/staff-kyc/{id}', [StaffKycManagementController::class, 'show']);
+        Route::patch('/staff-kyc/{id}/verify', [StaffKycManagementController::class, 'verify']);
+        Route::patch('/staff-kyc/{id}/reject', [StaffKycManagementController::class, 'reject']);
         Route::get('/staff', [StaffManagementController::class, 'index']);
         Route::post('/staff', [StaffManagementController::class, 'store']);
         Route::get('/staff/{id}', [StaffManagementController::class, 'show']);
@@ -327,6 +336,10 @@ Route::prefix('admin')
         });
 
         Route::get('/my-biz-commission', [StaffBizCommissionController::class, 'myBizCommission']);
+
+        // Staff Personal KYC Submission & Status
+        Route::get('/my-kyc', [StaffKycController::class, 'show']);
+        Route::post('/my-kyc', [StaffKycController::class, 'store']);
 
         // ========================================================
         // ADMIN-ONLY MANAGEMENT MODULES (Staff access blocked 403)

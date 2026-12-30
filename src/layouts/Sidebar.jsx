@@ -36,6 +36,7 @@ import {
   Percent,
   BookmarkPlus,
   BookmarkCheck,
+  ShieldCheck,
 } from 'lucide-react';
 
 import { getImageUrl } from '../utils/imageUrl';
@@ -49,6 +50,9 @@ export default function Sidebar({
 }) {
   const isSuperAdmin = role === 'superadmin';
   const location = useLocation();
+
+  const isInProfile = location.pathname.startsWith('/admin/profile') || location.pathname.startsWith('/admin/kyc');
+  const [profileOpen, setProfileOpen] = useState(isInProfile);
 
   const isInClinicManagement = location.pathname.startsWith('/admin/clinic-management') && !location.pathname.startsWith('/admin/clinic-management/staff-biz-commission');
   const [clinicManagementOpen, setClinicManagementOpen] = useState(isInClinicManagement);
@@ -70,7 +74,17 @@ export default function Sidebar({
   const [reportsOpen, setReportsOpen] = useState(isInReports);
 
   useEffect(() => {
-    if (isInClinicManagement) {
+    if (isInProfile) {
+      setProfileOpen(true);
+      setClinicManagementOpen(false);
+      setOpenBookingsOpen(false);
+      setAppointmentsOpen(false);
+      setCounsellingOpen(false);
+      setInventoryOpen(false);
+      setSellingOpen(false);
+      setReportsOpen(false);
+    } else if (isInClinicManagement) {
+      setProfileOpen(false);
       setClinicManagementOpen(true);
       setAppointmentsOpen(false);
       setOpenBookingsOpen(false);
@@ -79,6 +93,7 @@ export default function Sidebar({
       setSellingOpen(false);
       setReportsOpen(false);
     } else if (isOpenBookingsActive) {
+      setProfileOpen(false);
       setOpenBookingsOpen(true);
       setAppointmentsOpen(false);
       setCounsellingOpen(false);
@@ -87,6 +102,7 @@ export default function Sidebar({
       setSellingOpen(false);
       setReportsOpen(false);
     } else if (isAppointmentsActive) {
+      setProfileOpen(false);
       setAppointmentsOpen(true);
       setOpenBookingsOpen(false);
       setCounsellingOpen(false);
@@ -95,6 +111,7 @@ export default function Sidebar({
       setSellingOpen(false);
       setReportsOpen(false);
     } else if (isCounsellingActive) {
+      setProfileOpen(false);
       setCounsellingOpen(true);
       setOpenBookingsOpen(false);
       setAppointmentsOpen(false);
@@ -103,6 +120,7 @@ export default function Sidebar({
       setSellingOpen(false);
       setReportsOpen(false);
     } else if (isInReports) {
+      setProfileOpen(false);
       setReportsOpen(true);
       setOpenBookingsOpen(false);
       setInventoryOpen(false);
@@ -111,6 +129,7 @@ export default function Sidebar({
       setCounsellingOpen(false);
       setClinicManagementOpen(false);
     } else if (isInSelling) {
+      setProfileOpen(false);
       setSellingOpen(true);
       setOpenBookingsOpen(false);
       setInventoryOpen(false);
@@ -119,6 +138,7 @@ export default function Sidebar({
       setCounsellingOpen(false);
       setClinicManagementOpen(false);
     } else if (isInInventory) {
+      setProfileOpen(false);
       setInventoryOpen(true);
       setOpenBookingsOpen(false);
       setSellingOpen(false);
@@ -127,7 +147,7 @@ export default function Sidebar({
       setCounsellingOpen(false);
       setClinicManagementOpen(false);
     }
-  }, [isInClinicManagement, isOpenBookingsActive, isAppointmentsActive, isCounsellingActive, isInReports, isInSelling, isInInventory]);
+  }, [isInProfile, isInClinicManagement, isOpenBookingsActive, isAppointmentsActive, isCounsellingActive, isInReports, isInSelling, isInInventory]);
 
   const superAdminNavItems = [
     {
@@ -177,10 +197,33 @@ export default function Sidebar({
       color: 'from-blue-600 to-indigo-600',
     },
     {
-      to: '/admin/profile',
+      key: 'profile',
       label: 'Profile',
       icon: User,
       color: 'from-rose-500 to-pink-600',
+      isDropdown: true,
+      isOpen: profileOpen,
+      onToggle: () => setProfileOpen((prev) => !prev),
+      basePath: '/admin/profile',
+      activePaths: ['/admin/profile', '/admin/kyc'],
+      children: [
+        {
+          to: '/admin/profile',
+          label: 'Profile',
+          icon: User,
+          end: true,
+        },
+        ...(isStaff
+          ? [
+              {
+                to: '/admin/kyc',
+                label: 'KYC',
+                icon: ShieldCheck,
+                end: true,
+              },
+            ]
+          : []),
+      ],
     },
     // Clinic Management: Visible ONLY to Admin (directly below Profile)
     ...(!isStaff
@@ -417,7 +460,9 @@ export default function Sidebar({
               const Icon = item.icon;
 
               if (item.isDropdown) {
-                const isGroupActive = location.pathname.startsWith(item.basePath || '');
+                const isGroupActive = Array.isArray(item.activePaths)
+                  ? item.activePaths.some((p) => location.pathname.startsWith(p))
+                  : location.pathname.startsWith(item.basePath || '');
                 const isDropdownOpen = item.isOpen !== undefined ? item.isOpen : appointmentsOpen;
                 const toggleDropdown = item.onToggle || (() => setAppointmentsOpen((prev) => !prev));
                 return (
