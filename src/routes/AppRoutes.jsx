@@ -15,6 +15,7 @@ import AdminEditPage from '../superadmin/admin-management/AdminEditPage';
 import StaffCreationPage from '../superadmin/staff-management/StaffCreationPage';
 import StaffDetailsPage from '../superadmin/staff-management/StaffDetailsPage';
 import StaffEditPage from '../superadmin/staff-management/StaffEditPage';
+import SuperAdminStaffKycPage from '../superadmin/staff-management/StaffKycPage';
 import SuperAdminStaffBizCommissionPage, { SuperAdminStaffBizVolumeDetailPage } from '../superadmin/pages/SuperAdminStaffBizCommissionPage';
 import VendorCreationPage from '../superadmin/vendor-management/VendorCreationPage';
 import VendorDetailsPage from '../superadmin/vendor-management/VendorDetailsPage';
@@ -48,6 +49,7 @@ import AdminLayout from '../layouts/AdminLayout';
 import AdminProtectedRoute from './AdminProtectedRoute';
 import AdminGuestRoute from './AdminGuestRoute';
 import AdminOnlyRoute from './AdminOnlyRoute';
+import StaffOnlyRoute from './StaffOnlyRoute';
 import AdminLoginPage from '../pages/admin/AdminLoginPage';
 import AdminForgotPasswordPage from '../pages/admin/AdminForgotPasswordPage';
 import AdminResetPasswordPage from '../pages/admin/AdminResetPasswordPage';
@@ -95,6 +97,7 @@ import StaffMyAppointmentsPage from '../pages/admin/staff/StaffMyAppointmentsPag
 import StaffAppointmentDetailsPage from '../pages/admin/staff/StaffAppointmentDetailsPage';
 import StaffPaymentsReportPage from '../pages/admin/staff/StaffPaymentsReportPage';
 import StaffMyBizCommissionPage from '../pages/admin/staff/StaffMyBizCommissionPage';
+import StaffKycPage from '../pages/admin/staff/StaffKycPage';
 
 // Admin Clinic Management Module (Branch Scoped Staff & Sales Team)
 import AdminClinicStaffPage from '../pages/admin/clinic/AdminClinicStaffPage';
@@ -154,6 +157,7 @@ export default function AppRoutes() {
           {/* Phase 3: Staff Management Submodule Routes */}
           <Route path="/superadmin/staff-management/create" element={<StaffCreationPage />} />
           <Route path="/superadmin/staff-management/details" element={<StaffDetailsPage />} />
+          <Route path="/superadmin/staff-management/kyc" element={<SuperAdminStaffKycPage />} />
           <Route path="/superadmin/staff-management/biz-commission" element={<SuperAdminStaffBizCommissionPage />} />
           <Route path="/superadmin/staff-management/biz-commission/:id" element={<SuperAdminStaffBizVolumeDetailPage />} />
           <Route path="/superadmin/staff-management/biz-volume" element={<SuperAdminStaffBizCommissionPage />} />
@@ -256,6 +260,9 @@ export default function AppRoutes() {
           <Route path="/admin/appointment-details/:id" element={<StaffAppointmentDetailsPage hideTopStatusButton />} />
 
           {/* Staff Personal Portal: Accessible only to Staff */}
+          <Route element={<StaffOnlyRoute />}>
+            <Route path="/admin/kyc" element={<StaffKycPage />} />
+          </Route>
           <Route path="/admin/my-appointments" element={<StaffMyAppointmentsPage />} />
           <Route path="/admin/my-appointments/:id" element={<StaffAppointmentDetailsPage />} />
           <Route path="/admin/my-biz-commission" element={<StaffMyBizCommissionPage />} />

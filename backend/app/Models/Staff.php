@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\DB;
@@ -184,6 +185,14 @@ class Staff extends Authenticatable
     public function payouts(): HasMany
     {
         return $this->hasMany(Payout::class, 'staff_id');
+    }
+
+    /**
+     * KYC submission record for this staff member.
+     */
+    public function kyc(): HasOne
+    {
+        return $this->hasOne(StaffKyc::class, 'staff_id');
     }
 
     /**

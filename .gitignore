@@ -26,11 +26,14 @@ backend/storage/logs/*.log
 backend/.phpunit.result.cache
 backend/.phpunit.cache
 
-# Archives & Large Files
+# Archives & Large Files & Imports
 *.zip
 *.tar
 *.gz
 *.rar
+imports/
+backend/imports/
+INAYA_Base_Software_Quotation.pdf
 
 # Logs
 logs/
