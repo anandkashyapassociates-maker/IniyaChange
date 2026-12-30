@@ -340,6 +340,8 @@ class StaffBizCommissionController extends Controller
                 'paid_commission' => 0.0,
                 'due_commission' => 0.0,
                 'commission_percentage' => 0.0,
+                'avg_rating' => 0.0,
+                'rating_count' => 0,
             ];
             $paidPackagesByStaff[$sid] = [];
             $todayPackagesByStaff[$sid] = [];
@@ -551,6 +553,8 @@ class StaffBizCommissionController extends Controller
             ->groupBy('staff_id')
             ->pluck('total_paid', 'staff_id');
 
+        $ratingsMap = Staff::computeRatingsMap($staffIds, $startDate, $endDate, $clinicId);
+
         foreach ($metrics as $sid => $row) {
             $bizVol = round((float) $row['total_biz_volume'], 2);
             $todayBiz = round((float) $row['today_biz_volume'], 2);
@@ -559,6 +563,7 @@ class StaffBizCommissionController extends Controller
             $totalComm = round($sessComm + $partComm, 2);
             $paidComm = round((float) ($paidMap[$sid] ?? 0), 2);
             $dueComm = max(0.0, round($totalComm - $paidComm, 2));
+            $ratingInfo = $ratingsMap[(int) $sid] ?? ['avg_rating' => 0.0, 'rating_count' => 0];
 
             $metrics[$sid]['total_biz_volume'] = $bizVol;
             $metrics[$sid]['today_biz_volume'] = $todayBiz;
@@ -572,6 +577,8 @@ class StaffBizCommissionController extends Controller
             $metrics[$sid]['paid_commission'] = $paidComm;
             $metrics[$sid]['due_commission'] = $dueComm;
             $metrics[$sid]['commission_percentage'] = $bizVol > 0 ? round(($totalComm / $bizVol) * 100, 2) : 0.0;
+            $metrics[$sid]['avg_rating'] = $ratingInfo['avg_rating'];
+            $metrics[$sid]['rating_count'] = $ratingInfo['rating_count'];
         }
 
         return $metrics;
@@ -661,13 +668,31 @@ class StaffBizCommissionController extends Controller
                 'paid_commission' => (float) ($m['paid_commission'] ?? 0),
                 'due_commission' => (float) ($m['due_commission'] ?? 0),
                 'commission_percentage' => (float) ($m['commission_percentage'] ?? 0),
+                'avg_rating' => (float) ($m['avg_rating'] ?? 0),
+                'rating_count' => (int) ($m['rating_count'] ?? 0),
             ]);
         });
+
+        // Optional Rating Filter
+        $ratingFilter = strtolower(trim((string) $request->input('rating_filter', 'all')));
+        if ($ratingFilter !== '' && $ratingFilter !== 'all') {
+            $enriched = $enriched->filter(function (array $row) use ($ratingFilter) {
+                return Staff::matchesRatingFilter(
+                    (float) ($row['avg_rating'] ?? 0),
+                    (int) ($row['rating_count'] ?? 0),
+                    $ratingFilter
+                );
+            })->values();
+        }
 
         // Sort cleanly (default highest biz volume first, then name)
         $sortBy = $request->input('sort_by', 'total_biz_volume');
         $sortDir = strtolower((string) $request->input('sort_direction', 'desc')) === 'asc' ? 'asc' : 'desc';
-        if (in_array($sortBy, ['total_biz_volume', 'execution_commission', 'retail_product_volume', 'today_biz_volume', 'total_commission', 'due_commission', 'completed_slots_count', 'name'], true)) {
+        if ($sortBy === 'avg_rating') {
+            $enriched = $sortDir === 'asc'
+                ? $enriched->sortBy(fn (array $r) => sprintf('%06.2f-%06d', (float) $r['avg_rating'], (int) $r['rating_count']))->values()
+                : $enriched->sortByDesc(fn (array $r) => sprintf('%06.2f-%06d', (float) $r['avg_rating'], (int) $r['rating_count']))->values();
+        } elseif (in_array($sortBy, ['total_biz_volume', 'execution_commission', 'retail_product_volume', 'today_biz_volume', 'total_commission', 'due_commission', 'completed_slots_count', 'name'], true)) {
             $enriched = $sortDir === 'asc'
                 ? $enriched->sortBy($sortBy)->values()
                 : $enriched->sortByDesc($sortBy)->values();
@@ -1157,6 +1182,7 @@ class StaffBizCommissionController extends Controller
                 'session_time' => $ses->session_time,
                 'biz_volume' => $shareInfo['biz_volume'],
                 'staff_commission' => round((float) ($ses->staff_commission ?? 0), 2),
+                'patient_rating' => $ses->patient_rating ? (int) $ses->patient_rating : null,
                 'status' => $ses->status,
             ];
         });

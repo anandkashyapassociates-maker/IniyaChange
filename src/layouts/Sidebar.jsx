@@ -34,6 +34,8 @@ import {
   History,
   BarChart3,
   Percent,
+  BookmarkPlus,
+  BookmarkCheck,
 } from 'lucide-react';
 
 import { getImageUrl } from '../utils/imageUrl';
@@ -51,8 +53,11 @@ export default function Sidebar({
   const isInClinicManagement = location.pathname.startsWith('/admin/clinic-management') && !location.pathname.startsWith('/admin/clinic-management/staff-biz-commission');
   const [clinicManagementOpen, setClinicManagementOpen] = useState(isInClinicManagement);
 
-  const isAppointmentsActive = location.pathname.startsWith('/admin/appointments');
+  const isAppointmentsActive = location.pathname.startsWith('/admin/appointments') || location.pathname.startsWith('/admin/package');
   const [appointmentsOpen, setAppointmentsOpen] = useState(isAppointmentsActive);
+
+  const isOpenBookingsActive = location.pathname.startsWith('/admin/open-bookings');
+  const [openBookingsOpen, setOpenBookingsOpen] = useState(isOpenBookingsActive);
 
   const isCounsellingActive = location.pathname.startsWith('/admin/counselling');
   const [counsellingOpen, setCounsellingOpen] = useState(isCounsellingActive);
@@ -68,12 +73,22 @@ export default function Sidebar({
     if (isInClinicManagement) {
       setClinicManagementOpen(true);
       setAppointmentsOpen(false);
+      setOpenBookingsOpen(false);
       setCounsellingOpen(false);
+      setInventoryOpen(false);
+      setSellingOpen(false);
+      setReportsOpen(false);
+    } else if (isOpenBookingsActive) {
+      setOpenBookingsOpen(true);
+      setAppointmentsOpen(false);
+      setCounsellingOpen(false);
+      setClinicManagementOpen(false);
       setInventoryOpen(false);
       setSellingOpen(false);
       setReportsOpen(false);
     } else if (isAppointmentsActive) {
       setAppointmentsOpen(true);
+      setOpenBookingsOpen(false);
       setCounsellingOpen(false);
       setClinicManagementOpen(false);
       setInventoryOpen(false);
@@ -81,6 +96,7 @@ export default function Sidebar({
       setReportsOpen(false);
     } else if (isCounsellingActive) {
       setCounsellingOpen(true);
+      setOpenBookingsOpen(false);
       setAppointmentsOpen(false);
       setClinicManagementOpen(false);
       setInventoryOpen(false);
@@ -88,6 +104,7 @@ export default function Sidebar({
       setReportsOpen(false);
     } else if (isInReports) {
       setReportsOpen(true);
+      setOpenBookingsOpen(false);
       setInventoryOpen(false);
       setSellingOpen(false);
       setAppointmentsOpen(false);
@@ -95,6 +112,7 @@ export default function Sidebar({
       setClinicManagementOpen(false);
     } else if (isInSelling) {
       setSellingOpen(true);
+      setOpenBookingsOpen(false);
       setInventoryOpen(false);
       setReportsOpen(false);
       setAppointmentsOpen(false);
@@ -102,13 +120,14 @@ export default function Sidebar({
       setClinicManagementOpen(false);
     } else if (isInInventory) {
       setInventoryOpen(true);
+      setOpenBookingsOpen(false);
       setSellingOpen(false);
       setReportsOpen(false);
       setAppointmentsOpen(false);
       setCounsellingOpen(false);
       setClinicManagementOpen(false);
     }
-  }, [isInClinicManagement, isAppointmentsActive, isCounsellingActive, isInReports, isInSelling, isInInventory]);
+  }, [isInClinicManagement, isOpenBookingsActive, isAppointmentsActive, isCounsellingActive, isInReports, isInSelling, isInInventory]);
 
   const superAdminNavItems = [
     {
@@ -258,6 +277,29 @@ export default function Sidebar({
                 to: '/admin/appointments/calendar',
                 label: 'Service Calendar',
                 icon: CalendarDays,
+              },
+            ],
+          },
+          {
+            key: 'open_bookings',
+            label: 'Open Booking',
+            icon: BookmarkCheck,
+            color: 'from-indigo-500 to-cyan-600',
+            isDropdown: true,
+            isOpen: openBookingsOpen,
+            onToggle: () => setOpenBookingsOpen((prev) => !prev),
+            basePath: '/admin/open-bookings',
+            children: [
+              {
+                to: '/admin/open-bookings/create',
+                label: 'Create Openbooking',
+                icon: BookmarkPlus,
+              },
+              {
+                to: '/admin/open-bookings',
+                label: 'Openbooking Details',
+                icon: ListFilter,
+                end: true,
               },
             ],
           },

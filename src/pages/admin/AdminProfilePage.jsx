@@ -23,6 +23,7 @@ import { useAdminAuth } from '../../features/auth/AdminAuthContext';
 import adminAuthService from '../../services/adminAuthService';
 import { useToast } from '../../context/ToastContext';
 import { getImageUrl } from '../../utils/imageUrl';
+import StaffRatingBadge from '../../components/StaffRatingBadge';
 
 export default function AdminProfilePage() {
   const { user, updateUser } = useAdminAuth();
@@ -257,6 +258,14 @@ export default function AdminProfilePage() {
               <ShieldCheck className="w-4 h-4 text-current" />
               <span>{isStaff ? user?.staff_code || 'Staff' : 'Admin Verified'}</span>
             </div>
+
+            {isStaff && (
+              <StaffRatingBadge
+                avgRating={user?.avg_rating}
+                ratingCount={user?.rating_count}
+                size="md"
+              />
+            )}
           </div>
         </div>
       </div>

@@ -18,6 +18,7 @@ import {
 import adminClinicManagementService from '../../../services/adminClinicManagementService';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 import StaffAvatar from '../../../components/StaffAvatar';
+import StaffRatingBadge, { RATING_FILTER_OPTIONS } from '../../../components/StaffRatingBadge';
 import { TableLoadingRows, TableFetchOverlay } from '../../../components/TableLoader';
 import { useToast } from '../../../context/ToastContext';
 import { StaffBizVolumeDetailView } from '../staff/StaffMyBizCommissionPage';
@@ -76,6 +77,7 @@ export function StaffBizCommissionView({
   // Filters
   const [search, setSearch] = useState('');
   const [clinicFilter, setClinicFilter] = useState('all');
+  const [ratingFilter, setRatingFilter] = useState('all');
   const [datePreset, setDatePreset] = useState('this_month');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -86,13 +88,14 @@ export function StaffBizCommissionView({
     () => ({
       search: search.trim() || undefined,
       clinic_id: isSuperAdmin && clinicFilter !== 'all' ? clinicFilter : undefined,
+      rating_filter: ratingFilter !== 'all' ? ratingFilter : undefined,
       preset: datePreset,
       from_date: datePreset === 'custom' && fromDate ? fromDate : undefined,
       to_date: datePreset === 'custom' && toDate ? toDate : undefined,
       sort_by: sortBy,
       sort_direction: sortBy === 'name' ? 'asc' : 'desc',
     }),
-    [search, isSuperAdmin, clinicFilter, datePreset, fromDate, toDate, sortBy]
+    [search, isSuperAdmin, clinicFilter, ratingFilter, datePreset, fromDate, toDate, sortBy]
   );
 
   const loadData = useCallback(async () => {
@@ -133,6 +136,7 @@ export function StaffBizCommissionView({
   const handleResetFilters = () => {
     setSearch('');
     setClinicFilter('all');
+    setRatingFilter('all');
     setDatePreset('this_month');
     setFromDate('');
     setToDate('');
@@ -296,6 +300,21 @@ export function StaffBizCommissionView({
               </select>
             )}
 
+            <select
+              value={ratingFilter}
+              onChange={(e) => {
+                setRatingFilter(e.target.value);
+                setPage(1);
+              }}
+              className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 font-medium"
+            >
+              {RATING_FILTER_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+
             <span className="text-[11px] font-semibold text-slate-500">Sort by:</span>
             <select
               value={sortBy}
@@ -307,6 +326,7 @@ export function StaffBizCommissionView({
             >
               <option value="total_biz_volume">Highest Biz Volume</option>
               <option value="execution_commission">Highest Staff Commission</option>
+              <option value="avg_rating">Highest Rated</option>
               <option value="retail_product_volume">Highest Retail Volume</option>
               <option value="name">Staff Name (A-Z)</option>
             </select>
@@ -440,6 +460,7 @@ export function StaffBizCommissionView({
                               >
                                 {isActive ? 'Active' : row.status || 'Inactive'}
                               </span>
+                              <StaffRatingBadge avgRating={row.avg_rating} ratingCount={row.rating_count} />
                             </div>
                             <div className="text-[11px] text-slate-500 mt-0.5 truncate">
                               {row.department || 'Clinical Staff'}

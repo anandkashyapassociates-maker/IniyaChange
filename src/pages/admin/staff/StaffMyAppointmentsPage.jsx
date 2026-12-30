@@ -23,9 +23,11 @@ import {
   MapPin,
   Wallet,
   CreditCard,
+  Star,
 } from 'lucide-react';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 import staffAppointmentService from '../../../services/staffAppointmentService';
+import StaffRatingBadge, { RATING_FILTER_OPTIONS } from '../../../components/StaffRatingBadge';
 import { TableLoadingRows, TableFetchOverlay } from '../../../components/TableLoader';
 import { useToast } from '../../../context/ToastContext';
 import { getImageUrl } from '../../../utils/imageUrl';
@@ -42,11 +44,6 @@ export default function StaffMyAppointmentsPage() {
     user?.role === 'Staff Practitioner' ||
     Boolean(user?.staff_code);
 
-  // If logged-in user is not staff (e.g. Administrator), redirect to master appointments
-  if (user && !isStaff) {
-    return <Navigate to="/admin/appointments" replace />;
-  }
-
   const [sessions, setSessions] = useState([]);
   const [summary, setSummary] = useState({
     total_sessions: 0,
@@ -58,6 +55,8 @@ export default function StaffMyAppointmentsPage() {
     today_commission_earned: 0,
     today_payment_received: 0,
     total_payment_received: 0,
+    avg_rating: 0,
+    rating_count: 0,
   });
   const [pagination, setPagination] = useState({
     current_page: 1,
@@ -80,6 +79,7 @@ export default function StaffMyAppointmentsPage() {
       ? urlStatus
       : 'all'
   );
+  const [ratingFilter, setRatingFilter] = useState('all');
   const [page, setPage] = useState(1);
 
   // Sync status if URL query changes
@@ -92,6 +92,7 @@ export default function StaffMyAppointmentsPage() {
 
   // Fetch appointment sessions assigned to this staff member
   const fetchSessions = useCallback(async () => {
+    if (user && !isStaff) return;
     setIsLoading(true);
     try {
       const params = {
@@ -99,6 +100,7 @@ export default function StaffMyAppointmentsPage() {
         per_page: 15,
         search: search.trim() || undefined,
         status: statusFilter !== 'all' ? statusFilter : undefined,
+        rating_filter: ratingFilter !== 'all' ? ratingFilter : undefined,
       };
 
       if (dateFilter === 'custom' && customDate) {
@@ -127,11 +129,16 @@ export default function StaffMyAppointmentsPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [page, search, dateFilter, customDate, statusFilter, toast]);
+  }, [page, search, dateFilter, customDate, statusFilter, ratingFilter, toast]);
 
   useEffect(() => {
     fetchSessions();
   }, [fetchSessions]);
+
+  // If logged-in user is not staff (e.g. Administrator), redirect to master appointments
+  if (user && !isStaff) {
+    return <Navigate to="/admin/appointments" replace />;
+  }
 
   const formatCurrency = (amount) => {
     const val = Number(amount || 0);
@@ -195,6 +202,11 @@ export default function StaffMyAppointmentsPage() {
                   <span>{user.clinic.name} ({user.clinic.clinic_code})</span>
                 </span>
               )}
+              <StaffRatingBadge
+                avgRating={summary.avg_rating ?? user?.avg_rating}
+                ratingCount={summary.rating_count ?? user?.rating_count}
+                size="md"
+              />
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
               Personal service-wise clinical appointments &amp; schedules assigned to you.
@@ -294,13 +306,14 @@ export default function StaffMyAppointmentsPage() {
             <span>Filter Schedule</span>
           </div>
 
-          {(search || dateFilter !== 'all' || statusFilter !== 'all' || customDate) && (
+          {(search || dateFilter !== 'all' || statusFilter !== 'all' || ratingFilter !== 'all' || customDate) && (
             <button
               onClick={() => {
                 setSearch('');
                 setDateFilter('all');
                 setCustomDate('');
                 setStatusFilter('all');
+                setRatingFilter('all');
                 setPage(1);
               }}
               className="text-xs text-emerald-600 hover:text-emerald-800 font-medium hover:underline cursor-pointer"
@@ -351,8 +364,8 @@ export default function StaffMyAppointmentsPage() {
           )}
         </div>
 
-        {/* Search & Status Filters */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {/* Search, Status & Rating Filters */}
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
           <div className="sm:col-span-2 relative">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
@@ -381,6 +394,23 @@ export default function StaffMyAppointmentsPage() {
               <option value="in_progress">In Progress</option>
               <option value="completed">Completed</option>
               <option value="cancelled">Cancelled</option>
+            </select>
+          </div>
+
+          <div>
+            <select
+              value={ratingFilter}
+              onChange={(e) => {
+                setRatingFilter(e.target.value);
+                setPage(1);
+              }}
+              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 text-slate-700 font-medium"
+            >
+              {RATING_FILTER_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
             </select>
           </div>
         </div>
@@ -486,9 +516,17 @@ export default function StaffMyAppointmentsPage() {
                             S{ses.session_number}
                           </span>
                           <div>
-                            <p className="font-bold text-slate-900 text-xs">
-                              {ses.service?.name || ses.treatment_details || 'Clinical Session'}
-                            </p>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="font-bold text-slate-900 text-xs">
+                                {ses.service?.name || ses.treatment_details || 'Clinical Session'}
+                              </p>
+                              {Number(ses.patient_rating || 0) > 0 && (
+                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                  <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-500" />
+                                  <span>{ses.patient_rating}/5</span>
+                                </span>
+                              )}
+                            </div>
                             {ses.service?.category?.name && (
                               <p className="text-[10px] text-slate-400 font-medium">
                                 {ses.service.category.name}

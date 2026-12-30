@@ -46,8 +46,9 @@ const DATE_PRESETS = [
 ];
 
 const SALE_TYPE_OPTIONS = [
-  { id: 'all', label: 'All (Package + Counselling + Retail)' },
+  { id: 'all', label: 'All (Package + Open Booking + Counselling + Retail)' },
   { id: 'package', label: 'Package' },
+  { id: 'open_booking', label: 'Open Booking' },
   { id: 'counselling', label: 'Counselling' },
   { id: 'retail', label: 'Retail' },
 ];
@@ -73,10 +74,12 @@ export default function SalesReportsPage({ role = 'admin' }) {
     total_bills: 0,
     package_bills: 0,
     counselling_bills: 0,
+    open_booking_bills: 0,
     retail_bills: 0,
     total_sales: 0,
     package_sales: 0,
     counselling_sales: 0,
+    open_booking_sales: 0,
     retail_sales: 0,
     total_subtotal: 0,
     total_gst: 0,
@@ -345,6 +348,7 @@ export default function SalesReportsPage({ role = 'admin' }) {
           </p>
           <p className="text-[11px] text-slate-500 mt-1">
             {summary.package_bills} packages
+            {Number(summary.open_booking_sales) > 0 ? ` • Open Booking: ${formatCurrency(summary.open_booking_sales)}` : ''}
             {Number(summary.counselling_sales) > 0 ? ` • Counselling: ${formatCurrency(summary.counselling_sales)}` : ''}
           </p>
         </div>
@@ -559,9 +563,11 @@ export default function SalesReportsPage({ role = 'admin' }) {
                         className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
                           row.sale_type === 'retail'
                             ? 'bg-amber-50 text-amber-800 border-amber-200'
-                            : row.sale_type === 'counselling'
-                              ? 'bg-cyan-50 text-cyan-800 border-cyan-200'
-                              : 'bg-purple-50 text-purple-800 border-purple-200'
+                            : row.sale_type === 'open_booking'
+                              ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                              : row.sale_type === 'counselling'
+                                ? 'bg-cyan-50 text-cyan-800 border-cyan-200'
+                                : 'bg-purple-50 text-purple-800 border-purple-200'
                         }`}
                       >
                         {row.sale_type_label}

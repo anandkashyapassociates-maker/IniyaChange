@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import StaffStatusBadge from './StaffStatusBadge';
 import StaffAvatar from '../../components/StaffAvatar';
+import StaffRatingBadge, { RATING_FILTER_OPTIONS } from '../../components/StaffRatingBadge';
 import staffManagementService from '../services/staffManagementService';
 import clinicManagementService from '../services/clinicManagementService';
 import TableLoader, { TableFetchOverlay } from '../../components/TableLoader';
@@ -103,6 +104,8 @@ export default function StaffDetailsPage() {
   const [clinicFilter, setClinicFilter] = useState('all');
   const [departmentFilter, setDepartmentFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [ratingFilter, setRatingFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('created_at');
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(10);
 
@@ -116,9 +119,10 @@ export default function StaffDetailsPage() {
         clinic_id: clinicFilter !== 'all' ? clinicFilter : undefined,
         department: departmentFilter !== 'all' ? departmentFilter : undefined,
         status: statusFilter,
+        rating_filter: ratingFilter !== 'all' ? ratingFilter : undefined,
         page,
         per_page: perPage,
-        sort_by: 'created_at',
+        sort_by: sortBy,
         sort_direction: 'desc',
       });
 
@@ -138,7 +142,7 @@ export default function StaffDetailsPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [activeSearch, clinicFilter, departmentFilter, statusFilter, page, perPage, toast]);
+  }, [activeSearch, clinicFilter, departmentFilter, statusFilter, ratingFilter, sortBy, page, perPage, toast]);
 
   // Load departments and clinics on mount
   useEffect(() => {
@@ -193,6 +197,8 @@ export default function StaffDetailsPage() {
     setClinicFilter('all');
     setDepartmentFilter('all');
     setStatusFilter('all');
+    setRatingFilter('all');
+    setSortBy('created_at');
     setPage(1);
   };
 
@@ -321,7 +327,7 @@ export default function StaffDetailsPage() {
         {/* ROW 1: Search and Select Dropdowns (Top Row) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-center">
           {/* Search Input Form */}
-          <form onSubmit={handleSearchSubmit} className="relative lg:col-span-6 min-w-0">
+          <form onSubmit={handleSearchSubmit} className="relative lg:col-span-4 min-w-0">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -339,7 +345,7 @@ export default function StaffDetailsPage() {
           </form>
 
           {/* Clinic Filter Dropdown */}
-          <div className="relative lg:col-span-3 min-w-0">
+          <div className="relative lg:col-span-2 min-w-0">
             <Building2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <select
               value={clinicFilter}
@@ -356,7 +362,7 @@ export default function StaffDetailsPage() {
           </div>
 
           {/* Department Filter Dropdown */}
-          <div className="relative lg:col-span-3 min-w-0">
+          <div className="relative lg:col-span-2 min-w-0">
             <Briefcase className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <select
               value={departmentFilter}
@@ -369,6 +375,39 @@ export default function StaffDetailsPage() {
                   {d}
                 </option>
               ))}
+            </select>
+          </div>
+
+          {/* Rating Filter Dropdown */}
+          <div className="lg:col-span-2 min-w-0">
+            <select
+              value={ratingFilter}
+              onChange={(e) => {
+                setPage(1);
+                setRatingFilter(e.target.value);
+              }}
+              className="w-full px-3 py-2.5 text-xs bg-slate-50 text-slate-800 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all cursor-pointer font-medium shadow-2xs"
+            >
+              {RATING_FILTER_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Sort Dropdown */}
+          <div className="lg:col-span-2 min-w-0">
+            <select
+              value={sortBy}
+              onChange={(e) => {
+                setPage(1);
+                setSortBy(e.target.value);
+              }}
+              className="w-full px-3 py-2.5 text-xs bg-slate-50 text-slate-800 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-all cursor-pointer font-medium shadow-2xs"
+            >
+              <option value="created_at">Newest First</option>
+              <option value="avg_rating">Highest Rated</option>
             </select>
           </div>
         </div>
@@ -427,7 +466,7 @@ export default function StaffDetailsPage() {
           </div>
 
           {/* Active Filter Badges & Reset Button */}
-          {(activeSearch || clinicFilter !== 'all' || departmentFilter !== 'all' || statusFilter !== 'all') && (
+          {(activeSearch || clinicFilter !== 'all' || departmentFilter !== 'all' || statusFilter !== 'all' || ratingFilter !== 'all' || sortBy !== 'created_at') && (
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
               <span className="font-semibold text-slate-600 text-[11px]">Filtered by:</span>
               {activeSearch && (
@@ -528,6 +567,7 @@ export default function StaffDetailsPage() {
                   <th className="py-3.5 px-4 whitespace-nowrap min-w-[210px]">Clinic &amp; Branch</th>
                   <th className="py-3.5 px-4 whitespace-nowrap min-w-[190px]">Location</th>
                   <th className="py-3.5 px-4 whitespace-nowrap min-w-[160px]">Full Name</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap min-w-[120px]">Rating</th>
                   <th className="py-3.5 px-4 whitespace-nowrap min-w-[180px]">Email</th>
                   <th className="py-3.5 px-4 whitespace-nowrap min-w-[130px]">Mobile</th>
                   <th className="py-3.5 px-4 whitespace-nowrap min-w-[130px]">Department</th>
@@ -595,6 +635,11 @@ export default function StaffDetailsPage() {
                         <StaffAvatar staff={member} size="md" />
                         <span className="font-bold text-slate-900">{member.name}</span>
                       </div>
+                    </td>
+
+                    {/* Rating */}
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <StaffRatingBadge avgRating={member.avg_rating} ratingCount={member.rating_count} />
                     </td>
 
                     {/* Email */}

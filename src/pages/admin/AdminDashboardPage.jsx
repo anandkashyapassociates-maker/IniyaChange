@@ -33,9 +33,11 @@ import {
   MapPin,
   Phone,
   XCircle,
+  Star,
 } from 'lucide-react';
 import StatCard from '../../components/StatCard';
 import DashboardSkeleton from '../../components/DashboardSkeleton';
+import StaffRatingBadge from '../../components/StaffRatingBadge';
 import { TableFetchOverlay } from '../../components/TableLoader';
 import adminService from '../../services/adminService';
 import adminMasterAppointmentService from '../../services/adminMasterAppointmentService';
@@ -628,6 +630,25 @@ export default function AdminDashboardPage() {
               trend={totalStaffCommission > 0 ? fmtRs(totalStaffCommission) : '₹0 Earned'}
               trendColor={totalStaffCommission > 0 ? 'purple' : 'slate'}
               actionText="Biz Volume ↗"
+            />
+          </Link>
+
+          {/* STAFF CARD 10: My Service Rating */}
+          <Link to="/admin/my-appointments" className="block group">
+            <StatCard
+              compact
+              title="My Service Rating"
+              value={Number(stats?.rating_count || 0) > 0 ? `${Number(stats.avg_rating || 0).toFixed(1)} ★` : 'No Rating'}
+              details={[
+                { label: 'Total Reviews', value: Number(stats?.rating_count || 0), tone: 'amber' },
+                { label: 'Scale', value: 'Out of 5 Stars', tone: 'slate' },
+              ]}
+              icon={Star}
+              colorScheme="amber"
+              animateCount={false}
+              trend={Number(stats?.rating_count || 0) > 0 ? `${stats.rating_count} Review${stats.rating_count === 1 ? '' : 's'}` : 'Unrated'}
+              trendColor={Number(stats?.rating_count || 0) > 0 ? 'amber' : 'slate'}
+              actionText="Reviews ↗"
             />
           </Link>
         </div>
@@ -1682,9 +1703,12 @@ export default function AdminDashboardPage() {
                         </div>
                       </div>
 
-                      <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/70 shrink-0 font-mono shadow-2xs">
-                        {doc.today_sessions_count || 0} service{doc.today_sessions_count === 1 ? '' : 's'}
-                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <StaffRatingBadge avgRating={doc.avg_rating} ratingCount={doc.rating_count} />
+                        <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/70 font-mono shadow-2xs">
+                          {doc.today_sessions_count || 0} service{doc.today_sessions_count === 1 ? '' : 's'}
+                        </span>
+                      </div>
                     </div>
                   ))
                 )}

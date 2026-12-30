@@ -20,6 +20,7 @@ import {
 import adminClinicManagementService from '../../../services/adminClinicManagementService';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 import StaffAvatar from '../../../components/StaffAvatar';
+import StaffRatingBadge, { RATING_FILTER_OPTIONS } from '../../../components/StaffRatingBadge';
 import { TableLoadingRows, TableFetchOverlay } from '../../../components/TableLoader';
 import { useToast } from '../../../context/ToastContext';
 
@@ -42,6 +43,8 @@ export default function AdminClinicStaffPage() {
   const [departmentFilter, setDepartmentFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [employmentFilter, setEmploymentFilter] = useState('all');
+  const [ratingFilter, setRatingFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('created_at');
   const [page, setPage] = useState(1);
 
   // View Modal state
@@ -61,7 +64,8 @@ export default function AdminClinicStaffPage() {
         department: departmentFilter !== 'all' ? departmentFilter : undefined,
         status: statusFilter !== 'all' ? statusFilter : undefined,
         employment_type: employmentFilter !== 'all' ? employmentFilter : undefined,
-        sort_by: 'created_at',
+        rating_filter: ratingFilter !== 'all' ? ratingFilter : undefined,
+        sort_by: sortBy,
         sort_direction: 'desc',
       };
 
@@ -79,7 +83,7 @@ export default function AdminClinicStaffPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [page, search, departmentFilter, statusFilter, employmentFilter, toast]);
+  }, [page, search, departmentFilter, statusFilter, employmentFilter, ratingFilter, sortBy, toast]);
 
   // Load departments
   useEffect(() => {
@@ -102,6 +106,8 @@ export default function AdminClinicStaffPage() {
     setDepartmentFilter('all');
     setStatusFilter('all');
     setEmploymentFilter('all');
+    setRatingFilter('all');
+    setSortBy('created_at');
     setPage(1);
   };
 
@@ -200,9 +206,9 @@ export default function AdminClinicStaffPage() {
 
       {/* Filter & Search Bar */}
       <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs space-y-3.5">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
           {/* Search Input */}
-          <div className="relative">
+          <div className="relative lg:col-span-2">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -235,20 +241,36 @@ export default function AdminClinicStaffPage() {
             </select>
           </div>
 
-          {/* Employment Type Filter */}
+          {/* Rating Filter */}
           <div>
             <select
-              value={employmentFilter}
+              value={ratingFilter}
               onChange={(e) => {
-                setEmploymentFilter(e.target.value);
+                setRatingFilter(e.target.value);
+                setPage(1);
+              }}
+              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 text-slate-700 font-medium"
+            >
+              {RATING_FILTER_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Employment / Sort */}
+          <div>
+            <select
+              value={sortBy}
+              onChange={(e) => {
+                setSortBy(e.target.value);
                 setPage(1);
               }}
               className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-slate-700 font-medium"
             >
-              <option value="all">All Employment Types</option>
-              <option value="Full-Time">Full-Time</option>
-              <option value="Part-Time">Part-Time</option>
-              <option value="Consultant">Consultant</option>
+              <option value="created_at">Newest First</option>
+              <option value="avg_rating">Highest Rated</option>
             </select>
           </div>
 
@@ -268,7 +290,7 @@ export default function AdminClinicStaffPage() {
               <option value="blocked">Blocked Only</option>
             </select>
 
-            {(search || departmentFilter !== 'all' || statusFilter !== 'all' || employmentFilter !== 'all') && (
+            {(search || departmentFilter !== 'all' || statusFilter !== 'all' || employmentFilter !== 'all' || ratingFilter !== 'all' || sortBy !== 'created_at') && (
               <button
                 onClick={handleResetFilters}
                 className="p-2 text-rose-600 hover:bg-rose-50 rounded-xl transition-colors shrink-0 border border-rose-200"
@@ -306,18 +328,19 @@ export default function AdminClinicStaffPage() {
                 <th className="py-3.5 px-4">Staff Member</th>
                 <th className="py-3.5 px-4">Department &amp; Role</th>
                 <th className="py-3.5 px-4">Contact Details</th>
+                <th className="py-3.5 px-4 text-center">Rating</th>
                 <th className="py-3.5 px-4 text-center">Employment</th>
                 <th className="py-3.5 px-4 text-center">Joining Date</th>
                 <th className="py-3.5 px-4 text-center">Status</th>
-                <th className="py-3.5 px-4 text-center">Action</th>
+                <th className="py-3.5 px-4 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {isLoading && staffList.length === 0 ? (
-                <TableLoadingRows colSpan={8} message="Fetching clinic staff..." rows={5} accent="emerald" />
+                <TableLoadingRows colSpan={9} message="Fetching clinic staff..." rows={5} accent="emerald" />
               ) : staffList.length === 0 ? (
                 <tr>
-                  <td colSpan="8" className="py-12 text-center text-slate-500">
+                  <td colSpan="9" className="py-12 text-center text-slate-500">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <UserCheck className="w-8 h-8 text-slate-300" />
                       <p className="text-xs font-medium text-slate-700">No staff members found</p>
@@ -364,6 +387,9 @@ export default function AdminClinicStaffPage() {
                             <span>{item.mobile}</span>
                           </div>
                         )}
+                      </td>
+                      <td className="py-3.5 px-4 text-center">
+                        <StaffRatingBadge avgRating={item.avg_rating} ratingCount={item.rating_count} />
                       </td>
                       <td className="py-3.5 px-4 text-center">
                         <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-700">
@@ -489,6 +515,9 @@ export default function AdminClinicStaffPage() {
                   </div>
                   <p className="text-xs text-emerald-700 font-semibold mt-0.5">{selectedStaff.department || 'General'}</p>
                   <p className="text-xs text-slate-500">{selectedStaff.designation || 'Staff Practitioner'}</p>
+                  <div className="mt-1.5">
+                    <StaffRatingBadge avgRating={selectedStaff.avg_rating} ratingCount={selectedStaff.rating_count} size="md" />
+                  </div>
                 </div>
               </div>
 

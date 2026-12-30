@@ -158,7 +158,7 @@ export default function SuperAdminDashboardPage() {
   const modules = dashboardData?.modules || {
     clinics: { total: 0, active: 0, inactive: 0, active_rate: 100, list: [] },
     admins: { total: 0, active: 0, inactive: 0, blocked: 0, active_rate: 100, recent: [] },
-    staff: { total: 0, active: 0, inactive: 0, blocked: 0, departments_count: 0, active_rate: 100, recent: [] },
+    staff: { total: 0, active: 0, inactive: 0, blocked: 0, departments_count: 0, active_rate: 100, avg_rating: 0, rating_count: 0, recent: [] },
     vendors: { total: 0, active: 0, inactive: 0, blocked: 0, types_count: 0, active_rate: 100, recent: [] },
     sales_team: { total: 0, active: 0, inactive: 0, blocked: 0, territories_count: 0, active_rate: 100, recent: [] },
     inventory: { total_products: 0, total_units: 0, total_valuation: 0, low_stock_count: 0, categories_count: 0, brands_count: 0, stock_logs_count: 0, low_stock_items: [] },
@@ -539,12 +539,22 @@ export default function SuperAdminDashboardPage() {
               value={modules.staff.total}
               details={[
                 { label: 'Active', value: `${modules.staff.active} On Duty`, tone: 'emerald' },
-                { label: 'Inactive', value: modules.staff.inactive, tone: 'slate' },
+                {
+                  label: 'Avg Rating',
+                  value: Number(modules.staff.rating_count || 0) > 0
+                    ? `${Number(modules.staff.avg_rating || 0).toFixed(1)} ★ (${modules.staff.rating_count})`
+                    : `${modules.staff.inactive} Inactive`,
+                  tone: Number(modules.staff.rating_count || 0) > 0 ? 'amber' : 'slate',
+                },
               ]}
               icon={UserCheck}
               colorScheme="emerald"
-              trend={`${modules.staff.departments_count} Depts`}
-              trendColor="emerald"
+              trend={
+                Number(modules.staff.rating_count || 0) > 0
+                  ? `${Number(modules.staff.avg_rating || 0).toFixed(1)} ★ Avg`
+                  : `${modules.staff.departments_count} Depts`
+              }
+              trendColor={Number(modules.staff.rating_count || 0) > 0 ? 'amber' : 'emerald'}
               actionText="View Roster ↗"
             />
           </Link>

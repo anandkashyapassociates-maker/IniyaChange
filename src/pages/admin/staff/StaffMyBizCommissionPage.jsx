@@ -22,6 +22,7 @@ import adminMasterAppointmentService from '../../../services/adminMasterAppointm
 import staffAppointmentService from '../../../services/staffAppointmentService';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 import StaffAvatar from '../../../components/StaffAvatar';
+import StaffRatingBadge from '../../../components/StaffRatingBadge';
 import AppointmentReceiptModal from '../../../components/admin/AppointmentReceiptModal';
 import { TableLoadingRows, TableFetchOverlay } from '../../../components/TableLoader';
 import { useToast } from '../../../context/ToastContext';
@@ -182,6 +183,13 @@ export function StaffBizVolumeDetailView({
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200 font-mono">
                   {displayStaff.staff_code}
                 </span>
+              )}
+              {staffData && (
+                <StaffRatingBadge
+                  avgRating={staffData.avg_rating}
+                  ratingCount={staffData.rating_count}
+                  size="md"
+                />
               )}
             </div>
             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">

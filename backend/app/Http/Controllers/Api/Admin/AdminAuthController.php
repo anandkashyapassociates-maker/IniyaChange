@@ -524,6 +524,7 @@ class AdminAuthController extends Controller
     protected function formatStaffResponse(Staff $staff): array
     {
         $staff->loadMissing('clinic');
+        $ratingInfo = Staff::computeRatingsMap([(int) $staff->id])[(int) $staff->id] ?? ['avg_rating' => 0.0, 'rating_count' => 0];
 
         return [
             'id' => $staff->id,
@@ -552,6 +553,8 @@ class AdminAuthController extends Controller
             'profile_photo' => $staff->profile_photo,
             'image' => $staff->profile_photo,
             'image_url' => $staff->image_url,
+            'avg_rating' => $ratingInfo['avg_rating'],
+            'rating_count' => $ratingInfo['rating_count'],
             'status' => $staff->status,
             'is_active' => $staff->is_active,
             'last_login_at' => $staff->last_login_at,
