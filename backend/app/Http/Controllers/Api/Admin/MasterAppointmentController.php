@@ -13,6 +13,8 @@ use App\Models\InventoryProduct;
 use App\Models\InventoryStockLog;
 use App\Models\MasterAppointment;
 use App\Models\MasterAppointmentService;
+use App\Models\OpenBooking;
+use App\Models\Payout;
 use App\Models\SalesMember;
 use App\Models\Service;
 use App\Models\ServiceCategory;
@@ -485,6 +487,7 @@ class MasterAppointmentController extends Controller
         $isCounselling = $bookingType === 'counselling';
 
         $validated = $request->validate([
+            'open_booking_id' => ['nullable', 'integer', 'exists:open_bookings,id'],
             'booking_type' => ['nullable', 'string', 'in:appointment,counselling'],
             'customer_id' => ['required', 'exists:customers,id'],
             'appointment_date' => ['nullable', 'date', 'after_or_equal:today'],
@@ -633,7 +636,32 @@ class MasterAppointmentController extends Controller
                 : SystemSetting::getServiceGstPercentage())
             : 0.0;
 
-        $masterAppointment = DB::transaction(function () use ($validated, $request, $imagePath, $clinicId, $bookingType, $apptDate, $effectiveGstPct) {
+        $masterAppointment = DB::transaction(function () use ($validated, $request, $imagePath, $clinicId, $bookingType, $apptDate, $effectiveGstPct, $user) {
+            $openBooking = null;
+            $openBookingId = $validated['open_booking_id'] ?? null;
+            if (! empty($openBookingId)) {
+                $openBooking = OpenBooking::lockForUpdate()->findOrFail((int) $openBookingId);
+                if ($openBooking->status !== OpenBooking::STATUS_ACTIVE) {
+                    throw ValidationException::withMessages([
+                        'open_booking_id' => [
+                            $openBooking->status === OpenBooking::STATUS_CONVERTED
+                                ? 'This Open Booking has already been converted to a Package Booking.'
+                                : 'This Open Booking has already been refunded and cannot be converted.',
+                        ],
+                    ]);
+                }
+                if ($clinicId && ! empty($openBooking->clinic_id) && (int) $openBooking->clinic_id !== (int) $clinicId) {
+                    throw ValidationException::withMessages([
+                        'open_booking_id' => ['Selected Open Booking belongs to a different clinic branch.'],
+                    ]);
+                }
+                if ((int) $validated['customer_id'] !== (int) $openBooking->customer_id) {
+                    throw ValidationException::withMessages([
+                        'customer_id' => ['Patient must match the Open Booking patient during conversion.'],
+                    ]);
+                }
+            }
+
             $appointmentNumber = MasterAppointment::generateUniqueNumber($apptDate, $bookingType);
 
             $isCustomPricing = ! empty($validated['is_custom_pricing']);
@@ -653,6 +681,9 @@ class MasterAppointmentController extends Controller
                 'appointment_date' => $apptDate,
                 'sales_team_id' => $validated['sales_team_id'] ?? null,
                 'sales_commission' => $validated['sales_commission'] ?? 0.00,
+                'sales_partners' => ($openBooking && is_array($openBooking->sales_partners) && ! empty($openBooking->sales_partners))
+                    ? array_values($openBooking->sales_partners)
+                    : null,
                 'appointment_fees' => $finalAppointmentFees,
                 'subtotal_amount' => $finalSubtotalAmount,
                 'gst_percentage' => $effectiveGstPct,
@@ -817,12 +848,21 @@ class MasterAppointmentController extends Controller
                 $master->recalculateFees();
             }
 
+            if ($openBooking) {
+                $this->convertOpenBookingIntoInitialPayment($master, $openBooking, $user);
+                $openBooking->status = OpenBooking::STATUS_CONVERTED;
+                $openBooking->converted_master_appointment_id = $master->id;
+                $openBooking->converted_at = Carbon::now();
+                $openBooking->save();
+            }
+
             return $master->load([
                 'customer:id,name,mobile,email',
                 'salesTeam:id,sales_code,name,department',
                 'packageServices.staff:id,staff_code,name,department',
                 'packageServices.service.category.parent',
                 'products',
+                'payments.admin:id,name,email',
                 'sessions.staff:id,staff_code,name,department',
                 'sessions.executedBy:id,staff_code,name,department',
                 'sessions.inventoryProduct:id,product_name',
@@ -832,15 +872,131 @@ class MasterAppointmentController extends Controller
 
         $pkgSvcCount = count($validated['package_services'] ?? []);
         $sessCount = count($validated['sessions'] ?? []);
-        $successMsg = $pkgSvcCount > 0 && $sessCount === 0
-            ? 'Package booked with '.$pkgSvcCount.' service(s) successfully.'
-            : 'Master appointment with '.$sessCount.' session(s) created successfully.';
+        $wasConverted = ! empty($validated['open_booking_id']);
+        $successMsg = $wasConverted
+            ? 'Open Booking converted into Package Booking and Invoice generated successfully.'
+            : ($pkgSvcCount > 0 && $sessCount === 0
+                ? 'Package booked with '.$pkgSvcCount.' service(s) successfully.'
+                : 'Master appointment with '.$sessCount.' session(s) created successfully.');
 
         return response()->json([
             'success' => true,
             'message' => $successMsg,
             'data' => $masterAppointment,
         ], 201);
+    }
+
+    /**
+     * Convert an OpenBooking's advance payment into the converted MasterAppointment's
+     * first AppointmentPayment (generating the real package invoice/receipt & commission payouts).
+     */
+    protected function convertOpenBookingIntoInitialPayment(MasterAppointment $master, OpenBooking $openBooking, $admin): ?AppointmentPayment
+    {
+        $advancePaid = round((float) ($openBooking->paid_amount ?? 0), 2);
+        if ($advancePaid <= 0) {
+            return null;
+        }
+
+        $totalFees = round((float) ($master->appointment_fees ?? 0), 2);
+        if ($advancePaid > ($totalFees + 0.01)) {
+            throw ValidationException::withMessages([
+                'appointment_fees' => [
+                    'Package total (₹' . number_format($totalFees, 2) . ') cannot be less than Open Booking advance paid (₹' . number_format($advancePaid, 2) . ').',
+                ],
+            ]);
+        }
+
+        $products = $master->products()->orderBy('id')->get();
+        $totalProductFees = (float) $products->sum(fn ($ap) => (float) ($ap->total_price ?? 0.0));
+        $totalServiceFees = max(0.0, round($totalFees - $totalProductFees, 2));
+
+        $serviceAmount = min($advancePaid, $totalServiceFees);
+        $productAmount = round(max(0.0, $advancePaid - $serviceAmount), 2);
+        $paymentDate = $openBooking->booking_date
+            ? Carbon::parse($openBooking->booking_date)->toDateString()
+            : Carbon::today()->toDateString();
+        $paymentMode = $openBooking->payment_mode ?: 'cash';
+        $paymentNotes = "Converted from Open Booking #{$openBooking->open_booking_number} (Advance Receipt: {$openBooking->receipt_number})";
+
+        $unallocatedProduct = $productAmount;
+        foreach ($products as $ap) {
+            $prodTotal = (float) ($ap->total_price ?? 0.0);
+            $allocatedForProduct = min($unallocatedProduct, $prodTotal);
+            $unallocatedProduct = max(0.0, $unallocatedProduct - $allocatedForProduct);
+            $ap->paid_amount = $allocatedForProduct;
+            $ap->saveQuietly();
+        }
+
+        $effectivePartners = is_array($master->sales_partners) ? $master->sales_partners : [];
+        $salesPartnerCommissions = collect($effectivePartners)
+            ->filter(fn (array $sp) => ($sp['partner_type'] ?? null) !== 'none'
+                && empty($sp['no_commission'])
+                && ! empty($sp['partner_id']))
+            ->map(function (array $sp) use ($serviceAmount, $productAmount) {
+                $servicePct = round((float) ($sp['service_percentage'] ?? $sp['percentage'] ?? 0), 2);
+                $productPct = round((float) ($sp['product_percentage'] ?? 0), 2);
+                $serviceCommAmt = round(($serviceAmount * $servicePct) / 100, 2);
+                $productCommAmt = round(($productAmount * $productPct) / 100, 2);
+                $totalCommAmt = round($serviceCommAmt + $productCommAmt, 2);
+
+                return [
+                    'session_id' => $sp['session_id'] ?? null,
+                    'partner_type' => $sp['partner_type'],
+                    'partner_id' => (int) $sp['partner_id'],
+                    'name' => $sp['name'] ?? null,
+                    'code' => $sp['code'] ?? null,
+                    'percentage' => $servicePct,
+                    'service_percentage' => $servicePct,
+                    'product_percentage' => $productPct,
+                    'service_commission_amount' => $serviceCommAmt,
+                    'product_commission_amount' => $productCommAmt,
+                    'commission_amount' => $totalCommAmt,
+                ];
+            })
+            ->values()
+            ->all();
+
+        $receiptNumber = AppointmentPayment::generateReceiptNumber($paymentDate);
+
+        $payment = AppointmentPayment::create([
+            'receipt_number' => $receiptNumber,
+            'master_appointment_id' => $master->id,
+            'admin_id' => $admin?->id,
+            'amount' => $advancePaid,
+            'service_amount' => $serviceAmount,
+            'product_amount' => $productAmount,
+            'service_discount' => 0.00,
+            'product_discount' => 0.00,
+            'payment_date' => $paymentDate,
+            'payment_mode' => $paymentMode,
+            'payment_notes' => $paymentNotes,
+            'total_appointment_fees' => $totalFees,
+            'previous_paid_amount' => 0.00,
+            'current_paid_amount' => $advancePaid,
+            'balance_remaining' => max(0.0, round($totalFees - $advancePaid, 2)),
+            'sales_partner_commissions' => ! empty($salesPartnerCommissions) ? $salesPartnerCommissions : null,
+            'session_allocations' => [],
+        ]);
+
+        foreach ($salesPartnerCommissions as $sp) {
+            if (($sp['partner_type'] ?? null) === 'staff' && (float) ($sp['commission_amount'] ?? 0) > 0) {
+                $commAmt = (float) $sp['commission_amount'];
+                Payout::create([
+                    'payout_number' => Payout::generateUniqueNumber(Payout::TYPE_STAFF),
+                    'payout_type' => Payout::TYPE_STAFF,
+                    'staff_id' => (int) $sp['partner_id'],
+                    'total_amount' => $commAmt,
+                    'paid_amount' => 0,
+                    'balance_amount' => $commAmt,
+                    'amount' => 0,
+                    'payout_date' => $paymentDate,
+                    'status' => Payout::STATUS_PENDING,
+                    'note' => "Commission for {$master->appointment_number} (Receipt {$receiptNumber})",
+                ]);
+            }
+        }
+
+        return $payment;
     }
 
     /**

@@ -185,4 +185,127 @@ class Staff extends Authenticatable
     {
         return $this->hasMany(Payout::class, 'staff_id');
     }
+
+    /**
+     * Compute aggregate patient ratings (avg_rating, rating_count) per staff_id
+     * from rated appointment_sessions (crediting staff_commissions assignees when present,
+     * falling back to executed_by_staff_id ?: staff_id).
+     *
+     * @param  array<int, int>  $staffIds
+     * @return array<int, array{avg_rating: float, rating_count: int}>
+     */
+    public static function computeRatingsMap(
+        array $staffIds = [],
+        ?string $startDate = null,
+        ?string $endDate = null,
+        ?int $clinicId = null
+    ): array {
+        $wantedSet = ! empty($staffIds)
+            ? array_flip(array_map('intval', $staffIds))
+            : null;
+
+        $map = [];
+        foreach ($staffIds as $sid) {
+            $map[(int) $sid] = ['sum' => 0, 'count' => 0];
+        }
+
+        $query = DB::table('appointment_sessions as s')
+            ->join('master_appointments as ma', 'ma.id', '=', 's.master_appointment_id')
+            ->whereNotNull('s.patient_rating')
+            ->whereBetween('s.patient_rating', [1, 5])
+            ->where('s.status', '!=', AppointmentSession::STATUS_CANCELLED);
+
+        if ($clinicId) {
+            $query->where('ma.clinic_id', $clinicId);
+        }
+        if ($startDate) {
+            $query->whereDate('s.session_date', '>=', $startDate);
+        }
+        if ($endDate) {
+            $query->whereDate('s.session_date', '<=', $endDate);
+        }
+
+        $sessions = $query->get([
+            's.id',
+            's.staff_id',
+            's.executed_by_staff_id',
+            's.patient_rating',
+        ]);
+
+        if ($sessions->isEmpty()) {
+            $out = [];
+            foreach ($map as $sid => $agg) {
+                $out[$sid] = ['avg_rating' => 0.0, 'rating_count' => 0];
+            }
+
+            return $out;
+        }
+
+        $sessionIds = $sessions->pluck('id')->all();
+        $execMap = DB::table('staff_commissions')
+            ->whereIn('appointment_session_id', $sessionIds)
+            ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
+            ->get(['appointment_session_id', 'staff_id'])
+            ->groupBy('appointment_session_id');
+
+        foreach ($sessions as $ses) {
+            $rating = (int) $ses->patient_rating;
+            $execRows = $execMap->get($ses->id);
+            if ($execRows && $execRows->isNotEmpty()) {
+                $targetIds = $execRows->pluck('staff_id')->map(fn ($v) => (int) $v)->unique()->all();
+            } else {
+                $fallbackId = (int) ($ses->executed_by_staff_id ?: $ses->staff_id);
+                $targetIds = $fallbackId > 0 ? [$fallbackId] : [];
+            }
+
+            foreach ($targetIds as $sid) {
+                if ($wantedSet !== null && ! isset($wantedSet[$sid])) {
+                    continue;
+                }
+                if (! isset($map[$sid])) {
+                    $map[$sid] = ['sum' => 0, 'count' => 0];
+                }
+                $map[$sid]['sum'] += $rating;
+                $map[$sid]['count']++;
+            }
+        }
+
+        $result = [];
+        foreach ($map as $sid => $agg) {
+            $cnt = (int) $agg['count'];
+            $result[$sid] = [
+                'avg_rating' => $cnt > 0 ? round($agg['sum'] / $cnt, 2) : 0.0,
+                'rating_count' => $cnt,
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Evaluate whether a staff member matches a rating filter key.
+     */
+    public static function matchesRatingFilter(float $avgRating, int $ratingCount, ?string $filter): bool
+    {
+        if (! $filter || $filter === 'all') {
+            return true;
+        }
+        if ($filter === 'unrated') {
+            return $ratingCount === 0;
+        }
+        if ($ratingCount === 0) {
+            return false;
+        }
+        if (is_numeric($filter)) {
+            $target = (int) $filter;
+            if ($target >= 5) {
+                return $avgRating >= 4.99;
+            }
+            if ($target >= 1 && $target <= 4) {
+                return $avgRating >= $target && $avgRating < ($target + 1);
+            }
+        }
+
+        return true;
+    }
 }

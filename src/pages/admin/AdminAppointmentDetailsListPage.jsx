@@ -11,6 +11,7 @@ import {
   AlertCircle,
   XCircle,
   Filter,
+  Star,
 } from 'lucide-react';
 import adminMasterAppointmentService from '../../services/adminMasterAppointmentService';
 import { TableLoadingRows, TableFetchOverlay } from '../../components/TableLoader';
@@ -324,7 +325,15 @@ export default function AdminAppointmentDetailsListPage() {
                         </div>
                       </td>
                       <td className="py-3 px-4 font-semibold text-slate-800">
-                        <div>{row.treatment_details || row.service?.name || 'Clinical Procedure'}</div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span>{row.treatment_details || row.service?.name || 'Clinical Procedure'}</span>
+                          {Number(row.patient_rating || 0) > 0 && (
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                              <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-500" />
+                              <span>{row.patient_rating}/5</span>
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3 px-4 text-slate-700 font-medium">
                         {row.staff?.name || <span className="text-slate-400">-</span>}

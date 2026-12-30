@@ -86,6 +86,10 @@ class AppointmentSession extends Model
         'inventory_product_ids',
         'used_products',
         'status',
+        'patient_rating',
+        'digital_signature',
+        'signed_by_name',
+        'signed_at',
         'payment_amount',
         'payment_date',
         'payment_mode',
@@ -95,6 +99,7 @@ class AppointmentSession extends Model
     protected $appends = [
         'selected_products',
         'image_url',
+        'digital_signature_url',
     ];
 
     /**
@@ -105,6 +110,9 @@ class AppointmentSession extends Model
         static::deleting(function (AppointmentSession $session) {
             if ($session->image && Storage::disk('public')->exists($session->image)) {
                 Storage::disk('public')->delete($session->image);
+            }
+            if ($session->digital_signature && Storage::disk('public')->exists($session->digital_signature)) {
+                Storage::disk('public')->delete($session->digital_signature);
             }
             $session->rescheduleHistories()->delete();
         });
@@ -153,6 +161,19 @@ class AppointmentSession extends Model
         return asset('storage/'.ltrim($this->image, '/'));
     }
 
+    public function getDigitalSignatureUrlAttribute(): ?string
+    {
+        if (! $this->digital_signature) {
+            return null;
+        }
+
+        if (str_starts_with($this->digital_signature, 'http://') || str_starts_with($this->digital_signature, 'https://') || str_starts_with($this->digital_signature, 'data:image/')) {
+            return $this->digital_signature;
+        }
+
+        return asset('storage/'.ltrim($this->digital_signature, '/'));
+    }
+
     /**
      * Get the attributes that should be cast.
      *
@@ -170,6 +191,8 @@ class AppointmentSession extends Model
             'execution_commissions' => 'array',
             'inventory_product_ids' => 'array',
             'used_products' => 'array',
+            'patient_rating' => 'integer',
+            'signed_at' => 'datetime',
             'payment_amount' => 'decimal:2',
             'payment_date' => 'date:Y-m-d',
         ];

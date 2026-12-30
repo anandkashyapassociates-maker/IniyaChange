@@ -1017,6 +1017,15 @@ class AdminDashboardController extends Controller
                 ->orderByDesc('today_sessions_count')
                 ->take(6)
                 ->get(['id', 'staff_code', 'name', 'department', 'designation', 'mobile', 'clinic_id']);
+
+            $dutyRatings = Staff::computeRatingsMap($doctorsOnDuty->pluck('id')->all());
+            $doctorsOnDuty->transform(function ($doc) use ($dutyRatings) {
+                $r = $dutyRatings[(int) $doc->id] ?? ['avg_rating' => 0.0, 'rating_count' => 0];
+                $doc->setAttribute('avg_rating', $r['avg_rating']);
+                $doc->setAttribute('rating_count', $r['rating_count']);
+
+                return $doc;
+            });
         }
 
         // 5. Active Clinical Services Catalog & Top Services (Strictly active services)
@@ -1178,6 +1187,12 @@ class AdminDashboardController extends Controller
                 'last_login' => ($admin && $admin->last_login_at) ? Carbon::parse($admin->last_login_at)->diffForHumans() : 'Active session',
                 'joined_days_ago' => ($admin && $admin->created_at) ? $admin->created_at->diffInDays(now()) : 0,
                 'is_staff' => $isStaffUser,
+                'avg_rating' => ($isStaffUser && $adminId)
+                    ? (Staff::computeRatingsMap([(int) $adminId])[(int) $adminId]['avg_rating'] ?? 0.0)
+                    : 0.0,
+                'rating_count' => ($isStaffUser && $adminId)
+                    ? (Staff::computeRatingsMap([(int) $adminId])[(int) $adminId]['rating_count'] ?? 0)
+                    : 0,
             ],
             'account' => $accountDetails,
             'clinic' => $admin?->clinic ? [

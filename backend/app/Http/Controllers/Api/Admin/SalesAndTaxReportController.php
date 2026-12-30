@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Clinic;
 use App\Models\MasterAppointment;
+use App\Models\OpenBooking;
 use App\Models\ProductSale;
 use App\Models\Staff;
 use Carbon\Carbon;
@@ -47,11 +48,17 @@ class SalesAndTaxReportController extends Controller
         $allRecords = collect();
 
         $includePackages = in_array($saleType, ['all', 'package', 'counselling'], true);
+        $includeOpenBookings = in_array($saleType, ['all', 'open_booking'], true);
         $includeRetail = in_array($saleType, ['all', 'retail'], true);
 
         if ($includePackages) {
             $aptRows = $this->fetchAppointmentSalesRows($clinicId, $rangeStart, $rangeEnd, $saleType);
             $allRecords = $allRecords->concat($aptRows);
+        }
+
+        if ($includeOpenBookings) {
+            $obRows = $this->fetchOpenBookingSalesRows($clinicId, $rangeStart, $rangeEnd);
+            $allRecords = $allRecords->concat($obRows);
         }
 
         if ($includeRetail) {
@@ -95,16 +102,19 @@ class SalesAndTaxReportController extends Controller
         // Compute filtered period KPIs
         $packageRows = $sorted->where('sale_type', 'package');
         $counsellingRows = $sorted->where('sale_type', 'counselling');
+        $openBookingRows = $sorted->where('sale_type', 'open_booking');
         $retailRows = $sorted->where('sale_type', 'retail');
 
         $summary = [
             'total_bills' => $sorted->count(),
             'package_bills' => $packageRows->count(),
             'counselling_bills' => $counsellingRows->count(),
+            'open_booking_bills' => $openBookingRows->count(),
             'retail_bills' => $retailRows->count(),
             'total_sales' => round((float) $sorted->sum('total_amount'), 2),
             'package_sales' => round((float) $packageRows->sum('total_amount'), 2),
             'counselling_sales' => round((float) $counsellingRows->sum('total_amount'), 2),
+            'open_booking_sales' => round((float) $openBookingRows->sum('total_amount'), 2),
             'retail_sales' => round((float) $retailRows->sum('total_amount'), 2),
             'total_subtotal' => round((float) $sorted->sum('subtotal'), 2),
             'total_gst' => round((float) $sorted->sum('gst_amount'), 2),
@@ -296,6 +306,7 @@ class SalesAndTaxReportController extends Controller
     protected function computeTodaySalesSnapshot(?int $clinicId, string $todayStr): array
     {
         $aptRows = $this->fetchAppointmentSalesRows($clinicId, $todayStr, $todayStr, 'all');
+        $obRows = $this->fetchOpenBookingSalesRows($clinicId, $todayStr, $todayStr);
         $retailRows = $this->fetchRetailSalesRows($clinicId, $todayStr, $todayStr);
 
         $pkgRows = $aptRows->where('sale_type', 'package');
@@ -350,19 +361,99 @@ class SalesAndTaxReportController extends Controller
 
         $packageSalesToday = round((float) $pkgRows->sum('total_amount'), 2);
         $counsellingSalesToday = round((float) $cnsRows->sum('total_amount'), 2);
+        $openBookingSalesToday = round((float) $obRows->sum('total_amount'), 2);
+        $openBookingCashToday = round((float) $obRows->sum('paid_amount'), 2);
         $retailSalesToday = round((float) $retailRows->sum('total_amount'), 2);
 
         return [
             'today_date' => $todayStr,
-            'total_sales' => round($packageSalesToday + $counsellingSalesToday + $retailSalesToday, 2),
+            'total_sales' => round($packageSalesToday + $counsellingSalesToday + $openBookingSalesToday + $retailSalesToday, 2),
             'package_sales' => $packageSalesToday,
             'counselling_sales' => $counsellingSalesToday,
+            'open_booking_sales' => $openBookingSalesToday,
+            'open_booking_bills' => $obRows->count(),
             'retail_sales' => $retailSalesToday,
-            'total_bills' => $aptRows->count() + $retailRows->count(),
+            'total_bills' => $aptRows->count() + $obRows->count() + $retailRows->count(),
             'package_bills' => $pkgRows->count(),
             'retail_bills' => $retailRows->count(),
-            'total_collected_today' => round($aptCashToday + $legacySesCashToday + $retCashToday + $legacyRetCashToday, 2),
+            'total_collected_today' => round($aptCashToday + $legacySesCashToday + $retCashToday + $legacyRetCashToday + $openBookingCashToday, 2),
         ];
+    }
+
+    /**
+     * Fetch normalized Active Open Booking rows for Sales Report only (never Tax Report or refunded).
+     */
+    protected function fetchOpenBookingSalesRows(?int $clinicId, ?string $rangeStart, ?string $rangeEnd)
+    {
+        $query = OpenBooking::with([
+            'clinic:id,clinic_code,name,branch_name',
+            'customer:id,name,mobile',
+        ])->where('status', OpenBooking::STATUS_ACTIVE);
+
+        if ($clinicId) {
+            $query->where('clinic_id', $clinicId);
+        }
+
+        if ($rangeStart) {
+            $query->whereDate('booking_date', '>=', $rangeStart);
+        }
+        if ($rangeEnd) {
+            $query->whereDate('booking_date', '<=', $rangeEnd);
+        }
+
+        return $query->get()->map(function (OpenBooking $ob) {
+            $paidAmt = round((float) ($ob->paid_amount ?? 0), 2);
+            $rawPackageAmt = round((float) ($ob->package_amount ?? 0), 2);
+            $packageAmt = $rawPackageAmt > 0 ? $rawPackageAmt : $paidAmt;
+            $dueAmt = max(0.0, round($packageAmt - $paidAmt, 2));
+            $gstPct = round((float) ($ob->gst_percentage ?? 0), 2);
+            $subtotal = $gstPct > 0
+                ? round($packageAmt / (1 + ($gstPct / 100)), 2)
+                : $packageAmt;
+            $gstAmt = round(max(0.0, $packageAmt - $subtotal), 2);
+            $cgst = round($gstAmt / 2, 2);
+            $sgst = round($gstAmt - $cgst, 2);
+            $mode = trim((string) ($ob->payment_mode ?: 'cash'));
+            $paymentStatus = ($packageAmt > 0 && $dueAmt <= 0.01)
+                ? 'paid'
+                : ($paidAmt > 0 ? 'partial' : 'unpaid');
+
+            return [
+                'uid' => 'obk-' . $ob->id,
+                'source_id' => $ob->id,
+                'sale_type' => 'open_booking',
+                'sale_type_label' => 'Open Booking',
+                'invoice_number' => $ob->receipt_number ?: $ob->open_booking_number,
+                'sale_date' => $ob->booking_date ? Carbon::parse($ob->booking_date)->toDateString() : ($ob->created_at?->toDateString() ?? ''),
+                'clinic_id' => $ob->clinic_id,
+                'clinic_name' => $ob->clinic?->name ?: 'Main Clinic',
+                'customer_name' => $ob->customer?->name ?: 'Walk-in Patient',
+                'customer_mobile' => $ob->customer?->mobile ?: '',
+                'items_summary' => ($ob->package_name ?: 'Open Package') . ' (Open Booking)',
+                'line_items' => [
+                    [
+                        'name' => ($ob->package_name ?: 'Open Package') . " [Receipt: {$ob->receipt_number}]",
+                        'qty' => 1,
+                        'taxable' => $subtotal,
+                        'gst_rate' => $gstPct,
+                        'gst_amount' => $gstAmt,
+                        'total' => $packageAmt,
+                    ],
+                ],
+                'subtotal' => $subtotal,
+                'discount_amount' => 0.0,
+                'gst_percentage' => $gstPct,
+                'gst_amount' => $gstAmt,
+                'cgst_amount' => $cgst,
+                'sgst_amount' => $sgst,
+                'total_amount' => $packageAmt,
+                'paid_amount' => $paidAmt,
+                'due_amount' => $dueAmt,
+                'payment_mode' => $mode,
+                'payment_modes_raw' => [$mode],
+                'payment_status' => $paymentStatus,
+            ];
+        });
     }
 
     /**

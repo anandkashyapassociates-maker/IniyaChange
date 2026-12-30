@@ -366,6 +366,20 @@ class SuperAdminDashboardController extends Controller
             ->take(5)
             ->get(['id', 'staff_code', 'name', 'email', 'department', 'designation', 'status', 'created_at']);
 
+        $allStaffRatings = Staff::computeRatingsMap(Staff::pluck('id')->all());
+        $recentStaff->transform(function (Staff $st) use ($allStaffRatings) {
+            $r = $allStaffRatings[(int) $st->id] ?? ['avg_rating' => 0.0, 'rating_count' => 0];
+            $st->setAttribute('avg_rating', $r['avg_rating']);
+            $st->setAttribute('rating_count', $r['rating_count']);
+
+            return $st;
+        });
+        $ratedRows = collect($allStaffRatings)->filter(fn ($r) => ($r['rating_count'] ?? 0) > 0);
+        $overallStaffAvgRating = $ratedRows->isNotEmpty()
+            ? round((float) $ratedRows->avg('avg_rating'), 2)
+            : 0.0;
+        $overallStaffReviewsCount = (int) $ratedRows->sum('rating_count');
+
         $recentVendors = Vendor::latest()
             ->take(5)
             ->get(['id', 'vendor_code', 'vendor_name', 'company_name', 'email', 'vendor_type', 'status', 'created_at']);
@@ -478,6 +492,8 @@ class SuperAdminDashboardController extends Controller
                     'blocked' => $blockedStaff,
                     'departments_count' => $staffDepartmentsCount,
                     'active_rate' => $totalStaff > 0 ? round(($activeStaff / $totalStaff) * 100, 1) : 100,
+                    'avg_rating' => $overallStaffAvgRating,
+                    'rating_count' => $overallStaffReviewsCount,
                     'details_url' => '/superadmin/staff-management/details',
                     'create_url' => '/superadmin/staff-management/create',
                     'recent' => $recentStaff,

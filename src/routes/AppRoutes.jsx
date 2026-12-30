@@ -61,6 +61,8 @@ import AdminChangePasswordPage from '../pages/admin/AdminChangePasswordPage';
 import AdminMasterAppointmentsPage from '../pages/admin/AdminMasterAppointmentsPage';
 import AdminAppointmentDetailsListPage from '../pages/admin/AdminAppointmentDetailsListPage';
 import AdminMasterAppointmentCreatePage from '../pages/admin/AdminMasterAppointmentCreatePage';
+import AdminOpenBookingCreatePage from '../pages/admin/AdminOpenBookingCreatePage';
+import AdminOpenBookingDetailsPage from '../pages/admin/AdminOpenBookingDetailsPage';
 import AdminCounsellingCreatePage from '../pages/admin/AdminCounsellingCreatePage';
 import AdminMasterAppointmentEditPage from '../pages/admin/AdminMasterAppointmentEditPage';
 import AdminMasterAppointmentDetailsPage from '../pages/admin/AdminMasterAppointmentDetailsPage';
@@ -287,6 +289,10 @@ export default function AppRoutes() {
             <Route path="/admin/appointments/:id" element={<AdminMasterAppointmentDetailsPage />} />
             <Route path="/admin/appointments/:id/collection" element={<AdminAppointmentCollectionPage />} />
             <Route path="/admin/appointments/:id/edit" element={<AdminMasterAppointmentEditPage />} />
+
+            {/* Open Booking Management */}
+            <Route path="/admin/open-bookings/create" element={<AdminOpenBookingCreatePage />} />
+            <Route path="/admin/open-bookings" element={<AdminOpenBookingDetailsPage />} />
 
             {/* Counselling Management */}
             <Route path="/admin/counselling" element={<AdminMasterAppointmentsPage mode="counselling" />} />

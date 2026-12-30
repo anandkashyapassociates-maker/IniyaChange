@@ -20,6 +20,7 @@ import {
   Package,
 } from 'lucide-react';
 import adminMasterAppointmentService from '../../services/adminMasterAppointmentService';
+import openBookingService from '../../services/openBookingService';
 import PatientSelectDropdown from '../../components/admin/PatientSelectDropdown';
 import { useToast } from '../../context/ToastContext';
 import { useAdminAuth } from '../../features/auth/AdminAuthContext';
@@ -43,6 +44,8 @@ export default function AdminMasterAppointmentCreatePage() {
   const preServiceId = location.state?.service_id || searchParams.get('service_id') || '';
   const preDate = location.state?.date || searchParams.get('date') || '';
   const preStaffId = location.state?.staff_id || searchParams.get('staff_id') || '';
+  const openBookingIdParam = location.state?.openBooking?.id || searchParams.get('open_booking_id') || '';
+  const [convertingOpenBooking, setConvertingOpenBooking] = useState(location.state?.openBooking || null);
 
   const todayStr = new Date().toISOString().split('T')[0];
 
@@ -245,6 +248,30 @@ export default function AdminMasterAppointmentCreatePage() {
       isMounted = false;
     };
   }, [isStaff, preServiceId, preCategoryId, preSubCategoryId]);
+
+  // If converting an Open Booking, load and prefill Patient & Package Name
+  useEffect(() => {
+    if (isStaff || !openBookingIdParam) return;
+    let active = true;
+    openBookingService
+      .get(openBookingIdParam)
+      .then((res) => {
+        if (!active) return;
+        const ob = res?.data;
+        if (ob) {
+          setConvertingOpenBooking(ob);
+          if (ob.customer_id) setCustomerId(String(ob.customer_id));
+          if (ob.package_name) setPackageName(ob.package_name);
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        toast.error(err.response?.data?.message || 'Failed to load Open Booking for conversion.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [isStaff, openBookingIdParam, toast]);
 
   const resolveServiceLabels = (svcDraft) => {
     const cat = servicesTree.find((c) => String(c.id) === String(svcDraft.category_id));
@@ -745,7 +772,18 @@ export default function AdminMasterAppointmentCreatePage() {
         return;
       }
 
+      if (convertingOpenBooking && finalTotalFee + 0.01 < Number(convertingOpenBooking.paid_amount || 0)) {
+        const advErr = `Package total (₹${finalTotalFee.toLocaleString('en-IN', { minimumFractionDigits: 2 })}) cannot be less than Open Booking advance paid (₹${Number(convertingOpenBooking.paid_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}).`;
+        setError(advErr);
+        toast.warning(advErr);
+        setSaving(false);
+        return;
+      }
+
       const formData = new FormData();
+      if (convertingOpenBooking?.id) {
+        formData.append('open_booking_id', String(convertingOpenBooking.id));
+      }
       formData.append('customer_id', String(Number(customerId)));
       formData.append('appointment_date', appointmentDate);
       formData.append('appointment_fees', String(finalTotalFee));
@@ -849,6 +887,35 @@ export default function AdminMasterAppointmentCreatePage() {
           <span>Back to Packages</span>
         </button>
       </div>
+
+      {/* Converting Open Booking Banner */}
+      {convertingOpenBooking && (
+        <div className="p-4 bg-gradient-to-r from-indigo-50 via-blue-50 to-emerald-50 border border-indigo-200 rounded-2xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-600 text-white">
+                Converting Open Booking
+              </span>
+              <span className="font-mono text-xs font-bold text-slate-900">
+                {convertingOpenBooking.open_booking_number}
+              </span>
+              <span className="font-mono text-xs font-semibold text-indigo-700">
+                ({convertingOpenBooking.receipt_number})
+              </span>
+            </div>
+            <p className="text-xs text-slate-700">
+              Advance Paid: <strong className="font-mono text-emerald-700">₹{Number(convertingOpenBooking.paid_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
+              {' '}will convert into a Package Tax Invoice, staff commission will transfer, and this Open Booking will be saved as Converted in Openbooking Details.
+            </p>
+          </div>
+          <Link
+            to="/admin/open-bookings"
+            className="px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-xs font-bold text-indigo-700 hover:bg-indigo-50 shrink-0 text-center"
+          >
+            Back to Openbookings
+          </Link>
+        </div>
+      )}
 
       {/* Error Alert */}
       {error && (

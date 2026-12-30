@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\Admin\InventoryBrandController;
 use App\Http\Controllers\Api\Admin\InventoryCategoryController;
 use App\Http\Controllers\Api\Admin\InventoryStockController;
 use App\Http\Controllers\Api\Admin\MasterAppointmentController;
+use App\Http\Controllers\Api\Admin\OpenBookingController;
 use App\Http\Controllers\Api\Admin\ProductController;
 use App\Http\Controllers\Api\Admin\ProductSaleController;
 use App\Http\Controllers\Api\Admin\RetailReportController;
@@ -451,6 +452,17 @@ Route::prefix('admin')
                 Route::match(['put', 'post'], '/{id}', [SellingProductController::class, 'update']);
                 Route::delete('/{id}', [SellingProductController::class, 'destroy']);
             });
+
+            // ==========================================
+            // OPEN BOOKING MODULE (Advance Package Booking)
+            // ==========================================
+            Route::get('/open-bookings/options', [OpenBookingController::class, 'options']);
+            Route::get('/open-bookings', [OpenBookingController::class, 'index']);
+            Route::post('/open-bookings', [OpenBookingController::class, 'store']);
+            Route::get('/open-bookings/{id}', [OpenBookingController::class, 'show']);
+            Route::get('/open-bookings/{id}/receipt', [OpenBookingController::class, 'receipt']);
+            Route::post('/open-bookings/{id}/refund', [OpenBookingController::class, 'refund']);
+            Route::delete('/open-bookings/{id}', [OpenBookingController::class, 'destroy']);
 
             // ==========================================
             // MASTER APPOINTMENT & MULTIPLE SESSIONS SYSTEM

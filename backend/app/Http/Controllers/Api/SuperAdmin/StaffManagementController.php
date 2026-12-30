@@ -7,6 +7,7 @@ use App\Models\AdminActivityLog;
 use App\Models\Staff;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -70,20 +71,70 @@ class StaffManagementController extends Controller
             }
         }
 
-        // Sorting
+        // Sorting & Optional Rating Filter
+        $ratingFilter = strtolower(trim((string) $request->input('rating_filter', 'all')));
+        $requestedSortBy = (string) $request->input('sort_by', 'created_at');
+        $sortDirection = strtolower($request->input('sort_direction', 'desc')) === 'asc' ? 'asc' : 'desc';
+        $perPage = min((int) $request->input('per_page', 10), 50);
+        $page = max(1, (int) $request->input('page', 1));
+
+        if (($ratingFilter !== '' && $ratingFilter !== 'all') || $requestedSortBy === 'avg_rating') {
+            $allStaff = $query->orderBy('name', 'asc')->get();
+            $ratingsMap = Staff::computeRatingsMap($allStaff->pluck('id')->all());
+
+            $filtered = $allStaff->map(function (Staff $member) use ($ratingsMap) {
+                $r = $ratingsMap[(int) $member->id] ?? ['avg_rating' => 0.0, 'rating_count' => 0];
+                $member->setAttribute('avg_rating', $r['avg_rating']);
+                $member->setAttribute('rating_count', $r['rating_count']);
+
+                return $member;
+            })->filter(function (Staff $member) use ($ratingFilter) {
+                return Staff::matchesRatingFilter(
+                    (float) ($member->avg_rating ?? 0),
+                    (int) ($member->rating_count ?? 0),
+                    $ratingFilter
+                );
+            });
+
+            if ($requestedSortBy === 'avg_rating') {
+                $filtered = $sortDirection === 'asc'
+                    ? $filtered->sortBy(fn (Staff $m) => sprintf('%06.2f-%06d', (float) $m->avg_rating, (int) $m->rating_count))->values()
+                    : $filtered->sortByDesc(fn (Staff $m) => sprintf('%06.2f-%06d', (float) $m->avg_rating, (int) $m->rating_count))->values();
+            } else {
+                $filtered = $filtered->values();
+            }
+
+            $paginated = new LengthAwarePaginator(
+                $filtered->forPage($page, $perPage)->values(),
+                $filtered->count(),
+                $perPage,
+                $page,
+                ['path' => $request->url(), 'query' => $request->query()]
+            );
+
+            return response()->json($paginated);
+        }
+
         $allowedSorts = [
             'id', 'staff_code', 'name', 'email', 'mobile',
             'department', 'designation', 'employment_type',
             'joining_date', 'status', 'is_active', 'created_at', 'updated_at',
         ];
-        $sortBy = in_array($request->input('sort_by'), $allowedSorts)
-            ? $request->input('sort_by')
+        $sortBy = in_array($requestedSortBy, $allowedSorts)
+            ? $requestedSortBy
             : 'created_at';
-        $sortDirection = strtolower($request->input('sort_direction', 'desc')) === 'asc' ? 'asc' : 'desc';
         $query->orderBy($sortBy, $sortDirection)->orderBy('id', 'desc');
 
-        $perPage = min((int) $request->input('per_page', 10), 50);
         $staff = $query->paginate($perPage);
+        $pageStaffIds = $staff->getCollection()->pluck('id')->all();
+        $ratingsMap = Staff::computeRatingsMap($pageStaffIds);
+        $staff->getCollection()->transform(function (Staff $member) use ($ratingsMap) {
+            $r = $ratingsMap[(int) $member->id] ?? ['avg_rating' => 0.0, 'rating_count' => 0];
+            $member->setAttribute('avg_rating', $r['avg_rating']);
+            $member->setAttribute('rating_count', $r['rating_count']);
+
+            return $member;
+        });
 
         return response()->json($staff);
     }
@@ -239,6 +290,11 @@ class StaffManagementController extends Controller
                 'message' => 'Staff member not found.',
             ], 404);
         }
+
+        $ratingsMap = Staff::computeRatingsMap([(int) $staff->id]);
+        $r = $ratingsMap[(int) $staff->id] ?? ['avg_rating' => 0.0, 'rating_count' => 0];
+        $staff->setAttribute('avg_rating', $r['avg_rating']);
+        $staff->setAttribute('rating_count', $r['rating_count']);
 
         return response()->json([
             'staff' => $staff,

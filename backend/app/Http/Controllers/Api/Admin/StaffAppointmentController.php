@@ -96,6 +96,17 @@ class StaffAppointmentController extends Controller
             }
         }
 
+        // 4. Patient Rating Filtering
+        $ratingFilter = strtolower(trim((string) $request->input('rating_filter', 'all')));
+        if ($ratingFilter !== '' && $ratingFilter !== 'all') {
+            if ($ratingFilter === 'unrated') {
+                $query->whereNull('patient_rating');
+            } elseif (is_numeric($ratingFilter)) {
+                $targetRating = max(1, min(5, (int) $ratingFilter));
+                $query->where('patient_rating', $targetRating);
+            }
+        }
+
         // Summary Statistics for logged-in staff member (single aggregate query)
         $agg = AppointmentSession::forStaff($staffId)
             ->selectRaw('
@@ -135,6 +146,8 @@ class StaffAppointmentController extends Controller
             ->orderBy('id', 'desc')
             ->paginate($perPage);
 
+        $ratingInfo = Staff::computeRatingsMap([(int) $staffId])[(int) $staffId] ?? ['avg_rating' => 0.0, 'rating_count' => 0];
+
         return response()->json([
             'sessions' => $paginated,
             'appointments' => $paginated, // backward-compatibility alias
@@ -149,6 +162,8 @@ class StaffAppointmentController extends Controller
                 'today_commission_earned' => $todayCommissionEarned,
                 'today_payment_received' => $todayPaymentReceived,
                 'total_payment_received' => $totalPaymentReceived,
+                'avg_rating' => $ratingInfo['avg_rating'],
+                'rating_count' => $ratingInfo['rating_count'],
             ],
         ]);
     }
@@ -395,7 +410,24 @@ class StaffAppointmentController extends Controller
             'payment_notes' => ['nullable', 'string', 'max:1000'],
             'no_commission' => ['nullable', 'boolean'],
             'commission_qty' => ['nullable', 'integer', 'min:1'],
+            'patient_rating' => ['nullable', 'integer', 'min:1', 'max:5'],
+            'digital_signature' => ['nullable', 'string'],
+            'signed_by_name' => ['nullable', 'string', 'max:150'],
         ]);
+
+        $effectiveRating = $validated['patient_rating'] ?? $session->patient_rating;
+        if (empty($effectiveRating)) {
+            return response()->json([
+                'message' => 'Please ask the patient and select a 1 to 5 Star Rating before updating status.',
+            ], 422);
+        }
+
+        $incomingSignature = trim((string) ($validated['digital_signature'] ?? ''));
+        if ($incomingSignature === '' && empty($session->digital_signature)) {
+            return response()->json([
+                'message' => 'Please add a digital signature before updating status.',
+            ], 422);
+        }
 
         if ($isAdmin && $validated['status'] === AppointmentSession::STATUS_COMPLETED) {
             $master = $session->masterAppointment;
@@ -453,7 +485,29 @@ class StaffAppointmentController extends Controller
         $updateData = [
             'status' => $validated['status'],
             'slot_number' => $targetSlot,
+            'patient_rating' => (int) $effectiveRating,
         ];
+
+        if ($incomingSignature !== '' && preg_match('/^data:image\/(\w+);base64,/', $incomingSignature, $sigType)) {
+            $sigRaw = substr($incomingSignature, strpos($incomingSignature, ',') + 1);
+            $sigExt = strtolower($sigType[1]) === 'jpeg' ? 'jpg' : strtolower($sigType[1]);
+            if (! in_array($sigExt, ['png', 'jpg', 'webp'], true)) {
+                $sigExt = 'png';
+            }
+            $sigBinary = base64_decode($sigRaw);
+            if ($sigBinary !== false) {
+                if ($session->digital_signature && Storage::disk('public')->exists($session->digital_signature)) {
+                    Storage::disk('public')->delete($session->digital_signature);
+                }
+                $sigPath = 'session_signatures/' . Str::random(40) . '.' . $sigExt;
+                Storage::disk('public')->put($sigPath, $sigBinary);
+                $updateData['digital_signature'] = $sigPath;
+                $updateData['signed_by_name'] = ! empty($validated['signed_by_name'])
+                    ? trim((string) $validated['signed_by_name'])
+                    : ($user?->name ?? 'Authorized Signatory');
+                $updateData['signed_at'] = Carbon::now();
+            }
+        }
         if ($validated['status'] === AppointmentSession::STATUS_COMPLETED) {
             $updateData['quantity_used'] = $qtyUsed;
             $updateData['slots_used'] = $slotsUsed;

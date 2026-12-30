@@ -32,11 +32,14 @@ import {
   Users,
   Plus,
   Trash2,
+  Star,
+  PenTool,
 } from 'lucide-react';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 import staffAppointmentService from '../../../services/staffAppointmentService';
 import adminMasterAppointmentService from '../../../services/adminMasterAppointmentService';
 import AppointmentReceiptModal from '../../../components/admin/AppointmentReceiptModal';
+import SignaturePad from '../../../components/admin/SignaturePad';
 import { useToast } from '../../../context/ToastContext';
 import { getImageUrl } from '../../../utils/imageUrl';
 import { getSessionSlotContext } from '../../../utils/appointmentSlots';
@@ -144,6 +147,22 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
   const [slotsUsed, setSlotsUsed] = useState('1');
   const [paymentNotes, setPaymentNotes] = useState('');
 
+  // Mandatory Patient Service Rating (1-5) & Digital Signature before Status Update
+  const [patientRating, setPatientRating] = useState(0);
+  const [hoverRating, setHoverRating] = useState(0);
+  const [digitalSignature, setDigitalSignature] = useState('');
+  const [resignMode, setResignMode] = useState(false);
+  const [feedbackErrorHighlight, setFeedbackErrorHighlight] = useState(false);
+  const feedbackSectionRef = useRef(null);
+
+  const RATING_LABELS = {
+    1: 'Poor',
+    2: 'Fair',
+    3: 'Good',
+    4: 'Very Good',
+    5: 'Excellent',
+  };
+
   const fetchDetails = useCallback(async () => {
     setIsLoading(true);
     setSlotNumber('');
@@ -174,6 +193,10 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
         if (savedSlots > 0) {
           setSlotsUsed(String(savedSlots));
         }
+        setPatientRating(Number(res.session?.patient_rating || 0));
+        setDigitalSignature('');
+        setResignMode(false);
+        setFeedbackErrorHighlight(false);
       }
     } catch (err) {
       console.error('Failed to load session details:', err);
@@ -208,6 +231,26 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
       toast.warning(`Session status is already ${current === 'completed' ? 'Completed' : 'Cancelled'} and cannot be modified.`);
       return;
     }
+
+    const hasValidRating = Number(patientRating) >= 1 && Number(patientRating) <= 5;
+    const hasSavedSignature = Boolean(sessionData?.digital_signature) && !resignMode;
+    const hasSignature = Boolean(digitalSignature) || hasSavedSignature;
+
+    if (!hasValidRating) {
+      setFeedbackErrorHighlight(true);
+      feedbackSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      toast.error('Please ask the patient for a 1 to 5 Star Rating before updating status.');
+      return;
+    }
+
+    if (!hasSignature) {
+      setFeedbackErrorHighlight(true);
+      feedbackSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      toast.error('Please add your Digital Signature before updating status.');
+      return;
+    }
+
+    setFeedbackErrorHighlight(false);
     setModalStatus(current);
     if (sessionData?.payment_notes) {
       setPaymentNotes(sessionData.payment_notes);
@@ -273,6 +316,15 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
       const parsedCommQty = parseInt(commissionQty || '1', 10);
       if (parsedCommQty > 0) {
         payload.commission_qty = parsedCommQty;
+      }
+      if (Number(patientRating) >= 1 && Number(patientRating) <= 5) {
+        payload.patient_rating = Number(patientRating);
+      }
+      if (digitalSignature) {
+        payload.digital_signature = digitalSignature;
+        if (user?.name) {
+          payload.signed_by_name = user.name;
+        }
       }
 
       const res = await staffAppointmentService.updateSessionStatus(sessionData.id, payload);
@@ -752,7 +804,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                 </div>
                 <div>
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                    Service Staff &amp; Execution Commission
+                    Service Executed By
                   </h3>
                   <p className="text-[11px] text-slate-500">
                     Service: <strong className="text-slate-700">{session.service?.name || session.treatment_details || 'Clinical Service'}</strong>
@@ -1317,6 +1369,227 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
       )}
 
       {/* ======================================================== */}
+      {/* PATIENT RATING (5-STAR) & DIGITAL SIGNATURE SECTION      */}
+      {/* ======================================================== */}
+      {(() => {
+        const savedSigUrl = getImageUrl(session.digital_signature_url || session.digital_signature);
+        const displayRating = isStatusLocked ? Number(session.patient_rating || 0) : Number(patientRating || 0);
+        const showSavedSignaturePreview = Boolean(savedSigUrl) && (!resignMode || isStatusLocked) && !digitalSignature;
+        const isRatedReady = Number(patientRating || 0) >= 1;
+        const isSignedReady = Boolean(digitalSignature) || (Boolean(session.digital_signature) && !resignMode);
+        const isBothReady = isRatedReady && isSignedReady;
+        const activeDisplayStar = hoverRating || patientRating;
+
+        return (
+          <div
+            ref={feedbackSectionRef}
+            className={`bg-white rounded-3xl p-5 sm:p-6 border shadow-xs space-y-5 transition-all ${
+              feedbackErrorHighlight
+                ? 'border-rose-400 ring-2 ring-rose-500/20'
+                : 'border-slate-200/80'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 shadow-sm shadow-amber-500/25 flex items-center justify-center text-white shrink-0">
+                  <Star className="w-4 h-4 fill-white text-white" />
+                </div>
+                <div>
+                  <h3 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-900">
+                    Patient Service Rating &amp; Digital Signature
+                  </h3>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    {isStatusLocked
+                      ? 'Recorded patient service feedback and authorized digital signature.'
+                      : 'Ask the patient for their service rating (1-5 stars) and digitally sign before updating status.'}
+                  </p>
+                </div>
+              </div>
+
+              {!isStatusLocked && (
+                <span
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                    isBothReady
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : 'bg-amber-50 text-amber-800 border-amber-200'
+                  }`}
+                >
+                  {isBothReady ? (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Ready to Update Status (2/2)</span>
+                    </>
+                  ) : (
+                    <span>
+                      {(isRatedReady ? 1 : 0) + (isSignedReady ? 1 : 0)}/2 Required Before Update Status
+                    </span>
+                  )}
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+              {/* 5-Star Rating Column */}
+              <div className="lg:col-span-5 h-full flex flex-col justify-between p-4 rounded-2xl bg-gradient-to-br from-amber-50/60 via-white to-orange-50/40 border border-amber-200/70 space-y-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-lg bg-amber-100 text-amber-700 border border-amber-200 flex items-center justify-center shrink-0">
+                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-600" />
+                    </div>
+                    <div>
+                      <span className="text-xs font-bold text-slate-900 block">
+                        Patient Service Rating {!isStatusLocked && <span className="text-rose-500">*</span>}
+                      </span>
+                      <span className="text-[10px] text-slate-500">
+                        Ask patient to rate this service
+                      </span>
+                    </div>
+                  </div>
+                  {displayRating > 0 && (
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300 shrink-0">
+                      {displayRating}/5 {RATING_LABELS[displayRating] ? `• ${RATING_LABELS[displayRating]}` : ''}
+                    </span>
+                  )}
+                </div>
+
+                {isStatusLocked ? (
+                  displayRating > 0 ? (
+                    <div className="flex-1 flex items-center justify-center py-4 bg-white rounded-xl border border-amber-100 shadow-2xs">
+                      <div className="flex items-center gap-2">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <Star
+                            key={star}
+                            className={`w-8 h-8 ${
+                              star <= displayRating
+                                ? 'text-amber-400 fill-amber-400 drop-shadow-2xs'
+                                : 'text-slate-200 fill-slate-100'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex-1 flex items-center justify-center p-4 bg-white rounded-xl border border-slate-200 text-xs text-slate-400 italic">
+                      No patient rating recorded.
+                    </div>
+                  )
+                ) : (
+                  <div className="flex-1 flex flex-col justify-between gap-3">
+                    <div className="flex items-center justify-between gap-1.5 px-3 py-4 rounded-xl bg-white border border-amber-200/80 shadow-inner">
+                      {[1, 2, 3, 4, 5].map((star) => {
+                        const active = star <= activeDisplayStar;
+                        return (
+                          <button
+                            key={star}
+                            type="button"
+                            onClick={() => {
+                              setPatientRating(star);
+                              setFeedbackErrorHighlight(false);
+                            }}
+                            onMouseEnter={() => setHoverRating(star)}
+                            onMouseLeave={() => setHoverRating(0)}
+                            title={`${star} Star${star > 1 ? 's' : ''} - ${RATING_LABELS[star]}`}
+                            className={`flex-1 py-2 rounded-xl flex flex-col items-center justify-center gap-1 transition-all cursor-pointer focus:outline-hidden ${
+                              active
+                                ? 'bg-amber-50/90 scale-105'
+                                : 'hover:bg-slate-50'
+                            }`}
+                          >
+                            <Star
+                              className={`w-8 h-8 sm:w-9 sm:h-9 transition-all ${
+                                active
+                                  ? 'text-amber-400 fill-amber-400 drop-shadow-xs'
+                                  : 'text-slate-300 hover:text-amber-300'
+                              }`}
+                            />
+                            <span
+                              className={`text-[10px] font-bold ${
+                                active ? 'text-amber-700' : 'text-slate-400'
+                              }`}
+                            >
+                              {star}★
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex items-center justify-between text-[11px] px-1">
+                      <span className="text-slate-500">
+                        {activeDisplayStar > 0 ? (
+                          <strong className="text-amber-700">
+                            Selected: {activeDisplayStar} Star{activeDisplayStar > 1 ? 's' : ''} ({RATING_LABELS[activeDisplayStar]})
+                          </strong>
+                        ) : (
+                          'Tap a star (1 to 5) based on patient feedback'
+                        )}
+                      </span>
+                      {isRatedReady && (
+                        <span className="inline-flex items-center gap-1 font-bold text-emerald-700">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Saved
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Digital Signature Column */}
+              <div className="lg:col-span-7 h-full">
+                {showSavedSignaturePreview ? (
+                  <div className="h-full flex flex-col justify-between p-4 rounded-2xl bg-gradient-to-br from-slate-50 via-white to-indigo-50/40 border border-slate-200/90 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-200 flex items-center justify-center">
+                          <PenTool className="w-3.5 h-3.5" />
+                        </div>
+                        <span className="text-xs font-bold text-slate-900">Authorized Digital Signature</span>
+                      </div>
+                      {!isStatusLocked && (
+                        <button
+                          type="button"
+                          onClick={() => setResignMode(true)}
+                          className="px-2.5 py-1 rounded-xl text-[11px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 cursor-pointer"
+                        >
+                          Re-sign
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex-1 p-4 rounded-xl border border-slate-200 bg-white shadow-inner flex flex-col items-center justify-center">
+                      <img
+                        src={savedSigUrl}
+                        alt="Digital Signature"
+                        className="max-h-32 object-contain"
+                      />
+                      {(session.signed_by_name || session.signed_at) && (
+                        <p className="text-[10px] text-slate-500 font-mono mt-2 pt-2 border-t border-slate-100 w-full text-center">
+                          Signed{session.signed_by_name ? ` by ${session.signed_by_name}` : ''}
+                          {session.signed_at ? ` on ${new Date(session.signed_at).toLocaleString('en-IN')}` : ''}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                ) : isStatusLocked ? (
+                  <div className="h-full flex items-center justify-center p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-400 italic">
+                    No digital signature recorded for this session.
+                  </div>
+                ) : (
+                  <SignaturePad
+                    value={digitalSignature}
+                    onChange={(dataUrl) => {
+                      setDigitalSignature(dataUrl);
+                      if (dataUrl) setFeedbackErrorHighlight(false);
+                    }}
+                  />
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ======================================================== */}
       {/* BOTTOM ACTION BAR: EASY ACCESS TO UPDATE STATUS / CLOSE  */}
       {/* ======================================================== */}
       <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -1391,6 +1664,17 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
 
             {/* Modal Form */}
             <form onSubmit={handleSaveStatusAndPayment} className="p-6 overflow-y-auto space-y-5 text-xs">
+              <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
+                <span className="inline-flex items-center gap-1.5">
+                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                  Patient Rating: {patientRating} / 5 ({RATING_LABELS[patientRating] || ''})
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  Digital Signature Verified
+                </span>
+              </div>
+
               {/* 1. Status Selection */}
               <div className="space-y-2">
                 <label className="text-[11px] font-bold uppercase tracking-wider text-slate-700 block">
