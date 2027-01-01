@@ -15,6 +15,7 @@ use App\Models\InventoryStockLog;
 use App\Models\MasterAppointment;
 use App\Models\Payout;
 use App\Models\ProductSale;
+use App\Models\Refund;
 use App\Models\SalesMember;
 use App\Models\Service;
 use App\Models\Staff;
@@ -247,8 +248,10 @@ class SuperAdminDashboardController extends Controller
         $aptPaymentsToday = (float) (\App\Models\AppointmentPayment::whereDate('payment_date', $today)->sum('amount') ?? 0);
         $sessionPaidTotal = (float) (AppointmentSession::whereNotNull('payment_amount')->sum('payment_amount') ?? 0);
         $sessionPaidToday = (float) (AppointmentSession::whereDate('payment_date', $today)->whereNotNull('payment_amount')->sum('payment_amount') ?? 0);
-        $totalCollectionsReceived = round($aptPaymentsTotal > 0 ? $aptPaymentsTotal : $sessionPaidTotal, 2);
-        $todayCollectionsReceived = round($aptPaymentsToday > 0 ? $aptPaymentsToday : $sessionPaidToday, 2);
+        $totalRefundsAmount = round((float) (Refund::sum('refund_amount') ?? 0), 2);
+        $todayRefundsAmount = round((float) (Refund::whereDate('refund_date', $today)->sum('refund_amount') ?? 0), 2);
+        $totalCollectionsReceived = round(max(0.0, ($aptPaymentsTotal > 0 ? $aptPaymentsTotal : $sessionPaidTotal) - $totalRefundsAmount), 2);
+        $todayCollectionsReceived = round(max(0.0, ($aptPaymentsToday > 0 ? $aptPaymentsToday : $sessionPaidToday) - $todayRefundsAmount), 2);
 
         $totalStaffCommission = (float) (Payout::where('payout_type', Payout::TYPE_STAFF)->sum('total_amount') ?? 0);
         $todayStaffCommission = (float) (Payout::where('payout_type', Payout::TYPE_STAFF)->whereDate('payout_date', $today)->whereIn('status', [Payout::STATUS_COMPLETED, Payout::STATUS_PARTIAL])->sum('paid_amount') ?? 0);
@@ -438,6 +441,8 @@ class SuperAdminDashboardController extends Controller
                 'today_booked_value' => $todayBookedValue,
                 'total_collections_received' => $totalCollectionsReceived,
                 'today_collections_received' => $todayCollectionsReceived,
+                'total_refunds_amount' => $totalRefundsAmount,
+                'today_refunds_amount' => $todayRefundsAmount,
                 'total_staff_commission' => $totalStaffCommission,
                 'today_staff_commission' => $todayStaffCommission,
                 'total_staff_business_volume' => $totalStaffBusinessVolume,

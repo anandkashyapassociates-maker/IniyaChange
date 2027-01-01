@@ -127,6 +127,7 @@ class ProductSaleController extends Controller
             'items.product.subCategory:id,name',
             'items.product.brand:id,name',
             'payments.admin:id,name,email',
+            'refunds.admin:id,name,email',
         ];
     }
 

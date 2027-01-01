@@ -336,6 +336,33 @@ class AdminDashboardController extends Controller
             }
         }
 
+        // 5. Subtract issued Refunds so dashboard collections reflect Net Collections
+        $refundQuery = DB::table('refunds');
+        if ($clinicId) {
+            $refundQuery->where('clinic_id', $clinicId);
+        }
+        if ($startDate && $endDate) {
+            $refundQuery->whereBetween('refund_date', [$startDate, $endDate]);
+        }
+        foreach ($refundQuery->get(['refund_amount', 'refund_date', 'refund_mode']) as $rf) {
+            $rAmt = (float) ($rf->refund_amount ?? 0);
+            if ($rAmt <= 0) {
+                continue;
+            }
+            $total = max(0.0, $total - $rAmt);
+            $dateKey = $this->extractDateKey($rf->refund_date);
+            if ($dateKey === $todayStr) {
+                $today = max(0.0, $today - $rAmt);
+            }
+            if ($dateKey) {
+                $byDate[$dateKey] = max(0.0, ($byDate[$dateKey] ?? 0.0) - $rAmt);
+            }
+            $bucket = $this->normalizePaymentMode($rf->refund_mode);
+            if (isset($modes[$bucket])) {
+                $modes[$bucket] = max(0.0, $modes[$bucket] - $rAmt);
+            }
+        }
+
         foreach ($modes as $key => $val) {
             $modes[$key] = round($val, 2);
         }

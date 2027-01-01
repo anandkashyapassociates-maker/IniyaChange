@@ -32,6 +32,7 @@ import {
   Stethoscope,
   ShoppingBag,
   Percent,
+  RotateCcw,
 } from 'lucide-react';
 import { useSuperAdminAuth } from '../auth/SuperAdminAuthContext';
 import ToastNotifications from '../../components/ToastNotifications';
@@ -964,6 +965,22 @@ export default function SuperAdminLayout() {
                   >
                     <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
                     <span>Retail Reports</span>
+                  </NavLink>
+
+                  <NavLink
+                    to="/superadmin/reports/refunds"
+                    end
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={({ isActive }) =>
+                      `flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
+                        isActive
+                          ? 'bg-rose-600/20 text-rose-300 font-medium border border-rose-500/30'
+                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/50'
+                      }`
+                    }
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                    <span>Refund Reports</span>
                   </NavLink>
 
                   <NavLink

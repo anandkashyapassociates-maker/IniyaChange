@@ -9,7 +9,9 @@ import {
   IndianRupee,
   History,
   Plus,
+  RotateCcw,
 } from 'lucide-react';
+import IssueRefundModal from '../../../components/admin/IssueRefundModal';
 import DataTable from '../../../components/DataTable';
 import ProductSaleReceiptModal from '../../../components/admin/ProductSaleReceiptModal';
 import ProductSaleCollectDueModal from '../../../components/admin/ProductSaleCollectDueModal';
@@ -42,6 +44,10 @@ export default function SellingProductBillingHistoryPage() {
 
   // Modals
   const [receiptModal, setReceiptModal] = useState({
+    isOpen: false,
+    sale: null,
+  });
+  const [refundModal, setRefundModal] = useState({
     isOpen: false,
     sale: null,
   });
@@ -261,6 +267,16 @@ export default function SellingProductBillingHistoryPage() {
                 <span>Receipt</span>
               </button>
             )}
+            {paidAmt - Number(s.total_refunded || 0) > 0.01 && (
+              <button
+                type="button"
+                onClick={() => setRefundModal({ isOpen: true, sale: s })}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Refund</span>
+              </button>
+            )}
           </div>
         );
       },
@@ -433,6 +449,15 @@ export default function SellingProductBillingHistoryPage() {
           }}
         />
       )}
+
+      {/* Standard Retail Refund Modal */}
+      <IssueRefundModal
+        isOpen={refundModal.isOpen}
+        onClose={() => setRefundModal({ isOpen: false, sale: null })}
+        mode="retail_product"
+        record={refundModal.sale}
+        onSuccess={() => fetchSalesHistory()}
+      />
     </div>
   );
 }

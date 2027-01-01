@@ -34,6 +34,7 @@ import {
   History,
   BarChart3,
   Percent,
+  RotateCcw,
 } from 'lucide-react';
 
 import { getImageUrl } from '../utils/imageUrl';
@@ -678,6 +679,22 @@ export default function Sidebar({
                       >
                         <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
                         <span className="truncate">Retail Reports</span>
+                      </NavLink>
+
+                      <NavLink
+                        to="/admin/reports/refunds"
+                        end
+                        onClick={onClose}
+                        className={({ isActive }) =>
+                          `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
+                            isActive
+                              ? 'bg-gradient-to-r from-rose-600 to-red-600 text-white shadow-xs font-semibold'
+                              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                          }`
+                        }
+                      >
+                        <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">Refund Reports</span>
                       </NavLink>
 
                       <NavLink
