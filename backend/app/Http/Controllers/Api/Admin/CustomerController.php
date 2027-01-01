@@ -9,6 +9,7 @@ use App\Models\Customer;
 use App\Models\MasterAppointment;
 use App\Models\ProductSale;
 use App\Models\Staff;
+use App\Support\StaffPermissionCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -18,14 +19,18 @@ use Illuminate\Validation\Rule;
 class CustomerController extends Controller
 {
     /**
-     * Enforce that staff cannot access the patient directory.
+     * Enforce Staff permission for patient directory actions (Admins always pass).
      */
-    protected function ensureNotStaff(Request $request): ?JsonResponse
+    protected function ensureNotStaff(Request $request, string $permission = 'patients.view'): ?JsonResponse
     {
         $user = $request->user();
-        if ($user instanceof Staff || (isset($user->role) && $user->role === 'staff')) {
+        if ($user instanceof Staff) {
+            if ($user->hasPermission($permission)) {
+                return null;
+            }
+
             return response()->json([
-                'message' => 'Staff members are not authorized to access patient directory.',
+                'message' => 'You do not have permission to perform this patient directory action.',
             ], 403);
         }
 
@@ -77,7 +82,7 @@ class CustomerController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
-        if ($restricted = $this->ensureNotStaff($request)) {
+        if ($restricted = $this->ensureNotStaff($request, 'patients.create')) {
             return $restricted;
         }
 
@@ -119,7 +124,7 @@ class CustomerController extends Controller
         }
 
         $customer = Customer::create([
-            'admin_id' => $admin->id,
+            'admin_id' => StaffPermissionCatalog::resolveAdminForeignId($admin),
             'name' => $validated['name'],
             'mobile' => $validated['mobile'],
             'email' => $validated['email'] ?? null,
@@ -131,10 +136,10 @@ class CustomerController extends Controller
         ]);
 
         AdminActivityLog::record(
-            'admin',
+            StaffPermissionCatalog::actorType($admin),
             $admin->id,
             'customer_created',
-            "Admin '{$admin->name}' created customer '{$customer->name}' (ID: {$customer->id}).",
+            "'{$admin->name}' created customer '{$customer->name}' (ID: {$customer->id}).",
             $request
         );
 
@@ -165,7 +170,7 @@ class CustomerController extends Controller
      */
     public function accountDetails(Request $request, int $id): JsonResponse
     {
-        if ($restricted = $this->ensureNotStaff($request)) {
+        if ($restricted = $this->ensureNotStaff($request, 'patients.account_view')) {
             return $restricted;
         }
 
@@ -437,7 +442,7 @@ class CustomerController extends Controller
      */
     public function update(Request $request, int $id): JsonResponse
     {
-        if ($restricted = $this->ensureNotStaff($request)) {
+        if ($restricted = $this->ensureNotStaff($request, 'patients.edit')) {
             return $restricted;
         }
 
@@ -447,9 +452,14 @@ class CustomerController extends Controller
         $creator = $customer->admin ?: ($customer->admin_id ? Admin::find($customer->admin_id) : null);
         $isSameClinic = $admin->clinic_id && $creator && $creator->clinic_id && (int) $admin->clinic_id === (int) $creator->clinic_id;
 
-        if ($customer->admin_id && (int) $customer->admin_id !== (int) $admin->id && ! $isSameClinic) {
+        if (! ($admin instanceof Staff) && $customer->admin_id && (int) $customer->admin_id !== (int) $admin->id && ! $isSameClinic) {
             return response()->json([
                 'message' => 'Unauthorized. You can only edit customers registered by you or your clinic.',
+            ], 403);
+        }
+        if ($admin instanceof Staff && $customer->admin_id && $creator && $creator->clinic_id && $admin->clinic_id && (int) $admin->clinic_id !== (int) $creator->clinic_id) {
+            return response()->json([
+                'message' => 'Unauthorized. You can only edit customers in your clinic.',
             ], 403);
         }
 
@@ -515,10 +525,10 @@ class CustomerController extends Controller
 
         $admin = $request->user();
         AdminActivityLog::record(
-            'admin',
+            StaffPermissionCatalog::actorType($admin),
             $admin->id,
             'customer_updated',
-            "Admin '{$admin->name}' updated customer '{$customer->name}' (ID: {$customer->id}).",
+            "'{$admin->name}' updated customer '{$customer->name}' (ID: {$customer->id}).",
             $request
         );
 
@@ -533,7 +543,7 @@ class CustomerController extends Controller
      */
     public function destroy(Request $request, int $id): JsonResponse
     {
-        if ($restricted = $this->ensureNotStaff($request)) {
+        if ($restricted = $this->ensureNotStaff($request, 'patients.delete')) {
             return $restricted;
         }
 
@@ -543,9 +553,14 @@ class CustomerController extends Controller
         $creator = $customer->admin ?: ($customer->admin_id ? Admin::find($customer->admin_id) : null);
         $isSameClinic = $admin->clinic_id && $creator && $creator->clinic_id && (int) $admin->clinic_id === (int) $creator->clinic_id;
 
-        if ($customer->admin_id && (int) $customer->admin_id !== (int) $admin->id && ! $isSameClinic) {
+        if (! ($admin instanceof Staff) && $customer->admin_id && (int) $customer->admin_id !== (int) $admin->id && ! $isSameClinic) {
             return response()->json([
                 'message' => 'Unauthorized. You can only delete customers registered by you or your clinic.',
+            ], 403);
+        }
+        if ($admin instanceof Staff && $customer->admin_id && $creator && $creator->clinic_id && $admin->clinic_id && (int) $admin->clinic_id !== (int) $creator->clinic_id) {
+            return response()->json([
+                'message' => 'Unauthorized. You can only delete customers in your clinic.',
             ], 403);
         }
 
@@ -559,10 +574,10 @@ class CustomerController extends Controller
 
         $admin = $request->user();
         AdminActivityLog::record(
-            'admin',
+            StaffPermissionCatalog::actorType($admin),
             $admin->id,
             'customer_deleted',
-            "Admin '{$admin->name}' deleted customer '{$customerName}' (ID: {$id}).",
+            "'{$admin->name}' deleted customer '{$customerName}' (ID: {$id}).",
             $request
         );
 

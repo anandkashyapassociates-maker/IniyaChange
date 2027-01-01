@@ -8,6 +8,7 @@ use App\Models\Clinic;
 use App\Models\Customer;
 use App\Models\OpenBooking;
 use App\Models\Staff;
+use App\Support\StaffPermissionCatalog;
 use App\Models\SystemSetting;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -247,7 +248,7 @@ class OpenBookingController extends Controller
                 'receipt_number' => $numbers['receipt_number'],
                 'clinic_id' => $clinicId,
                 'customer_id' => (int) $validated['customer_id'],
-                'admin_id' => $user?->id,
+                'admin_id' => StaffPermissionCatalog::resolveAdminForeignId($user),
                 'package_name' => trim($validated['package_name']),
                 'booking_date' => $bookingDate,
                 'package_amount' => $packageAmount,
@@ -268,10 +269,10 @@ class OpenBookingController extends Controller
 
         if ($user) {
             AdminActivityLog::record(
-                'admin',
+                StaffPermissionCatalog::actorType($user),
                 $user->id,
                 'open_booking_created',
-                "Admin '{$user->name}' created Open Booking #{$openBooking->open_booking_number} ({$openBooking->package_name}) with Advance Paid ₹" . number_format($paidAmount, 2) . ".",
+                "'{$user->name}' created Open Booking #{$openBooking->open_booking_number} ({$openBooking->package_name}) with Advance Paid ₹" . number_format($paidAmount, 2) . ".",
                 $request
             );
         }
@@ -343,16 +344,16 @@ class OpenBookingController extends Controller
         $openBooking->refunded_at = Carbon::now();
         $openBooking->refund_note = ! empty(trim((string) ($validated['refund_note'] ?? '')))
             ? trim((string) $validated['refund_note'])
-            : 'Refunded by Admin';
-        $openBooking->refunded_by_admin_id = $user?->id;
+            : 'Refunded';
+        $openBooking->refunded_by_admin_id = StaffPermissionCatalog::resolveAdminForeignId($user);
         $openBooking->save();
 
         if ($user) {
             AdminActivityLog::record(
-                'admin',
+                StaffPermissionCatalog::actorType($user),
                 $user->id,
                 'open_booking_refunded',
-                "Admin '{$user->name}' refunded Open Booking #{$openBooking->open_booking_number} (Advance ₹" . number_format((float) $openBooking->paid_amount, 2) . ").",
+                "'{$user->name}' refunded Open Booking #{$openBooking->open_booking_number} (Advance ₹" . number_format((float) $openBooking->paid_amount, 2) . ").",
                 $request
             );
         }
@@ -378,10 +379,10 @@ class OpenBookingController extends Controller
 
         if ($user) {
             AdminActivityLog::record(
-                'admin',
+                StaffPermissionCatalog::actorType($user),
                 $user->id,
                 'open_booking_deleted',
-                "Admin '{$user->name}' deleted Open Booking #{$num}.",
+                "'{$user->name}' deleted Open Booking #{$num}.",
                 $request
             );
         }

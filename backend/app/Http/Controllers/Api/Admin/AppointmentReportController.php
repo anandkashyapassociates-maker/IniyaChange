@@ -23,9 +23,8 @@ class AppointmentReportController extends Controller
      */
     public function appointmentsReport(Request $request): JsonResponse
     {
-        // Enforce staff isolation: Staff role cannot view clinic-wide master appointment reports
         $user = $request->user();
-        if ($user instanceof Staff || (isset($user->role) && $user->role === 'staff')) {
+        if ($user instanceof Staff && ! $user->hasPermission('reports.appointments.view')) {
             return response()->json([
                 'success' => false,
                 'message' => 'Staff members are not authorized to view clinic-wide appointment reports.',
@@ -313,9 +312,8 @@ class AppointmentReportController extends Controller
      */
     public function sessionsReport(Request $request): JsonResponse
     {
-        // Enforce staff isolation: Staff role cannot view clinic-wide session reports
         $user = $request->user();
-        if ($user instanceof Staff || (isset($user->role) && $user->role === 'staff')) {
+        if ($user instanceof Staff && ! $user->hasPermission('reports.services.view')) {
             return response()->json([
                 'success' => false,
                 'message' => 'Staff members are not authorized to view clinic-wide session reports.',
@@ -637,15 +635,15 @@ class AppointmentReportController extends Controller
     public function packagesReport(Request $request): JsonResponse
     {
         $user = $request->user();
-        if ($user instanceof Staff || (isset($user->role) && $user->role === 'staff')) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Staff members are not authorized to view package reports.',
-            ], 403);
-        }
-
         $bookingTypeMode = strtolower((string) $request->input('booking_type', 'package'));
         $isCounsellingMode = $bookingTypeMode === 'counselling';
+        $neededPerm = $isCounsellingMode ? 'reports.counselling.view' : 'reports.packages.view';
+        if ($user instanceof Staff && ! $user->hasPermission($neededPerm)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Staff members are not authorized to view this report.',
+            ], 403);
+        }
 
         $filterQuery = MasterAppointment::query()->where(function ($q) use ($isCounsellingMode) {
             if ($isCounsellingMode) {
@@ -991,7 +989,7 @@ class AppointmentReportController extends Controller
     public function packageReceipt(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
-        if ($user instanceof Staff || (isset($user->role) && $user->role === 'staff')) {
+        if ($user instanceof Staff && ! $user->hasAnyPermission(['reports.packages.view', 'reports.counselling.view', 'reports.appointments.view', 'reports.services.view'])) {
             return response()->json([
                 'success' => false,
                 'message' => 'Staff members are not authorized to view clinic-wide report invoices.',
@@ -1035,7 +1033,7 @@ class AppointmentReportController extends Controller
     public function categoriesReport(Request $request): JsonResponse
     {
         $user = $request->user();
-        if ($user instanceof Staff || (isset($user->role) && $user->role === 'staff')) {
+        if ($user instanceof Staff && ! $user->hasPermission('reports.categories.view')) {
             return response()->json([
                 'success' => false,
                 'message' => 'Staff members are not authorized to view category reports.',

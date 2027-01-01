@@ -7,6 +7,7 @@ use App\Models\AppointmentSession;
 use App\Models\MasterAppointment;
 use App\Models\Staff;
 use App\Models\StaffCommission;
+use App\Support\StaffPermissionCatalog;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -173,13 +174,29 @@ class StaffAppointmentController extends Controller
      *
      * @param  array<int, string|callable>  $with
      */
-    private function resolveTargetSession(Request $request, string|int $id, array $with = []): ?AppointmentSession
+    private function resolveTargetSession(Request $request, string|int $id, array $with = [], bool $requireWrite = false): ?AppointmentSession
     {
         $user = $request->user();
         $isAdmin = $user instanceof \App\Models\Admin;
+        $hasClinicViewPerm = $user instanceof Staff && $user->hasAnyPermission([
+            'packages.appointments_list.view',
+            'packages.appointments_list.manage_status',
+            'packages.directory.view',
+            'service_execution.view',
+            'service_execution.execute',
+        ]);
+        $hasClinicManagePerm = $user instanceof Staff && $user->hasAnyPermission([
+            'packages.appointments_list.manage_status',
+            'service_execution.execute',
+        ]);
+        $allowClinicScope = $isAdmin || ($requireWrite ? $hasClinicManagePerm : $hasClinicViewPerm);
 
-        $baseQuery = fn () => $isAdmin
-            ? AppointmentSession::whereHas('masterAppointment', fn ($mq) => $mq->where('clinic_id', $user->clinic_id))
+        $baseQuery = fn () => $allowClinicScope
+            ? AppointmentSession::whereHas('masterAppointment', function ($mq) use ($user) {
+                if ($user && ! empty($user->clinic_id)) {
+                    $mq->where('clinic_id', $user->clinic_id);
+                }
+            })
             : AppointmentSession::forStaff($user->id);
 
         $session = $baseQuery()->with($with)->where('id', $id)->first();
@@ -293,14 +310,16 @@ class StaffAppointmentController extends Controller
     public function syncExecutionStaff(Request $request, string|int $id): JsonResponse
     {
         $user = $request->user();
-        if (! ($user instanceof \App\Models\Admin)) {
+        $canManageExecStaff = ($user instanceof \App\Models\Admin)
+            || ($user instanceof Staff && $user->hasAnyPermission(['packages.appointments_list.manage_status', 'service_execution.execute']));
+        if (! $canManageExecStaff) {
             return response()->json([
                 'success' => false,
-                'message' => 'Only clinic administrators can assign execution staff commissions.',
+                'message' => 'Only clinic administrators or permitted staff can assign execution staff commissions.',
             ], 403);
         }
 
-        $session = $this->resolveTargetSession($request, $id, ['service:id,slots,execution_commission', 'masterAppointment:id,clinic_id']);
+        $session = $this->resolveTargetSession($request, $id, ['service:id,slots,execution_commission', 'masterAppointment:id,clinic_id'], true);
         if (! $session) {
             return response()->json([
                 'success' => false,
@@ -312,22 +331,39 @@ class StaffAppointmentController extends Controller
             'staff_ids' => ['present', 'array'],
             'staff_ids.*' => ['integer', 'distinct', 'exists:staff,id'],
             'quantity_used' => ['nullable', 'integer', 'min:1'],
+            'patient_rating' => ['nullable', 'integer', 'min:1', 'max:5'],
         ]);
 
         $qtyUsed = isset($validated['quantity_used'])
             ? max(1, (int) $validated['quantity_used'])
             : max(1, (int) ($session->quantity_used ?: 1));
 
-        // Keep quantity_used adjusted on session when pending/in_progress if explicitly sent
-        if (isset($validated['quantity_used']) && ! in_array($session->status, [AppointmentSession::STATUS_COMPLETED, AppointmentSession::STATUS_CANCELLED], true)) {
-            $slotsPerUnit = max(1, (int) ($session->service?->slots ?? 1));
-            $updateFields = $slotsPerUnit > 1
-                ? ['slots_used' => $qtyUsed]
-                : ['quantity_used' => $qtyUsed, 'slots_used' => $qtyUsed];
-            $session->update($updateFields);
+        $ratingOverride = isset($validated['patient_rating']) ? (int) $validated['patient_rating'] : null;
+
+        // Keep quantity_used / patient_rating synced on session when pending/in_progress if explicitly sent
+        if (! in_array($session->status, [AppointmentSession::STATUS_COMPLETED, AppointmentSession::STATUS_CANCELLED], true)) {
+            $updateFields = [];
+            if (isset($validated['quantity_used'])) {
+                $slotsPerUnit = max(1, (int) ($session->service?->slots ?? 1));
+                $updateFields = $slotsPerUnit > 1
+                    ? ['slots_used' => $qtyUsed]
+                    : ['quantity_used' => $qtyUsed, 'slots_used' => $qtyUsed];
+            }
+            if ($ratingOverride !== null) {
+                $updateFields['patient_rating'] = $ratingOverride;
+            }
+            if (! empty($updateFields)) {
+                $session->update($updateFields);
+            }
         }
 
-        $rows = StaffCommission::syncForSession($session, $validated['staff_ids'], $qtyUsed, $user->id);
+        $rows = StaffCommission::syncForSession(
+            $session,
+            $validated['staff_ids'],
+            $qtyUsed,
+            StaffPermissionCatalog::resolveAdminForeignId($user),
+            $ratingOverride
+        );
 
         return response()->json([
             'success' => true,
@@ -350,7 +386,7 @@ class StaffAppointmentController extends Controller
             ], 403);
         }
 
-        $session = $this->resolveTargetSession($request, $id);
+        $session = $this->resolveTargetSession($request, $id, [], true);
 
         if (! $session) {
             return response()->json([
@@ -411,25 +447,25 @@ class StaffAppointmentController extends Controller
             'no_commission' => ['nullable', 'boolean'],
             'commission_qty' => ['nullable', 'integer', 'min:1'],
             'patient_rating' => ['nullable', 'integer', 'min:1', 'max:5'],
+            'patient_feedback' => ['nullable', 'string', 'max:2000'],
+            'in_result' => ['nullable', 'string', 'max:2000'],
+            'total_in_measurement' => ['nullable', 'string', 'max:255'],
+            'in_treaty' => ['nullable', 'array'],
+            'in_treaty.*.detail' => ['required_with:in_treaty', 'string', 'max:255'],
+            'in_treaty.*.qty' => ['nullable', 'numeric', 'min:0'],
+            'out_result' => ['nullable', 'string', 'max:2000'],
+            'total_out_measurement' => ['nullable', 'string', 'max:255'],
+            'out_treaty' => ['nullable', 'array'],
+            'out_treaty.*.detail' => ['required_with:out_treaty', 'string', 'max:255'],
+            'out_treaty.*.qty' => ['nullable', 'numeric', 'min:0'],
             'digital_signature' => ['nullable', 'string'],
             'signed_by_name' => ['nullable', 'string', 'max:150'],
         ]);
 
         $effectiveRating = $validated['patient_rating'] ?? $session->patient_rating;
-        if (empty($effectiveRating)) {
-            return response()->json([
-                'message' => 'Please ask the patient and select a 1 to 5 Star Rating before updating status.',
-            ], 422);
-        }
-
         $incomingSignature = trim((string) ($validated['digital_signature'] ?? ''));
-        if ($incomingSignature === '' && empty($session->digital_signature)) {
-            return response()->json([
-                'message' => 'Please add a digital signature before updating status.',
-            ], 422);
-        }
 
-        if ($isAdmin && $validated['status'] === AppointmentSession::STATUS_COMPLETED) {
+        if (($isAdmin || ($user instanceof Staff && $user->hasAnyPermission(['packages.appointments_list.manage_status', 'service_execution.execute']))) && $validated['status'] === AppointmentSession::STATUS_COMPLETED) {
             $master = $session->masterAppointment;
             $counsellingFee = (float) ($session->consultation_fee ?? $master?->appointment_fees ?? 0);
             if ($master && $master->booking_type === 'counselling' && $counsellingFee > 0) {
@@ -485,8 +521,39 @@ class StaffAppointmentController extends Controller
         $updateData = [
             'status' => $validated['status'],
             'slot_number' => $targetSlot,
-            'patient_rating' => (int) $effectiveRating,
         ];
+        if (! empty($effectiveRating)) {
+            $updateData['patient_rating'] = (int) $effectiveRating;
+        }
+
+        if (array_key_exists('patient_feedback', $validated)) {
+            $updateData['patient_feedback'] = $validated['patient_feedback'] !== null
+                ? trim((string) $validated['patient_feedback'])
+                : null;
+        }
+        foreach (['in_result', 'total_in_measurement', 'out_result', 'total_out_measurement'] as $textCol) {
+            if (array_key_exists($textCol, $validated)) {
+                $updateData[$textCol] = $validated[$textCol] !== null
+                    ? trim((string) $validated[$textCol])
+                    : null;
+            }
+        }
+        foreach (['in_treaty', 'out_treaty'] as $jsonCol) {
+            if (array_key_exists($jsonCol, $validated)) {
+                $items = [];
+                foreach ((array) ($validated[$jsonCol] ?? []) as $row) {
+                    $detail = trim((string) ($row['detail'] ?? ''));
+                    if ($detail === '') {
+                        continue;
+                    }
+                    $items[] = [
+                        'detail' => $detail,
+                        'qty' => isset($row['qty']) && $row['qty'] !== '' ? (float) $row['qty'] : 0,
+                    ];
+                }
+                $updateData[$jsonCol] = $items;
+            }
+        }
 
         if ($incomingSignature !== '' && preg_match('/^data:image\/(\w+);base64,/', $incomingSignature, $sigType)) {
             $sigRaw = substr($incomingSignature, strpos($incomingSignature, ',') + 1);
@@ -613,7 +680,7 @@ class StaffAppointmentController extends Controller
             ], 403);
         }
 
-        $session = $this->resolveTargetSession($request, $id);
+        $session = $this->resolveTargetSession($request, $id, [], true);
 
         if (! $session) {
             return response()->json([
@@ -755,7 +822,7 @@ class StaffAppointmentController extends Controller
             'quantity' => ['required', 'integer', 'min:1'],
         ]);
 
-        $session = $this->resolveTargetSession($request, $id);
+        $session = $this->resolveTargetSession($request, $id, [], true);
 
         if (! $session) {
             return response()->json(['message' => 'Appointment session not found or not assigned to you.'], 404);
@@ -792,7 +859,7 @@ class StaffAppointmentController extends Controller
 
         \App\Models\InventoryStockLog::create([
             'product_id' => $product->id,
-            'admin_id' => $product->created_by_admin_id ?? ($isAdmin ? $user->id : ($user->admin_id ?? 1)),
+            'admin_id' => StaffPermissionCatalog::resolveRequiredAdminForeignId($user, $product->created_by_admin_id),
             'clinic_id' => $product->clinic_id,
             'type' => 'out',
             'quantity' => $qty,
@@ -833,7 +900,7 @@ class StaffAppointmentController extends Controller
             return response()->json(['message' => 'Access restricted to staff or admin members only.'], 403);
         }
 
-        $session = $this->resolveTargetSession($request, $id);
+        $session = $this->resolveTargetSession($request, $id, [], true);
 
         if (! $session) {
             return response()->json(['message' => 'Appointment session not found or not assigned to you.'], 404);
@@ -863,7 +930,7 @@ class StaffAppointmentController extends Controller
 
                 \App\Models\InventoryStockLog::create([
                     'product_id' => $product->id,
-                    'admin_id' => $product->created_by_admin_id ?? ($isAdmin ? $user->id : ($user->admin_id ?? 1)),
+                    'admin_id' => StaffPermissionCatalog::resolveRequiredAdminForeignId($user, $product->created_by_admin_id),
                     'clinic_id' => $product->clinic_id,
                     'type' => 'in',
                     'quantity' => $restoreQty,
@@ -916,6 +983,9 @@ class StaffAppointmentController extends Controller
                 ], 403);
             }
         } else {
+            $hasPermittedClinicView = ($user instanceof Staff)
+                && $user->hasAnyPermission(['packages.appointments_list.view', 'packages.appointments_list.manage_status', 'packages.directory.view', 'counselling.view', 'service_execution.view', 'service_execution.execute'])
+                && (empty($user->clinic_id) || (int) $master->clinic_id === (int) $user->clinic_id);
             $staffId = (int) $user->id;
             $hasSessionAccess = $master->sessions->contains(function ($s) use ($staffId) {
                 return (int) ($s->executed_by_staff_id ?: 0) === $staffId || (int) ($s->staff_id ?: 0) === $staffId;
@@ -929,7 +999,7 @@ class StaffAppointmentController extends Controller
                 );
             });
 
-            if (! $hasSessionAccess && ! $hasPackagePartnerAccess && ! $hasPaymentPartnerAccess) {
+            if (! $hasPermittedClinicView && ! $hasSessionAccess && ! $hasPackagePartnerAccess && ! $hasPaymentPartnerAccess) {
                 return response()->json([
                     'message' => 'Unauthorized: You do not have access to this package invoice.',
                 ], 403);

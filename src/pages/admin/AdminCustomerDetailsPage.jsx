@@ -146,11 +146,13 @@ export default function AdminCustomerDetailsPage({ role = 'admin' }) {
   const activeService = isSuperAdmin ? superAdminService : adminService;
   const directoryPath = isSuperAdmin ? '/superadmin/customers' : '/admin/customers';
   const toast = useToast();
-  const { user } = useAdminAuth();
+  const { user, hasPermission } = useAdminAuth();
+  const canViewAccount = isSuperAdmin || hasPermission('patients.account_view');
+  const canEditPatientPerm = isSuperAdmin || hasPermission('patients.edit');
 
   const [data, setData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('payments'); // 'payments' | 'packages' | 'personal'
+  const [activeTab, setActiveTab] = useState(() => (canViewAccount ? 'payments' : 'personal')); // 'payments' | 'packages' | 'personal'
   const [paymentFilter, setPaymentFilter] = useState('all'); // 'all' | 'appointment' | 'product_sale'
   const [paymentSearch, setPaymentSearch] = useState('');
   const [packageFilter, setPackageFilter] = useState('all'); // 'all' | 'appointment' | 'counselling' | 'retail'
@@ -159,14 +161,26 @@ export default function AdminCustomerDetailsPage({ role = 'admin' }) {
   const fetchAccount = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await activeService.getCustomerAccountDetails(id);
-      setData(res);
+      if (!canViewAccount) {
+        const custRes = await activeService.getCustomer(id);
+        setData({
+          customer: custRes?.customer || custRes,
+          summary: {},
+          payments: [],
+          packages: [],
+          product_sales: [],
+        });
+        setActiveTab('personal');
+      } else {
+        const res = await activeService.getCustomerAccountDetails(id);
+        setData(res);
+      }
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to load client account details.');
     } finally {
       setIsLoading(false);
     }
-  }, [activeService, id, toast]);
+  }, [activeService, canViewAccount, id, toast]);
 
   useEffect(() => {
     fetchAccount();
@@ -218,9 +232,6 @@ export default function AdminCustomerDetailsPage({ role = 'admin' }) {
 
   const showRetailSales = packageFilter === 'all' || packageFilter === 'retail';
 
-  if (!isSuperAdmin && user && user.role === 'staff') {
-    return <Navigate to="/admin/my-appointments" replace />;
-  }
 
   if (isLoading && !data) {
     return (
@@ -258,6 +269,7 @@ export default function AdminCustomerDetailsPage({ role = 'admin' }) {
 
   const canEditCustomer =
     !isSuperAdmin &&
+    canEditPatientPerm &&
     (!customer.admin_id ||
       Number(user?.id) === Number(customer.admin_id) ||
       (user?.clinic_id &&
@@ -452,37 +464,41 @@ export default function AdminCustomerDetailsPage({ role = 'admin' }) {
       <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden">
         {/* Tab Bar */}
         <div className="flex flex-wrap items-center gap-1 px-4 sm:px-6 pt-4 border-b border-slate-200 bg-slate-50/60">
-          <button
-            type="button"
-            onClick={() => setActiveTab('payments')}
-            className={`inline-flex items-center gap-2 px-4 py-3 text-sm font-bold border-b-2 transition-all cursor-pointer ${
-              activeTab === 'payments'
-                ? 'border-blue-600 text-blue-700 bg-white rounded-t-xl'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <IndianRupee className="w-4 h-4" />
-            Payments
-            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">
-              {payments.length}
-            </span>
-          </button>
+          {canViewAccount && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('payments')}
+              className={`inline-flex items-center gap-2 px-4 py-3 text-sm font-bold border-b-2 transition-all cursor-pointer ${
+                activeTab === 'payments'
+                  ? 'border-blue-600 text-blue-700 bg-white rounded-t-xl'
+                  : 'border-transparent text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <IndianRupee className="w-4 h-4" />
+              Payments
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">
+                {payments.length}
+              </span>
+            </button>
+          )}
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('packages')}
-            className={`inline-flex items-center gap-2 px-4 py-3 text-sm font-bold border-b-2 transition-all cursor-pointer ${
-              activeTab === 'packages'
-                ? 'border-blue-600 text-blue-700 bg-white rounded-t-xl'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Package className="w-4 h-4" />
-            Packages & Services
-            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">
-              {packages.length + productSales.length}
-            </span>
-          </button>
+          {canViewAccount && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('packages')}
+              className={`inline-flex items-center gap-2 px-4 py-3 text-sm font-bold border-b-2 transition-all cursor-pointer ${
+                activeTab === 'packages'
+                  ? 'border-blue-600 text-blue-700 bg-white rounded-t-xl'
+                  : 'border-transparent text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Package className="w-4 h-4" />
+              Packages & Services
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">
+                {packages.length + productSales.length}
+              </span>
+            </button>
+          )}
 
           <button
             type="button"

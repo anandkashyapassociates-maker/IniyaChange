@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useNavigate, useLocation, useSearchParams, Link, Navigate } from 'react-router-dom';
+import { useNavigate, useLocation, useSearchParams, Link } from 'react-router-dom';
 import {
   Stethoscope,
   User,
@@ -90,7 +90,6 @@ export default function AdminCounsellingCreatePage() {
   );
 
   useEffect(() => {
-    if (isStaff) return;
     let isMounted = true;
     adminMasterAppointmentService.getOptions()
       .then((res) => {
@@ -129,11 +128,7 @@ export default function AdminCounsellingCreatePage() {
     return () => {
       isMounted = false;
     };
-  }, [isStaff, toast]);
-
-  if (isStaff) {
-    return <Navigate to="/admin/my-appointments" replace />;
-  }
+  }, [toast]);
 
   const handleSlotChange = (index, field, value) => {
     setSessions((prev) => {

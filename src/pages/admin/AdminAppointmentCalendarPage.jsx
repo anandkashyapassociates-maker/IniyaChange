@@ -161,7 +161,7 @@ export default function AdminAppointmentCalendarPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const toast = useToast();
-  const { user } = useAdminAuth();
+  const { user, hasPermission, hasAnyPermission } = useAdminAuth();
   const timelineScrollRef = useRef(null);
   const drawerContainerRef = useRef(null);
 
@@ -171,6 +171,12 @@ export default function AdminAppointmentCalendarPage() {
     Boolean(user?.is_staff) ||
     user?.role === 'Staff Practitioner' ||
     Boolean(user?.staff_code);
+
+  const canCalendarViewClinic = !isStaff || hasAnyPermission(['packages.calendar.view', 'packages.calendar.book']);
+  const canCalendarBook = !isStaff || hasPermission('packages.calendar.book');
+  const canOpenMasterPackage = !isStaff || hasPermission('packages.directory.view');
+  const canRescheduleSession = !isStaff || hasAnyPermission(['packages.directory.edit', 'packages.calendar.book']);
+  const isIsolatedStaffView = isStaff && !canCalendarViewClinic;
 
   const initialDate = useMemo(() => {
     const paramDate = searchParams.get('date');
@@ -215,7 +221,7 @@ export default function AdminAppointmentCalendarPage() {
       });
       return;
     }
-    if (ses.master_appointment_id && !isStaff) {
+    if (ses.master_appointment_id && canOpenMasterPackage) {
       navigate(`/admin/appointments/${ses.master_appointment_id}`);
     }
   };
@@ -245,7 +251,7 @@ export default function AdminAppointmentCalendarPage() {
 
   // Load options (staff, services tree)
   useEffect(() => {
-    if (!isStaff) {
+    if (canCalendarViewClinic || canCalendarBook) {
       adminMasterAppointmentService.getOptions()
         .then((res) => {
           if (res.success && res.data) {
@@ -255,7 +261,7 @@ export default function AdminAppointmentCalendarPage() {
         })
         .catch((err) => console.error(err));
     }
-  }, [isStaff]);
+  }, [canCalendarViewClinic, canCalendarBook]);
 
   // Compute start & end date range
   const dateRange = useMemo(() => {
@@ -288,7 +294,7 @@ export default function AdminAppointmentCalendarPage() {
         start_date: dateRange.start,
         end_date: dateRange.end,
       };
-      if (isStaff && user?.id) {
+      if (isIsolatedStaffView && user?.id) {
         params.staff_id = user.id;
       } else if (selectedStaffId) {
         params.staff_id = selectedStaffId;
@@ -298,7 +304,7 @@ export default function AdminAppointmentCalendarPage() {
       const res = await adminMasterAppointmentService.getCalendarSessions(params);
       if (res.success) {
         let list = res.data || [];
-        if (isStaff && user) {
+        if (isIsolatedStaffView && user) {
           list = list.filter(
             (s) =>
               (user.id && String(s.staff_id) === String(user.id)) ||
@@ -330,7 +336,7 @@ export default function AdminAppointmentCalendarPage() {
     } finally {
       setLoading(false);
     }
-  }, [dateRange, selectedStaffId, selectedStatus, isStaff, user, toast, staffList.length, searchParams]);
+  }, [dateRange, selectedStaffId, selectedStatus, isIsolatedStaffView, user, toast, staffList.length, searchParams]);
 
   useEffect(() => {
     fetchCalendarSessions();
@@ -462,7 +468,7 @@ export default function AdminAppointmentCalendarPage() {
   // Build visible staff rows
   const visibleStaffRows = useMemo(() => {
     let list = [...staffList];
-    if (isStaff && user?.id && list.length === 0) {
+    if (isIsolatedStaffView && user?.id && list.length === 0) {
       list = [{
         id: user.id,
         name: user.name || 'My Schedule',
@@ -482,7 +488,7 @@ export default function AdminAppointmentCalendarPage() {
       list.push({ id: 'unassigned', name: 'Unassigned', designation: 'Pending Staff' });
     }
     return list;
-  }, [staffList, selectedStaffId, filteredSessions, isStaff, user]);
+  }, [staffList, selectedStaffId, filteredSessions, isIsolatedStaffView, user]);
 
   // Group day sessions & time blocks per staff row
   const rowDataMap = useMemo(() => {
@@ -571,7 +577,7 @@ export default function AdminAppointmentCalendarPage() {
 
   // Empty 30-min Slot Click Handler (opens Image 3 floating popover)
   const handleEmptySlotClick = (e, staff, slot) => {
-    if (isStaff) return;
+    if (!canCalendarBook) return;
     e.stopPropagation();
     const menuWidth = 236;
     const menuHeight = 195;
@@ -638,8 +644,8 @@ export default function AdminAppointmentCalendarPage() {
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={() => navigate(isStaff ? '/admin/my-appointments' : '/admin/appointments')}
-            title={isStaff ? 'Back to My Appointments' : 'Back to Appointments Directory'}
+            onClick={() => navigate(isStaff && !hasPermission('packages.directory.view') ? '/admin/my-appointments' : '/admin/appointments')}
+            title={isStaff && !hasPermission('packages.directory.view') ? 'Back to My Appointments' : 'Back to Appointments Directory'}
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl border border-slate-200 transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -715,7 +721,7 @@ export default function AdminAppointmentCalendarPage() {
 
         {/* Right Group: Filters + Book + View Switcher */}
         <div className="flex flex-wrap items-center gap-2">
-          {!isStaff && (
+          {!isIsolatedStaffView && (
             <select
               value={selectedStaffId}
               onChange={(e) => setSelectedStaffId(e.target.value)}
@@ -742,7 +748,7 @@ export default function AdminAppointmentCalendarPage() {
             <option value="cancelled">Cancelled</option>
           </select>
 
-          {!isStaff && servicesTree.length > 0 && (
+          {!isIsolatedStaffView && servicesTree.length > 0 && (
             <select
               value={selectedCategoryId}
               onChange={(e) => setSelectedCategoryId(e.target.value)}
@@ -783,7 +789,7 @@ export default function AdminAppointmentCalendarPage() {
             ))}
           </div>
 
-          {!isStaff && (
+          {canCalendarBook && (
             <button
               type="button"
               onClick={() => navigate(`/admin/package/create?date=${currentDayStr}`)}
@@ -994,7 +1000,7 @@ export default function AdminAppointmentCalendarPage() {
                                 key={sl.totalMins}
                                 onClick={(e) => handleEmptySlotClick(e, st, sl)}
                                 style={{ width: `${SLOT_WIDTH}px` }}
-                                title={!isStaff ? `${st.name} • ${sl.label} (Click to Book / Add Service / Block)` : sl.label}
+                                title={canCalendarBook ? `${st.name} • ${sl.label} (Click to Book / Add Service / Block)` : sl.label}
                                 className={`group/cell shrink-0 h-full relative z-[1] transition-colors flex items-center justify-center ${
                                   sl.minute === 30
                                     ? 'border-r border-slate-300/75'
@@ -1002,10 +1008,10 @@ export default function AdminAppointmentCalendarPage() {
                                 } ${
                                   isPastSlot ? 'bg-slate-50/75' : 'bg-white'
                                 } ${
-                                  !isStaff ? 'hover:bg-blue-50/90 cursor-pointer' : ''
+                                  canCalendarBook ? 'hover:bg-blue-50/90 cursor-pointer' : ''
                                 }`}
                               >
-                                {!isStaff && (
+                                {canCalendarBook && (
                                   <span className="opacity-0 group-hover/cell:opacity-100 transition-opacity pointer-events-none px-1.5 py-0.5 rounded bg-blue-600 text-white text-[9px] font-bold shadow-xs whitespace-nowrap">
                                     + {sl.shortLabel}
                                   </span>
@@ -1046,7 +1052,7 @@ export default function AdminAppointmentCalendarPage() {
                                     <Ban className="w-3 h-3 text-slate-600 shrink-0" />
                                     <span className="truncate">{blk.reason || 'Blocked'}</span>
                                   </span>
-                                  {!isStaff && (
+                                  {canCalendarBook && (
                                     <button
                                       type="button"
                                       onClick={(e) => {
@@ -1144,7 +1150,7 @@ export default function AdminAppointmentCalendarPage() {
                   Total Booked: <strong className="text-slate-900">{dayStats.bookedPct.toFixed(2)}%</strong>
                 </span>
               </div>
-              {!isStaff && (
+              {canCalendarBook && (
                 <span className="text-[11px] text-slate-500">
                   Click any empty half-hour slot to <strong>Book / Add Service / Block</strong>, or click an appointment block to manage details &amp; payments.
                 </span>
@@ -1261,19 +1267,21 @@ export default function AdminAppointmentCalendarPage() {
                               <span className="inline-flex items-center gap-1"><Clock className="w-3 h-3" /> {formatTime12h(ses.session_time)}</span>
                               <span className="inline-flex items-center gap-1"><User className="w-3 h-3" /> {ses.executed_by?.name || ses.staff?.name || 'Unassigned'}</span>
                             </div>
-                            {!isStaff && (
+                            {(canOpenMasterPackage || (canRescheduleSession && ses.status === 'pending')) && (
                               <div className="pt-1.5 flex items-center justify-between text-[11px] border-t border-black/5">
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    navigate(`/admin/appointments/${ses.master_appointment_id}`);
-                                  }}
-                                  className="text-blue-600 font-semibold hover:underline inline-flex items-center gap-1 cursor-pointer"
-                                >
-                                  <Eye className="w-3 h-3" /> Open Master
-                                </button>
-                                {ses.status === 'pending' && (
+                                {canOpenMasterPackage && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      navigate(`/admin/appointments/${ses.master_appointment_id}`);
+                                    }}
+                                    className="text-blue-600 font-semibold hover:underline inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Eye className="w-3 h-3" /> Open Master
+                                  </button>
+                                )}
+                                {canRescheduleSession && ses.status === 'pending' && (
                                   <button
                                     type="button"
                                     onClick={(e) => {
@@ -1306,7 +1314,7 @@ export default function AdminAppointmentCalendarPage() {
             session={selectedSession}
             staffList={staffList}
             servicesTree={servicesTree}
-            isStaff={isStaff}
+            isStaff={!canCalendarBook}
             onClose={() => setSelectedSession(null)}
             onRefresh={fetchCalendarSessions}
             onSelectSession={(row) => setSelectedSession(row)}
@@ -1315,7 +1323,7 @@ export default function AdminAppointmentCalendarPage() {
       )}
 
       {/* EMPTY SLOT FLOATING CONTEXT MENU (Image 3) */}
-      {slotMenu && !isStaff && (
+      {slotMenu && canCalendarBook && (
         <div
           onClick={(e) => e.stopPropagation()}
           style={{ left: `${slotMenu.x}px`, top: `${slotMenu.y}px` }}
@@ -1446,7 +1454,7 @@ export default function AdminAppointmentCalendarPage() {
       />
 
       {/* RESCHEDULE MODAL (Used from Week View) */}
-      {!isStaff && (
+      {canRescheduleSession && (
         <SessionRescheduleModal
           isOpen={Boolean(rescheduleSession)}
           onClose={() => setRescheduleSession(null)}

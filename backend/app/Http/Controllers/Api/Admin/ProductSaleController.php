@@ -14,6 +14,7 @@ use App\Models\ProductSaleItem;
 use App\Models\ProductSalePayment;
 use App\Models\SalesMember;
 use App\Models\Staff;
+use App\Support\StaffPermissionCatalog;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -421,7 +422,7 @@ class ProductSaleController extends Controller
                 'receipt_number' => $numbers['receipt_number'],
                 'clinic_id' => $clinicId,
                 'customer_id' => $customer->id,
-                'admin_id' => $admin?->id,
+                'admin_id' => StaffPermissionCatalog::resolveAdminForeignId($admin),
                 'sales_member_id' => $validated['sales_member_id'] ?? $firstSalesTeamId,
                 'sales_partner_commissions' => ! empty($salesPartnerCommissions) ? $salesPartnerCommissions : null,
                 'sale_date' => $saleDate,
@@ -440,7 +441,7 @@ class ProductSaleController extends Controller
                 ProductSalePayment::create([
                     'receipt_number' => ProductSalePayment::generateReceiptNumber($saleDate),
                     'product_sale_id' => $sale->id,
-                    'admin_id' => $admin?->id,
+                    'admin_id' => StaffPermissionCatalog::resolveAdminForeignId($admin),
                     'amount' => $paidAmount,
                     'discount_amount' => 0,
                     'payment_date' => $saleDate,
@@ -496,14 +497,14 @@ class ProductSaleController extends Controller
                     'quantity' => $newQty,
                     'last_issued_quantity' => $qty,
                     'last_issued_at' => $logTimestamp,
-                    'last_issued_by' => $admin?->id,
+                    'last_issued_by' => StaffPermissionCatalog::resolveAdminForeignId($admin),
                     'is_used' => true,
                 ]);
 
                 InventoryStockLog::create([
                     'product_id' => $product->id,
                     'vendor_id' => null,
-                    'admin_id' => $admin?->id,
+                    'admin_id' => StaffPermissionCatalog::resolveRequiredAdminForeignId($admin, $product->created_by_admin_id),
                     'product_sale_id' => $sale->id,
                     'customer_id' => $customer->id,
                     'quantity' => -$qty,
@@ -522,10 +523,10 @@ class ProductSaleController extends Controller
         });
 
         AdminActivityLog::record(
-            'admin',
+            StaffPermissionCatalog::actorType($admin),
             $admin->id,
             'selling_product_sold',
-            "Admin '{$admin->name}' sold products to patient '{$customer->name}' (Receipt: {$sale->receipt_number}, Total: ₹" . number_format((float) $sale->total_amount, 2) . "). Stock auto-deducted.",
+            "'{$admin->name}' sold products to patient '{$customer->name}' (Receipt: {$sale->receipt_number}, Total: ₹" . number_format((float) $sale->total_amount, 2) . "). Stock auto-deducted.",
             $request
         );
 
@@ -667,7 +668,7 @@ class ProductSaleController extends Controller
             $payment = ProductSalePayment::create([
                 'receipt_number' => $receiptNumber,
                 'product_sale_id' => $sale->id,
-                'admin_id' => $admin?->id,
+                'admin_id' => StaffPermissionCatalog::resolveAdminForeignId($admin),
                 'amount' => $amount,
                 'discount_amount' => $discount,
                 'payment_date' => $paymentDate,

@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\AdminActivityLog;
 use App\Models\InventoryCategory;
 use App\Models\InventoryProduct;
+use App\Models\Staff;
+use App\Support\StaffPermissionCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -167,13 +169,13 @@ class ProductController extends Controller
                 'product_type' => ! empty($validated['product_type']) && ! in_array($validated['product_type'], InventoryProduct::RETAIL_TYPES, true) ? $validated['product_type'] : $defaultProductType,
                 'custom_product_type' => ($validated['product_type'] ?? null) === 'Other' ? ($validated['custom_product_type'] ?? null) : null,
                 'status' => $validated['status'] ?? 'active',
-                'created_by_admin_id' => $admin->id,
+                'created_by_admin_id' => StaffPermissionCatalog::resolveRequiredAdminForeignId($admin),
             ]);
 
             if ($openingQty > 0) {
                 \App\Models\InventoryStockLog::create([
                     'product_id' => $product->id,
-                    'admin_id' => $admin->id,
+                    'admin_id' => StaffPermissionCatalog::resolveRequiredAdminForeignId($admin, $product->created_by_admin_id),
                     'clinic_id' => $clinicId,
                     'type' => 'in',
                     'quantity' => $openingQty,
@@ -187,10 +189,10 @@ class ProductController extends Controller
         });
 
         AdminActivityLog::record(
-            'admin',
+            StaffPermissionCatalog::actorType($admin),
             $admin->id,
             'inventory_product_created',
-            "Admin '{$admin->name}' created product '{$product->product_name}' (ID: {$product->id}) assigned to Clinic ID {$product->clinic_id}.",
+            "'{$admin->name}' created product '{$product->product_name}' (ID: {$product->id}) assigned to Clinic ID {$product->clinic_id}.",
             $request
         );
 
@@ -232,7 +234,7 @@ class ProductController extends Controller
             ], 403);
         }
 
-        if ((int) $product->created_by_admin_id !== (int) $admin->id) {
+        if (! ($admin instanceof Staff) && (int) $product->created_by_admin_id !== (int) $admin->id) {
             return response()->json([
                 'message' => 'Unauthorized. You can only edit products created by you.',
             ], 403);
@@ -323,10 +325,10 @@ class ProductController extends Controller
         });
 
         AdminActivityLog::record(
-            'admin',
+            StaffPermissionCatalog::actorType($admin),
             $admin->id,
             'inventory_product_updated',
-            "Admin '{$admin->name}' updated product '{$product->product_name}' (ID: {$product->id}).",
+            "'{$admin->name}' updated product '{$product->product_name}' (ID: {$product->id}).",
             $request
         );
 
@@ -351,7 +353,7 @@ class ProductController extends Controller
             ], 403);
         }
 
-        if ((int) $product->created_by_admin_id !== (int) $admin->id) {
+        if (! ($admin instanceof Staff) && (int) $product->created_by_admin_id !== (int) $admin->id) {
             return response()->json([
                 'message' => 'Unauthorized. You can only delete products created by you.',
             ], 403);

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Link, useNavigate, Navigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   BookmarkCheck,
   Search,
@@ -34,14 +34,12 @@ const fmtRs = (val) =>
 export default function AdminOpenBookingDetailsPage() {
   const navigate = useNavigate();
   const toast = useToast();
-  const { user } = useAdminAuth();
+  const { user, hasPermission } = useAdminAuth();
 
-  const isStaff =
-    user?.role?.toLowerCase() === 'staff' ||
-    user?.user_type?.toLowerCase() === 'staff' ||
-    Boolean(user?.is_staff) ||
-    user?.role === 'Staff Practitioner' ||
-    Boolean(user?.staff_code);
+  const canCreate = hasPermission('open_bookings.create');
+  const canConvert = hasPermission('open_bookings.convert');
+  const canRefund = hasPermission('open_bookings.refund');
+  const canDelete = hasPermission('open_bookings.delete');
 
   const [bookings, setBookings] = useState([]);
   const [summary, setSummary] = useState({
@@ -106,10 +104,8 @@ export default function AdminOpenBookingDetailsPage() {
   }, [statusTab, preset, fromDate, toDate, search, page, toast]);
 
   useEffect(() => {
-    if (!isStaff) {
-      fetchOpenBookings();
-    }
-  }, [fetchOpenBookings, isStaff]);
+    fetchOpenBookings();
+  }, [fetchOpenBookings]);
 
   const handleResetFilters = () => {
     setSearch('');
@@ -161,10 +157,6 @@ export default function AdminOpenBookingDetailsPage() {
     }
   };
 
-  if (isStaff) {
-    return <Navigate to="/admin/my-appointments" replace />;
-  }
-
   return (
     <div className="space-y-6 pb-12">
       {/* Header */}
@@ -192,13 +184,15 @@ export default function AdminOpenBookingDetailsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <Link
-            to="/admin/open-bookings/create"
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white text-xs font-bold shadow-xs transition-all"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Create Openbooking</span>
-          </Link>
+          {canCreate && (
+            <Link
+              to="/admin/open-bookings/create"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white text-xs font-bold shadow-xs transition-all"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Create Openbooking</span>
+            </Link>
+          )}
           <button
             type="button"
             onClick={fetchOpenBookings}
@@ -529,25 +523,29 @@ export default function AdminOpenBookingDetailsPage() {
                       <td className="py-3.5 px-4 text-right whitespace-nowrap">
                         {row.status === 'active' ? (
                           <div className="inline-flex items-center justify-end gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handleConvertToPackage(row)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-xs cursor-pointer"
-                            >
-                              <PackageCheck className="w-3.5 h-3.5" />
-                              <span>Book Package</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setRefundModalBooking(row);
-                                setRefundNote('');
-                              }}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 cursor-pointer"
-                            >
-                              <Undo2 className="w-3.5 h-3.5" />
-                              <span>Refund</span>
-                            </button>
+                            {canConvert && (
+                              <button
+                                type="button"
+                                onClick={() => handleConvertToPackage(row)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-xs cursor-pointer"
+                              >
+                                <PackageCheck className="w-3.5 h-3.5" />
+                                <span>Book Package</span>
+                              </button>
+                            )}
+                            {canRefund && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRefundModalBooking(row);
+                                  setRefundNote('');
+                                }}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 cursor-pointer"
+                              >
+                                <Undo2 className="w-3.5 h-3.5" />
+                                <span>Refund</span>
+                              </button>
+                            )}
                           </div>
                         ) : row.status === 'converted' ? (
                           <div className="inline-flex items-center justify-end gap-2">
@@ -569,14 +567,16 @@ export default function AdminOpenBookingDetailsPage() {
                             <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-rose-50 text-rose-700 border border-rose-200">
                               Refunded
                             </span>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteRefunded(row)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                              title="Delete Record"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteRefunded(row)}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                                title="Delete Record"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </div>
                         )}
                       </td>

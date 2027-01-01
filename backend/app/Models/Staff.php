@@ -9,7 +9,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\HasApiTokens;
+use App\Support\StaffPermissionCatalog;
 
 class Staff extends Authenticatable
 {
@@ -196,6 +198,67 @@ class Staff extends Authenticatable
     }
 
     /**
+     * Custom Admin-sidebar & module permissions assigned by SuperAdmin.
+     */
+    public function permission(): HasOne
+    {
+        return $this->hasOne(StaffPermission::class, 'staff_id');
+    }
+
+    /**
+     * Cache key for resolved effective permissions during a single request.
+     *
+     * @var array<int, string>|null
+     */
+    protected ?array $resolvedPermissionsCache = null;
+
+    /**
+     * Get the normalized list of permission keys granted to this staff member.
+     *
+     * @return array<int, string>
+     */
+    public function getEffectivePermissions(): array
+    {
+        if ($this->resolvedPermissionsCache !== null) {
+            return $this->resolvedPermissionsCache;
+        }
+
+        if (! Schema::hasTable('staff_permissions')) {
+            $this->resolvedPermissionsCache = [];
+
+            return [];
+        }
+
+        $this->loadMissing('permission');
+        $raw = $this->permission?->permissions;
+        $this->resolvedPermissionsCache = is_array($raw)
+            ? StaffPermissionCatalog::sanitize($raw)
+            : [];
+
+        return $this->resolvedPermissionsCache;
+    }
+
+    public function hasPermission(string $permission): bool
+    {
+        return in_array($permission, $this->getEffectivePermissions(), true);
+    }
+
+    /**
+     * @param  array<int, string>  $permissions
+     */
+    public function hasAnyPermission(array $permissions): bool
+    {
+        $effective = $this->getEffectivePermissions();
+        foreach ($permissions as $perm) {
+            if (in_array($perm, $effective, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Compute aggregate patient ratings (avg_rating, rating_count) per staff_id
      * from rated appointment_sessions (crediting staff_commissions assignees when present,
      * falling back to executed_by_staff_id ?: staff_id).
@@ -257,7 +320,54 @@ class Staff extends Authenticatable
             ->get(['appointment_session_id', 'staff_id'])
             ->groupBy('appointment_session_id');
 
+        // Include multi-execution ratings directly from service_executions when present
+        $multiExecs = Schema::hasTable('service_executions')
+            ? DB::table('service_executions as se')
+                ->whereNotNull('se.patient_rating')
+                ->whereBetween('se.patient_rating', [1, 5])
+                ->where('se.status', '!=', AppointmentSession::STATUS_CANCELLED)
+                ->when($clinicId, fn ($q) => $q->where('se.clinic_id', $clinicId))
+                ->when($startDate, fn ($q) => $q->whereDate('se.execution_date', '>=', $startDate))
+                ->when($endDate, fn ($q) => $q->whereDate('se.execution_date', '<=', $endDate))
+                ->get(['se.id', 'se.appointment_session_id', 'se.executed_by_staff_id', 'se.patient_rating'])
+            : collect();
+
+        $sessionsWithMultiExecs = $multiExecs->pluck('appointment_session_id')->unique()->flip();
+
+        if ($multiExecs->isNotEmpty()) {
+            $multiCommMap = DB::table('staff_commissions')
+                ->whereIn('service_execution_id', $multiExecs->pluck('id')->all())
+                ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
+                ->get(['service_execution_id', 'staff_id'])
+                ->groupBy('service_execution_id');
+
+            foreach ($multiExecs as $me) {
+                $rating = (int) $me->patient_rating;
+                $commRows = $multiCommMap->get($me->id);
+                if ($commRows && $commRows->isNotEmpty()) {
+                    $targetIds = $commRows->pluck('staff_id')->map(fn ($v) => (int) $v)->unique()->all();
+                } else {
+                    $fallbackId = (int) ($me->executed_by_staff_id ?: 0);
+                    $targetIds = $fallbackId > 0 ? [$fallbackId] : [];
+                }
+
+                foreach ($targetIds as $sid) {
+                    if ($wantedSet !== null && ! isset($wantedSet[$sid])) {
+                        continue;
+                    }
+                    if (! isset($map[$sid])) {
+                        $map[$sid] = ['sum' => 0, 'count' => 0];
+                    }
+                    $map[$sid]['sum'] += $rating;
+                    $map[$sid]['count']++;
+                }
+            }
+        }
+
         foreach ($sessions as $ses) {
+            if ($sessionsWithMultiExecs->has($ses->id)) {
+                continue;
+            }
             $rating = (int) $ses->patient_rating;
             $execRows = $execMap->get($ses->id);
             if ($execRows && $execRows->isNotEmpty()) {

@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import adminAuthService from '../../services/adminAuthService';
+import { hasStaffPermission, hasAnyStaffPermission } from '../../utils/staffPermissions';
 
 const AdminAuthContext = createContext(null);
 
@@ -197,6 +198,20 @@ export function AdminAuthProvider({ children }) {
     checkAuth();
   }, [checkAuth]);
 
+  const lastFocusSyncRef = useRef(0);
+  useEffect(() => {
+    if (!token) return;
+    const handleFocus = () => {
+      const now = Date.now();
+      if (now - lastFocusSyncRef.current > 15000) {
+        lastFocusSyncRef.current = now;
+        checkAuth();
+      }
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+  }, [token, checkAuth]);
+
   const login = async (credentials) => {
     const data = await adminAuthService.login(credentials);
     const isStaff =
@@ -295,6 +310,9 @@ export function AdminAuthProvider({ children }) {
     localStorage.setItem('clinic_active_role', activeRole);
   };
 
+  const hasPermission = useCallback((perm) => hasStaffPermission(user, perm), [user]);
+  const hasAnyPermission = useCallback((perms) => hasAnyStaffPermission(user, perms), [user]);
+
   const value = {
     user,
     token,
@@ -306,6 +324,8 @@ export function AdminAuthProvider({ children }) {
     checkAuth,
     updateUser,
     setSession,
+    hasPermission,
+    hasAnyPermission,
   };
 
   return (

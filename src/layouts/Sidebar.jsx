@@ -37,10 +37,12 @@ import {
   BookmarkPlus,
   BookmarkCheck,
   ShieldCheck,
+  ClipboardCheck,
   RotateCcw,
 } from 'lucide-react';
 
 import { getImageUrl } from '../utils/imageUrl';
+import { hasStaffPermission, hasAnyStaffPermission } from '../utils/staffPermissions';
 
 export default function Sidebar({
   role = 'admin', // 'superadmin' | 'admin'
@@ -190,6 +192,62 @@ export default function Sidebar({
     user?.role === 'Staff Practitioner' ||
     Boolean(user?.staff_code);
 
+  const canPerm = (perm) => !isStaff || hasStaffPermission(user, perm);
+  const canAnyPerm = (perms) => !isStaff || hasAnyStaffPermission(user, perms);
+
+  const packageChildren = [
+    canPerm('packages.book.create') && {
+      to: '/admin/package/create',
+      label: 'Book Packages',
+      icon: CalendarPlus,
+    },
+    canPerm('packages.directory.view') && {
+      to: '/admin/appointments',
+      label: 'Packages Directory',
+      icon: ListFilter,
+      end: true,
+    },
+    canPerm('packages.appointments_list.view') && {
+      to: '/admin/appointment-details',
+      label: 'Appointment Details',
+      icon: CalendarDays,
+      end: true,
+    },
+    canAnyPerm(['packages.calendar.view', 'packages.calendar.book']) && {
+      to: '/admin/appointments/calendar',
+      label: 'Service Calendar',
+      icon: CalendarDays,
+    },
+  ].filter(Boolean);
+
+  const openBookingChildren = [
+    canPerm('open_bookings.create') && {
+      to: '/admin/open-bookings/create',
+      label: 'Create Openbooking',
+      icon: BookmarkPlus,
+    },
+    canPerm('open_bookings.view') && {
+      to: '/admin/open-bookings',
+      label: 'Openbooking Details',
+      icon: ListFilter,
+      end: true,
+    },
+  ].filter(Boolean);
+
+  const counsellingChildren = [
+    canPerm('counselling.create') && {
+      to: '/admin/counselling/create',
+      label: 'Create Counselling',
+      icon: CalendarPlus,
+    },
+    canPerm('counselling.view') && {
+      to: '/admin/counselling',
+      label: 'Counselling Directory',
+      icon: ListFilter,
+      end: true,
+    },
+  ].filter(Boolean);
+
   const adminNavItems = [
     {
       to: '/admin/dashboard',
@@ -226,8 +284,8 @@ export default function Sidebar({
           : []),
       ],
     },
-    // Clinic Management: Visible ONLY to Admin (directly below Profile)
-    ...(!isStaff
+    // Clinic Management: Admin always; Staff if granted clinic_management.staff.view
+    ...(canPerm('clinic_management.staff.view')
       ? [
           {
             key: 'clinic-management',
@@ -244,21 +302,11 @@ export default function Sidebar({
                 label: 'Staff Details',
                 icon: UserCheck,
               },
-              // {
-              //   to: '/admin/clinic-management/staff-biz-commission',
-              //   label: 'Staff Biz Commission',
-              //   icon: Wallet,
-              // },
-              // {
-              //   to: '/admin/clinic-management/sales',
-              //   label: 'Sales Team Details',
-              //   icon: TrendingUp,
-              // },
             ],
           },
         ]
       : []),
-    // My Appointments & Payments Report: Only visible to logged-in Staff members (Admin ko show nahi honge)
+    // My Appointments & Staff Personal Reports: Always visible to logged-in Staff members
     ...(isStaff
       ? [
           {
@@ -273,23 +321,22 @@ export default function Sidebar({
             icon: Wallet,
             color: 'from-purple-600 to-indigo-600',
           },
-          // {
-          //   to: '/admin/my-payments',
-          //   label: 'Payments Report',
-          //   icon: Wallet,
-          //   color: 'from-amber-500 to-orange-600',
-          // },
         ]
       : []),
-    // Patient Directory & Appointments Management: Visible ONLY to Admin (Staff ko show nahi honge)
-    ...(!isStaff
+    // Patient Directory: Admin always; Staff if granted patients.view or patients.create
+    ...(canAnyPerm(['patients.view', 'patients.create'])
       ? [
           {
-            to: '/admin/customers',
+            to: canPerm('patients.view') ? '/admin/customers' : '/admin/customers/create',
             label: 'Patient Directory',
             icon: Users,
             color: 'from-teal-500 to-emerald-600',
           },
+        ]
+      : []),
+    // Packages: Admin always; Staff when any package sub-permission granted
+    ...(packageChildren.length > 0
+      ? [
           {
             key: 'appointments',
             label: 'Packages',
@@ -299,31 +346,24 @@ export default function Sidebar({
             isOpen: appointmentsOpen,
             onToggle: () => setAppointmentsOpen((prev) => !prev),
             basePath: '/admin/appointments',
-            children: [
-              {
-                to: '/admin/package/create',
-                label: 'Book Packages',
-                icon: CalendarPlus,
-              },
-              {
-                to: '/admin/appointments',
-                label: 'Packages Directory',
-                icon: ListFilter,
-                end: true,
-              },
-              {
-                to: '/admin/appointment-details',
-                label: 'Appointment Details',
-                icon: CalendarDays,
-                end: true,
-              },
-              {
-                to: '/admin/appointments/calendar',
-                label: 'Service Calendar',
-                icon: CalendarDays,
-              },
-            ],
+            children: packageChildren,
           },
+        ]
+      : []),
+    // Service Execution: Admin always; Staff when service_execution permission granted
+    ...(canAnyPerm(['service_execution.view', 'service_execution.execute'])
+      ? [
+          {
+            to: '/admin/service-execution',
+            label: 'Service Execution',
+            icon: ClipboardCheck,
+            color: 'from-emerald-500 to-teal-600',
+          },
+        ]
+      : []),
+    // Open Booking: Admin always; Staff when open booking permissions granted
+    ...(openBookingChildren.length > 0
+      ? [
           {
             key: 'open_bookings',
             label: 'Open Booking',
@@ -333,20 +373,13 @@ export default function Sidebar({
             isOpen: openBookingsOpen,
             onToggle: () => setOpenBookingsOpen((prev) => !prev),
             basePath: '/admin/open-bookings',
-            children: [
-              {
-                to: '/admin/open-bookings/create',
-                label: 'Create Openbooking',
-                icon: BookmarkPlus,
-              },
-              {
-                to: '/admin/open-bookings',
-                label: 'Openbooking Details',
-                icon: ListFilter,
-                end: true,
-              },
-            ],
+            children: openBookingChildren,
           },
+        ]
+      : []),
+    // Counselling: Admin always; Staff when counselling permissions granted
+    ...(counsellingChildren.length > 0
+      ? [
           {
             key: 'counselling',
             label: 'Counselling',
@@ -356,59 +389,112 @@ export default function Sidebar({
             isOpen: counsellingOpen,
             onToggle: () => setCounsellingOpen((prev) => !prev),
             basePath: '/admin/counselling',
-            children: [
-              {
-                to: '/admin/counselling/create',
-                label: 'Create Counselling',
-                icon: CalendarPlus,
-              },
-              {
-                to: '/admin/counselling',
-                label: 'Counselling Directory',
-                icon: ListFilter,
-                end: true,
-              },
-            ],
+            children: counsellingChildren,
           },
         ]
       : []),
   ];
 
   const inventorySubItems = [
-    {
+    canAnyPerm(['inventory.subcategories.view', 'inventory.subcategories.create', 'inventory.subcategories.edit']) && {
       to: '/admin/inventory/brands',
       label: 'Sub-Categories',
       icon: Layers,
     },
-    {
+    canPerm('inventory.products.create') && {
       to: '/admin/inventory/products/create',
       label: 'Create Product',
       icon: PlusCircle,
     },
-    {
+    canPerm('inventory.products.view') && {
       to: '/admin/inventory/products',
       label: 'All Products',
       icon: Package,
     },
-    {
+    canAnyPerm(['inventory.stocks.view', 'inventory.stocks.add', 'inventory.stocks.issue']) && {
       to: '/admin/inventory/stocks',
       label: 'Stock Ledger',
       icon: Boxes,
     },
-  ];
+  ].filter(Boolean);
 
   const sellingProductSubItems = [
-    {
+    canPerm('retail_products.sell') && {
       to: '/admin/selling-products/sell',
       label: 'Product Billing',
       icon: Receipt,
     },
-    {
+    canPerm('retail_products.history.view') && {
       to: '/admin/selling-products/billing-history',
       label: 'Billing History',
       icon: History,
     },
-  ];
+  ].filter(Boolean);
+
+  const reportSubItems = [
+    canPerm('reports.appointments.view') && {
+      to: '/admin/reports/appointments',
+      label: 'Appointment Reports',
+      icon: Calendar,
+      end: true,
+    },
+    canPerm('reports.services.view') && {
+      to: '/admin/reports/sessions',
+      label: 'Service Reports',
+      icon: Clock,
+      end: true,
+    },
+    canPerm('reports.packages.view') && {
+      to: '/admin/reports/packages',
+      label: 'Package Reports',
+      icon: Package,
+    },
+    canPerm('reports.categories.view') && {
+      to: '/admin/reports/categories',
+      label: 'Category Reports',
+      icon: BarChart3,
+    },
+    canPerm('reports.counselling.view') && {
+      to: '/admin/reports/counselling',
+      label: 'Counselling Reports',
+      icon: Stethoscope,
+    },
+    canPerm('reports.retail.view') && {
+      to: '/admin/reports/retail',
+      label: 'Retail Reports',
+      icon: ShoppingBag,
+      end: true,
+    },
+    canPerm('reports.refunds.view') && {
+      to: '/admin/reports/refunds',
+      label: 'Refund Reports',
+      icon: RotateCcw,
+      end: true,
+    },
+    canPerm('reports.sales.view') && {
+      to: '/admin/reports/sales',
+      label: 'Sales Report',
+      icon: TrendingUp,
+      end: true,
+    },
+    canPerm('reports.tax.view') && {
+      to: '/admin/reports/tax',
+      label: 'Tax Report',
+      icon: Percent,
+      end: true,
+    },
+    canPerm('reports.inventory.view') && {
+      to: '/admin/inventory/reports',
+      label: 'Inventory Reports',
+      icon: FileText,
+      end: true,
+    },
+    canPerm('reports.staff.view') && {
+      to: '/admin/reports/staff-biz-volume',
+      label: 'Staff Reports',
+      icon: Wallet,
+    },
+  ].filter(Boolean);
 
   const navItems = isSuperAdmin ? superAdminNavItems : adminNavItems;
 
@@ -544,9 +630,10 @@ export default function Sidebar({
               );
             })}
 
-            {!isSuperAdmin && !isStaff && (
+            {!isSuperAdmin && (
               <>
                 {/* INVENTORY MANAGEMENT ACCORDION SECTION */}
+                {inventorySubItems.length > 0 && (
                 <div className="pt-1.5 pb-1">
                   <button
                     type="button"
@@ -597,8 +684,10 @@ export default function Sidebar({
                     </div>
                   )}
                 </div>
+                )}
 
                 {/* SELLING PRODUCT ACCORDION SECTION */}
+                {sellingProductSubItems.length > 0 && (
                 <div className="pt-1 pb-1">
                   <button
                     type="button"
@@ -647,8 +736,10 @@ export default function Sidebar({
                     </div>
                   )}
                 </div>
+                )}
 
-                {/* DEDICATED REPORTS SECTION BELOW INVENTORY MANAGEMENT */}
+                {/* DEDICATED REPORTS SECTION */}
+                {reportSubItems.length > 0 && (
                 <div className="pt-1 pb-1">
                   <button
                     type="button"
@@ -675,198 +766,31 @@ export default function Sidebar({
                   {/* Collapsible Submenu */}
                   {reportsOpen && (
                     <div className="pl-4 pr-1 pt-1.5 space-y-1">
-                      <NavLink
-                        to="/admin/reports/appointments"
-                        end
-                        onClick={onClose}
-                        className={({ isActive }) =>
-                          `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
-                            isActive
-                              ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-xs font-semibold'
-                              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                          }`
-                        }
-                      >
-                        <Calendar className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">Appointment Reports</span>
-                      </NavLink>
-
-                      <NavLink
-                        to="/admin/reports/sessions"
-                        end
-                        onClick={onClose}
-                        className={({ isActive }) =>
-                          `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
-                            isActive
-                              ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-xs font-semibold'
-                              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                          }`
-                        }
-                      >
-                        <Clock className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">Service Reports</span>
-                      </NavLink>
-
-                      <NavLink
-                        to="/admin/reports/packages"
-                        onClick={onClose}
-                        className={({ isActive }) =>
-                          `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
-                            isActive
-                              ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-xs font-semibold'
-                              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                          }`
-                        }
-                      >
-                        <Package className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">Package Reports</span>
-                      </NavLink>
-
-                      <NavLink
-                        to="/admin/reports/categories"
-                        onClick={onClose}
-                        className={({ isActive }) =>
-                          `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
-                            isActive
-                              ? 'bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-xs font-semibold'
-                              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                          }`
-                        }
-                      >
-                        <BarChart3 className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">Category Reports</span>
-                      </NavLink>
-
-                      <NavLink
-                        to="/admin/reports/counselling"
-                        onClick={onClose}
-                        className={({ isActive }) =>
-                          `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
-                            isActive
-                              ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-xs font-semibold'
-                              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                          }`
-                        }
-                      >
-                        <Stethoscope className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">Counselling Reports</span>
-                      </NavLink>
-
-                      <NavLink
-                        to="/admin/reports/retail"
-                        end
-                        onClick={onClose}
-                        className={({ isActive }) =>
-                          `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
-                            isActive
-                              ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-xs font-semibold'
-                              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                          }`
-                        }
-                      >
-                        <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">Retail Reports</span>
-                      </NavLink>
-
-                      <NavLink
-                        to="/admin/reports/refunds"
-                        end
-                        onClick={onClose}
-                        className={({ isActive }) =>
-                          `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
-                            isActive
-                              ? 'bg-gradient-to-r from-rose-600 to-red-600 text-white shadow-xs font-semibold'
-                              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                          }`
-                        }
-                      >
-                        <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">Refund Reports</span>
-                      </NavLink>
-
-                      <NavLink
-                        to="/admin/reports/sales"
-                        end
-                        onClick={onClose}
-                        className={({ isActive }) =>
-                          `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
-                            isActive
-                              ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-xs font-semibold'
-                              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                          }`
-                        }
-                      >
-                        <TrendingUp className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">Sales Report</span>
-                      </NavLink>
-
-                      <NavLink
-                        to="/admin/reports/tax"
-                        end
-                        onClick={onClose}
-                        className={({ isActive }) =>
-                          `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
-                            isActive
-                              ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-xs font-semibold'
-                              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                          }`
-                        }
-                      >
-                        <Percent className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">Tax Report</span>
-                      </NavLink>
-
-                      <NavLink
-                        to="/admin/inventory/reports"
-                        end
-                        onClick={onClose}
-                        className={({ isActive }) =>
-                          `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
-                            isActive
-                              ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-xs font-semibold'
-                              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                          }`
-                        }
-                      >
-                        <FileText className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">Inventory Reports</span>
-                      </NavLink>
-
-                      <NavLink
-                        to="/admin/reports/staff-biz-volume"
-                        onClick={onClose}
-                        className={({ isActive }) =>
-                          `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
-                            isActive
-                              ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-xs font-semibold'
-                              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                          }`
-                        }
-                      >
-                        <Wallet className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">Staff Reports</span>
-                      </NavLink>
-
-                      {/* <NavLink
-                        to="/admin/reports/payouts"
-                        end
-                        onClick={onClose}
-                        className={({ isActive }) =>
-                          `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
-                            isActive
-                              ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-xs font-semibold'
-                              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                          }`
-                        }
-                      >
-                        <Wallet className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">Payouts Reports</span>
-                      </NavLink> */}
+                      {reportSubItems.map((sub) => {
+                        const SubIcon = sub.icon;
+                        return (
+                          <NavLink
+                            key={sub.to}
+                            to={sub.to}
+                            end={sub.end}
+                            onClick={onClose}
+                            className={({ isActive }) =>
+                              `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
+                                isActive
+                                  ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-xs font-semibold'
+                                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                              }`
+                            }
+                          >
+                            <SubIcon className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">{sub.label}</span>
+                          </NavLink>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
-
-
+                )}
               </>
             )}
           </div>

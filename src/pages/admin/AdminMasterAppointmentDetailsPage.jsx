@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { useParams, useNavigate, useLocation, Navigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   Calendar,
   Clock,
@@ -52,7 +52,7 @@ export default function AdminMasterAppointmentDetailsPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useToast();
-  const { user } = useAdminAuth();
+  const { user, hasPermission } = useAdminAuth();
 
   const isStaff =
     user?.role?.toLowerCase() === 'staff' ||
@@ -67,6 +67,10 @@ export default function AdminMasterAppointmentDetailsPage() {
     appointment?.booking_type === 'counselling' ||
     String(appointment?.appointment_number || '').startsWith('CNS-') ||
     location.pathname.startsWith('/admin/counselling');
+
+  const canCollectPayment = hasPermission(isCounselling ? 'counselling.collect_payment' : 'packages.directory.collect_payment');
+  const canEditPackage = hasPermission(isCounselling ? 'counselling.edit' : 'packages.directory.edit');
+  const canDeletePackage = hasPermission(isCounselling ? 'counselling.delete' : 'packages.directory.delete');
   const basePath = isCounselling ? '/admin/counselling' : '/admin/appointments';
   const directoryPath = isCounselling ? '/admin/counselling' : '/admin/appointments';
   const backTarget =
@@ -167,7 +171,6 @@ export default function AdminMasterAppointmentDetailsPage() {
 
   // Load appointment details
   const fetchDetails = useCallback(async () => {
-    if (isStaff) return;
     setLoading(true);
     try {
       const res = await adminMasterAppointmentService.get(id);
@@ -180,11 +183,10 @@ export default function AdminMasterAppointmentDetailsPage() {
     } finally {
       setLoading(false);
     }
-  }, [id, isStaff]);
+  }, [id]);
 
   // Load options for staff, products, and services tree
   useEffect(() => {
-    if (isStaff) return;
     adminMasterAppointmentService.getOptions()
       .then((res) => {
         if (res.success && res.data) {
@@ -199,7 +201,7 @@ export default function AdminMasterAppointmentDetailsPage() {
       .catch((err) => console.error(err));
 
     fetchDetails();
-  }, [fetchDetails, isStaff]);
+  }, [fetchDetails]);
 
   // Update session status
   const handleStatusChange = async (sessionId, newStatus) => {
@@ -321,10 +323,6 @@ export default function AdminMasterAppointmentDetailsPage() {
       setAddingSession(false);
     }
   };
-
-  if (isStaff) {
-    return <Navigate to="/admin/my-appointments" replace />;
-  }
 
   if (loading) {
     return (
@@ -468,7 +466,7 @@ export default function AdminMasterAppointmentDetailsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3 shrink-0 w-full md:w-auto">
-          {(!isCounselling || hasCollectibleFee) && (
+          {canCollectPayment && (!isCounselling || hasCollectibleFee) && (
             <button
               type="button"
               onClick={() =>
@@ -493,27 +491,31 @@ export default function AdminMasterAppointmentDetailsPage() {
             </button>
           )}
           {isCounselling ? (
-            <button
-              type="button"
-              onClick={() =>
-                navigate(`${basePath}/${id}/edit`, {
-                  state: { from: `${basePath}/${id}` },
-                })
-              }
-              className="flex-1 md:flex-initial inline-flex items-center justify-center space-x-2 px-4 py-2.5 text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition-all shadow-xs cursor-pointer whitespace-nowrap"
-            >
-              <Edit3 className="w-4 h-4" />
-              <span>Edit Counselling</span>
-            </button>
+            canEditPackage && (
+              <button
+                type="button"
+                onClick={() =>
+                  navigate(`${basePath}/${id}/edit`, {
+                    state: { from: `${basePath}/${id}` },
+                  })
+                }
+                className="flex-1 md:flex-initial inline-flex items-center justify-center space-x-2 px-4 py-2.5 text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition-all shadow-xs cursor-pointer whitespace-nowrap"
+              >
+                <Edit3 className="w-4 h-4" />
+                <span>Edit Counselling</span>
+              </button>
+            )
           ) : (
-            <button
-              type="button"
-              onClick={() => handleOpenNewAppointmentModal(null)}
-              className="flex-1 md:flex-initial inline-flex items-center justify-center space-x-2 px-4 py-2.5 text-sm font-bold text-white bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 rounded-xl transition-all shadow-md shadow-indigo-500/20 cursor-pointer whitespace-nowrap"
-            >
-              <Plus className="w-4 h-4" />
-              <span>New Appointment</span>
-            </button>
+            canEditPackage && (
+              <button
+                type="button"
+                onClick={() => handleOpenNewAppointmentModal(null)}
+                className="flex-1 md:flex-initial inline-flex items-center justify-center space-x-2 px-4 py-2.5 text-sm font-bold text-white bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 rounded-xl transition-all shadow-md shadow-indigo-500/20 cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-4 h-4" />
+                <span>New Appointment</span>
+              </button>
+            )
           )}
         </div>
       </div>
@@ -714,14 +716,16 @@ export default function AdminMasterAppointmentDetailsPage() {
                   {products.length} {products.length === 1 ? 'Consumable' : 'Consumables'}
                 </span>
               )}
-              <button
-                type="button"
-                onClick={() => setShowAddSessionModal(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Extra Service</span>
-              </button>
+              {canEditPackage && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddSessionModal(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Extra Service</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -849,9 +853,9 @@ export default function AdminMasterAppointmentDetailsPage() {
                         <button
                           type="button"
                           onClick={() => handleOpenNewAppointmentModal(ps.id)}
-                          disabled={!canBookMore}
+                          disabled={!canBookMore || !canEditPackage}
                           className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-lg border transition-all ${
-                            canBookMore
+                            canBookMore && canEditPackage
                               ? 'text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border-indigo-200 cursor-pointer'
                               : 'text-slate-400 bg-slate-100 border-slate-200 cursor-not-allowed opacity-70'
                           }`}
@@ -1233,7 +1237,7 @@ export default function AdminMasterAppointmentDetailsPage() {
             <span className="text-xs font-semibold text-slate-500">
               {sessions.length} {sessions.length === 1 ? 'Appointment Registered' : 'Appointments Registered'}
             </span>
-            {!isCounselling && packageServices.length === 0 && (
+            {!isCounselling && packageServices.length === 0 && canEditPackage && (
               <button
                 type="button"
                 onClick={() => setShowAddSessionModal(true)}
@@ -1544,13 +1548,15 @@ export default function AdminMasterAppointmentDetailsPage() {
                       <button
                         type="button"
                         onClick={() => setReassignSession(ses)}
-                        disabled={!isPending}
+                        disabled={!isPending || !canEditPackage}
                         title={
-                          isPending
-                            ? 'Reassign this session to another staff practitioner'
-                            : `Reassignment locked: Status is ${ses.status}`
+                          !canEditPackage
+                            ? 'Edit permission required'
+                            : isPending
+                              ? 'Reassign this session to another staff practitioner'
+                              : `Reassignment locked: Status is ${ses.status}`
                         }
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-xl border transition-all whitespace-nowrap shadow-xs ${isPending
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-xl border transition-all whitespace-nowrap shadow-xs ${isPending && canEditPackage
                           ? 'text-teal-700 bg-teal-50 hover:bg-teal-100 hover:text-teal-800 border-teal-200 cursor-pointer'
                           : 'text-slate-400 bg-slate-100 border-slate-200 cursor-not-allowed opacity-60'
                           }`}
@@ -1566,13 +1572,15 @@ export default function AdminMasterAppointmentDetailsPage() {
                         <button
                           type="button"
                           onClick={() => setRescheduleSession(ses)}
-                          disabled={!isPending}
+                          disabled={!isPending || !canEditPackage}
                           title={
-                            isPending
-                              ? 'Reschedule Session to different date, time or doctor'
-                              : `Reschedule locked: Status is ${ses.status}`
+                            !canEditPackage
+                              ? 'Edit permission required'
+                              : isPending
+                                ? 'Reschedule Session to different date, time or doctor'
+                                : `Reschedule locked: Status is ${ses.status}`
                           }
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-xl border transition-all whitespace-nowrap shadow-xs ${isPending
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-xl border transition-all whitespace-nowrap shadow-xs ${isPending && canEditPackage
                             ? 'text-indigo-700 bg-indigo-50 hover:bg-indigo-100 hover:text-indigo-800 border-indigo-200 cursor-pointer'
                             : 'text-slate-400 bg-slate-100 border-slate-200 cursor-not-allowed opacity-60'
                             }`}

@@ -22,7 +22,7 @@ class RetailReportController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
-        if ($user instanceof Staff || (isset($user->role) && strtolower((string) $user->role) === 'staff')) {
+        if ($user instanceof Staff && ! $user->hasPermission('reports.retail.view')) {
             return response()->json([
                 'success' => false,
                 'message' => 'Staff members are not authorized to view clinic-wide retail reports.',
@@ -228,7 +228,7 @@ class RetailReportController extends Controller
     public function filterOptions(Request $request): JsonResponse
     {
         $user = $request->user();
-        if ($user instanceof Staff || (isset($user->role) && strtolower((string) $user->role) === 'staff')) {
+        if ($user instanceof Staff && ! $user->hasPermission('reports.retail.view')) {
             return response()->json([
                 'success' => false,
                 'message' => 'Staff members are not authorized to view clinic-wide retail report options.',

@@ -29,10 +29,14 @@ import adminInventoryService from '../../../services/adminInventoryService';
 import { useToast } from '../../../context/ToastContext';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 import { getImageUrl } from '../../../utils/imageUrl';
+import { isStaffUser } from '../../../utils/staffPermissions';
 
 export default function AdminProductsPage() {
   const toast = useToast();
-  const { user } = useAdminAuth();
+  const { user, hasPermission } = useAdminAuth();
+  const isStaff = isStaffUser(user);
+  const canCreateProduct = hasPermission('inventory.products.create');
+  const canEditProduct = hasPermission('inventory.products.edit');
 
   const [products, setProducts] = useState([]);
   const [clinics, setClinics] = useState([]);
@@ -305,7 +309,12 @@ export default function AdminProductsPage() {
       header: 'ACTIONS',
       className: 'w-[12%] text-right',
       render: (p, index) => {
-        const isOwner = Number(p.created_by_admin_id) === Number(user?.id);
+        const isOwner =
+          Number(p.created_by_admin_id) === Number(user?.id) ||
+          (isStaff &&
+            (!user?.clinic_id ||
+              !p.clinic_id ||
+              Number(user.clinic_id) === Number(p.clinic_id)));
 
         return (
           <div className="flex items-center justify-end gap-1.5">
@@ -319,22 +328,23 @@ export default function AdminProductsPage() {
             >
               <Eye className="w-3.5 h-3.5" />
             </button>
-            {isOwner ? (
-              <Link
-                to={`/admin/inventory/products/${p.id}/edit`}
-                className="p-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 hover:border-indigo-200 transition-all cursor-pointer shadow-2xs hover:shadow-xs"
-                title="Edit Product"
-              >
-                <Edit className="w-3.5 h-3.5" />
-              </Link>
-            ) : (
-              <span
-                className="p-1.5 rounded-xl text-slate-400 inline-flex items-center cursor-not-allowed"
-                title={`Created by ${p.creator?.name || 'another admin'} (Read-only)`}
-              >
-                <Lock className="w-3.5 h-3.5 text-slate-400" />
-              </span>
-            )}
+            {canEditProduct &&
+              (isOwner ? (
+                <Link
+                  to={`/admin/inventory/products/${p.id}/edit`}
+                  className="p-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 hover:border-indigo-200 transition-all cursor-pointer shadow-2xs hover:shadow-xs"
+                  title="Edit Product"
+                >
+                  <Edit className="w-3.5 h-3.5" />
+                </Link>
+              ) : (
+                <span
+                  className="p-1.5 rounded-xl text-slate-400 inline-flex items-center cursor-not-allowed"
+                  title={`Created by ${p.creator?.name || 'another admin'} (Read-only)`}
+                >
+                  <Lock className="w-3.5 h-3.5 text-slate-400" />
+                </span>
+              ))}
           </div>
         );
       },
@@ -386,13 +396,15 @@ export default function AdminProductsPage() {
             <span className="hidden sm:inline">Stock Ledger</span>
           </Link>
 
-          <Link
-            to="/admin/inventory/products/create"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-semibold font-display shadow-md shadow-blue-500/20 hover:shadow-lg hover:shadow-blue-500/30 transition-all cursor-pointer active:scale-98"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Create Product</span>
-          </Link>
+          {canCreateProduct && (
+            <Link
+              to="/admin/inventory/products/create"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-semibold font-display shadow-md shadow-blue-500/20 hover:shadow-lg hover:shadow-blue-500/30 transition-all cursor-pointer active:scale-98"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Create Product</span>
+            </Link>
+          )}
         </div>
       </div>
 

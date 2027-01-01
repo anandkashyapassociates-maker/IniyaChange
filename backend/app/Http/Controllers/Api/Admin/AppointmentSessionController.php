@@ -10,6 +10,7 @@ use App\Models\MasterAppointmentService;
 use App\Models\Service;
 use App\Models\Staff;
 use App\Models\StaffTimeBlock;
+use App\Support\StaffPermissionCatalog;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -797,13 +798,17 @@ class AppointmentSessionController extends Controller
         $query->whereDate('session_date', '>=', $startDate)
             ->whereDate('session_date', '<=', $endDate);
 
-        // Filter by Staff (Automatic strict isolation if logged-in user is staff)
+        // Filter by Staff (Isolated unless logged-in Staff holds clinic calendar permission)
         $user = $request->user() ?? auth('sanctum')->user();
-        $isStaff = ($user instanceof Staff)
+        $canViewClinicCalendar = ($user instanceof Staff)
+            && $user->hasAnyPermission(['packages.calendar.view', 'packages.calendar.book']);
+        $isStaff = ! $canViewClinicCalendar && (
+            ($user instanceof Staff)
             || (isset($user->role) && in_array(strtolower($user->role), ['staff', 'staff practitioner']))
             || (isset($user->user_type) && strtolower($user->user_type) === 'staff')
             || ($user && ! empty($user->staff_code))
-            || ($user && method_exists($user, 'tokenCan') && $user->tokenCan('role:staff'));
+            || ($user && method_exists($user, 'tokenCan') && $user->tokenCan('role:staff'))
+        );
 
         $clinicId = $user?->clinic_id;
         $scopedStaffId = null;
@@ -1007,7 +1012,7 @@ class AppointmentSessionController extends Controller
             'start_time' => $validated['start_time'],
             'duration_minutes' => $validated['duration_minutes'] ?? 30,
             'reason' => $validated['reason'] ?? 'Blocked Out',
-            'created_by' => $user?->id,
+            'created_by' => StaffPermissionCatalog::resolveAdminForeignId($user),
         ]);
 
         return response()->json([
