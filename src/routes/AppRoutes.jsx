@@ -98,6 +98,7 @@ import CategoryReportsPage from '../pages/admin/reports/CategoryReportsPage';
 import RetailReportsPage from '../pages/admin/reports/RetailReportsPage';
 import SalesReportsPage from '../pages/admin/reports/SalesReportsPage';
 import TaxReportsPage from '../pages/admin/reports/TaxReportsPage';
+import RefundReportsPage from '../pages/admin/reports/RefundReportsPage';
 import StaffMyAppointmentsPage from '../pages/admin/staff/StaffMyAppointmentsPage';
 import StaffAppointmentDetailsPage from '../pages/admin/staff/StaffAppointmentDetailsPage';
 import StaffPaymentsReportPage from '../pages/admin/staff/StaffPaymentsReportPage';
@@ -211,6 +212,7 @@ export default function AppRoutes() {
           <Route path="/superadmin/reports/retail" element={<RetailReportsPage role="superadmin" />} />
           <Route path="/superadmin/reports/sales" element={<SalesReportsPage role="superadmin" />} />
           <Route path="/superadmin/reports/tax" element={<TaxReportsPage role="superadmin" />} />
+          <Route path="/superadmin/reports/refunds" element={<RefundReportsPage role="superadmin" />} />
           <Route path="/superadmin/reports" element={<Navigate to="/superadmin/reports/appointments" replace />} />
           <Route path="/superadmin/inventory/low-stock" element={<Navigate to="/superadmin/inventory/stocks" replace />} />
           <Route path="/superadmin/inventory/categories" element={<SuperAdminInventoryCategoriesPage />} />
@@ -415,6 +417,9 @@ export default function AppRoutes() {
           </Route>
           <Route element={<PermissionRoute anyOf={['reports.retail.view']} />}>
             <Route path="/admin/reports/retail" element={<RetailReportsPage role="admin" />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['reports.refunds.view']} />}>
+            <Route path="/admin/reports/refunds" element={<RefundReportsPage role="admin" />} />
           </Route>
           <Route element={<PermissionRoute anyOf={['reports.sales.view']} />}>
             <Route path="/admin/reports/sales" element={<SalesReportsPage role="admin" />} />

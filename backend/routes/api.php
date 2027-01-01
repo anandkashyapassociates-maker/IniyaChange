@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\Admin\MasterAppointmentController;
 use App\Http\Controllers\Api\Admin\OpenBookingController;
 use App\Http\Controllers\Api\Admin\ProductController;
 use App\Http\Controllers\Api\Admin\ProductSaleController;
+use App\Http\Controllers\Api\Admin\RefundController;
 use App\Http\Controllers\Api\Admin\RetailReportController;
 use App\Http\Controllers\Api\Admin\SalesAndTaxReportController;
 use App\Http\Controllers\Api\Admin\SellingProductController;
@@ -255,6 +256,8 @@ Route::prefix('superadmin')
         });
         Route::get('/reports/sales', [SalesAndTaxReportController::class, 'salesReport']);
         Route::get('/reports/tax', [SalesAndTaxReportController::class, 'taxReport']);
+        Route::get('/reports/refunds', [RefundController::class, 'index']);
+        Route::get('/reports/refunds/{id}', [RefundController::class, 'show']);
 
         // Client Management / Patient Directory (SuperAdmin Oversight)
         Route::get('/customers/stats', [CustomerManagementController::class, 'stats']);
@@ -496,6 +499,8 @@ Route::prefix('admin')
                 ->middleware('auth.permission:retail_products.sell');
             Route::post('/sales/{id}/payments', [ProductSaleController::class, 'collectPayment'])
                 ->middleware('auth.permission:retail_products.history.collect_due');
+            Route::post('/sales/{id}/refunds', [RefundController::class, 'storeForProductSale'])
+                ->middleware('auth.permission:retail_products.history.collect_due');
 
             Route::middleware('auth.admin_only')->group(function () {
                 Route::post('/categories', [SellingProductController::class, 'storeCategory']);
@@ -578,6 +583,8 @@ Route::prefix('admin')
         // Patient Payment Collection, Retail Products & Commission Partners
         Route::post('/master-appointments/{id}/payments', [MasterAppointmentController::class, 'collectPayment'])
             ->middleware('auth.permission:packages.directory.collect_payment,counselling.collect_payment');
+        Route::post('/master-appointments/{id}/refunds', [RefundController::class, 'storeForAppointment'])
+            ->middleware('auth.permission:packages.directory.collect_payment,counselling.collect_payment');
         Route::middleware('auth.permission:packages.directory.manage_partners,packages.directory.edit,counselling.edit,service_execution.execute')->group(function () {
             Route::post('/master-appointments/{id}/sales-partners', [MasterAppointmentController::class, 'addSalesPartner']);
             Route::post('/master-appointments/{id}/no-commission', [MasterAppointmentController::class, 'setNoCommission']);
@@ -654,6 +661,10 @@ Route::prefix('admin')
         Route::prefix('reports/retail')->middleware('auth.permission:reports.retail.view')->group(function () {
             Route::get('/', [RetailReportController::class, 'index']);
             Route::get('/filter-options', [RetailReportController::class, 'filterOptions']);
+        });
+        Route::middleware('auth.permission:reports.refunds.view')->group(function () {
+            Route::get('/reports/refunds', [RefundController::class, 'index']);
+            Route::get('/reports/refunds/{id}', [RefundController::class, 'show']);
         });
         Route::get('/reports/sales', [SalesAndTaxReportController::class, 'salesReport'])
             ->middleware('auth.permission:reports.sales.view');

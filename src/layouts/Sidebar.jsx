@@ -38,6 +38,7 @@ import {
   BookmarkCheck,
   ShieldCheck,
   ClipboardCheck,
+  RotateCcw,
 } from 'lucide-react';
 
 import { getImageUrl } from '../utils/imageUrl';
@@ -462,6 +463,12 @@ export default function Sidebar({
       to: '/admin/reports/retail',
       label: 'Retail Reports',
       icon: ShoppingBag,
+      end: true,
+    },
+    canPerm('reports.refunds.view') && {
+      to: '/admin/reports/refunds',
+      label: 'Refund Reports',
+      icon: RotateCcw,
       end: true,
     },
     canPerm('reports.sales.view') && {

@@ -46,6 +46,11 @@ class ProductSale extends Model
         'paid_amount' => 'decimal:2',
     ];
 
+    protected $appends = [
+        'total_refunded',
+        'net_paid',
+    ];
+
     public function clinic(): BelongsTo
     {
         return $this->belongsTo(Clinic::class, 'clinic_id');
@@ -79,6 +84,25 @@ class ProductSale extends Model
     public function stockLogs(): HasMany
     {
         return $this->hasMany(InventoryStockLog::class, 'product_sale_id');
+    }
+
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(Refund::class, 'product_sale_id')->orderByDesc('id');
+    }
+
+    public function getTotalRefundedAttribute(): float
+    {
+        if ($this->relationLoaded('refunds')) {
+            return round((float) $this->refunds->sum(fn ($r) => (float) $r->refund_amount), 2);
+        }
+
+        return round((float) $this->refunds()->sum('refund_amount'), 2);
+    }
+
+    public function getNetPaidAttribute(): float
+    {
+        return round(max(0.0, (float) ($this->paid_amount ?? 0) - $this->total_refunded), 2);
     }
 
     /**

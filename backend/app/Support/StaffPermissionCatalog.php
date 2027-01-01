@@ -226,6 +226,7 @@ class StaffPermissionCatalog
                             ['key' => 'reports.categories.view', 'label' => 'Category Reports', 'type' => 'view'],
                             ['key' => 'reports.counselling.view', 'label' => 'Counselling Reports', 'type' => 'view'],
                             ['key' => 'reports.retail.view', 'label' => 'Retail Reports', 'type' => 'view'],
+                            ['key' => 'reports.refunds.view', 'label' => 'Refund Reports', 'type' => 'view'],
                             ['key' => 'reports.sales.view', 'label' => 'Sales Report', 'type' => 'view'],
                             ['key' => 'reports.tax.view', 'label' => 'Tax Report', 'type' => 'view'],
                             ['key' => 'reports.inventory.view', 'label' => 'Inventory Reports', 'type' => 'view'],

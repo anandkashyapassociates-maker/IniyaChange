@@ -19,6 +19,7 @@ use App\Models\SalesMember;
 use App\Models\Service;
 use App\Models\ServiceCategory;
 use App\Models\Staff;
+use App\Models\StaffCommission;
 use App\Models\SystemSetting;
 use App\Support\StaffPermissionCatalog;
 use Carbon\Carbon;
@@ -172,7 +173,7 @@ class MasterAppointmentController extends Controller
 
             $activeSessionsCount = $sessions->where('status', '!=', AppointmentSession::STATUS_CANCELLED)->count();
             if ($packageServices->isNotEmpty()) {
-                $totalPurchasedQty = (int) $packageServices->sum(fn ($ps) => $ps->resolveQuantity());
+                $totalPurchasedQty = (int) $packageServices->sum(fn($ps) => $ps->resolveQuantity());
                 $scheduledPackageQty = (int) $packageServices->sum(function ($ps) use ($sessions) {
                     $psTotal = $ps->resolveQuantity();
                     $slotsPerUnit = max(1, (int) ($ps->service?->slots ?? 1));
@@ -181,11 +182,11 @@ class MasterAppointmentController extends Controller
                         ->where('status', AppointmentSession::STATUS_COMPLETED);
 
                     if ($slotsPerUnit > 1) {
-                        $usedSlots = (int) $completedForPs->sum(fn ($s) => max(1, (int) ($s->slots_used ?? 1)));
+                        $usedSlots = (int) $completedForPs->sum(fn($s) => max(1, (int) ($s->slots_used ?? 1)));
                         return min($psTotal, intdiv($usedSlots, $slotsPerUnit));
                     }
 
-                    $completedQty = (int) $completedForPs->sum(fn ($s) => max(1, (int) ($s->quantity_used ?? 1)));
+                    $completedQty = (int) $completedForPs->sum(fn($s) => max(1, (int) ($s->quantity_used ?? 1)));
 
                     return min($psTotal, $completedQty);
                 });
@@ -293,12 +294,12 @@ class MasterAppointmentController extends Controller
         $pkgServiceRows = MasterAppointmentService::with('service:id,slots')
             ->whereIn('master_appointment_id', (clone $masterQuery)->select('id'))
             ->get();
-        $totalPurchasedSlots = (int) $pkgServiceRows->sum(fn (MasterAppointmentService $ps) => $ps->resolveQuantity());
+        $totalPurchasedSlots = (int) $pkgServiceRows->sum(fn(MasterAppointmentService $ps) => $ps->resolveQuantity());
         $scheduledPackageSlots = (int) (clone $sessionsQuery)
             ->whereNotNull('master_appointment_service_id')
             ->where('status', AppointmentSession::STATUS_COMPLETED)
             ->get()
-            ->sum(fn (AppointmentSession $s) => max(1, (int) ($s->quantity_used ?? 1)));
+            ->sum(fn(AppointmentSession $s) => max(1, (int) ($s->quantity_used ?? 1)));
         $remainingPackageSlots = max(0, $totalPurchasedSlots - $scheduledPackageSlots);
 
         return response()->json([
@@ -552,7 +553,7 @@ class MasterAppointmentController extends Controller
                 $type = strtolower($type[1]);
                 $data = base64_decode($data);
                 if ($data !== false) {
-                    $fileName = 'appointments/'.Str::random(40).'.'.$type;
+                    $fileName = 'appointments/' . Str::random(40) . '.' . $type;
                     Storage::disk('public')->put($fileName, $data);
                     $imagePath = $fileName;
                 }
@@ -567,7 +568,7 @@ class MasterAppointmentController extends Controller
         foreach (($validated['sessions'] ?? []) as $idx => $sessionData) {
             if ($sessionData['session_date'] < $apptDate) {
                 throw ValidationException::withMessages([
-                    "sessions.{$idx}.session_date" => ['Session #'.($idx + 1)." date ({$sessionData['session_date']}) cannot be earlier than Consultation Date ({$apptDate})."],
+                    "sessions.{$idx}.session_date" => ['Session #' . ($idx + 1) . " date ({$sessionData['session_date']}) cannot be earlier than Consultation Date ({$apptDate})."],
                 ]);
             }
 
@@ -577,7 +578,7 @@ class MasterAppointmentController extends Controller
                     $sessionDateTime = Carbon::parse("{$today} {$timeClean}");
                     if ($sessionDateTime->lt($now)) {
                         throw ValidationException::withMessages([
-                            "sessions.{$idx}.session_time" => ['Session #'.($idx + 1)." time ({$sessionData['session_time']}) is in the past for today."],
+                            "sessions.{$idx}.session_time" => ['Session #' . ($idx + 1) . " time ({$sessionData['session_time']}) is in the past for today."],
                         ]);
                     }
                 } catch (\Exception $e) {
@@ -813,7 +814,7 @@ class MasterAppointmentController extends Controller
                         $sTypeStr = strtolower($sType[1]);
                         $sBinary = base64_decode($sDataDecoded);
                         if ($sBinary !== false) {
-                            $sFileName = 'appointment_sessions/'.Str::random(40).'.'.$sTypeStr;
+                            $sFileName = 'appointment_sessions/' . Str::random(40) . '.' . $sTypeStr;
                             Storage::disk('public')->put($sFileName, $sBinary);
                             $sessionImagePath = $sFileName;
                         }
@@ -1008,6 +1009,7 @@ class MasterAppointmentController extends Controller
             'salesTeam',
             'admin:id,name,email',
             'payments.admin:id,name,email',
+            'refunds.admin:id,name,email',
             'products.product.category:id,name,slug',
             'products.product.brand:id,name',
             'packageServices' => function ($pq) {
@@ -1069,6 +1071,17 @@ class MasterAppointmentController extends Controller
             'sales_commission' => ['sometimes', 'required', 'numeric', 'min:0'],
             'appointment_fees' => ['sometimes', 'required', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:5000'],
+            'package_services' => ['sometimes', 'array'],
+            'package_services.*.id' => ['nullable', 'integer'],
+            'package_services.*.service_id' => ['required', 'integer', 'exists:services,id'],
+            'package_services.*.staff_id' => ['required', 'integer', 'exists:staff,id'],
+            'package_services.*.quantity' => ['required', 'integer', 'min:1'],
+            'package_services.*.unit_price' => ['required', 'numeric', 'min:0'],
+            'package_services.*.discount' => ['nullable', 'numeric', 'min:0'],
+            'package_services.*.gst_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'package_services.*.treatment_details' => ['nullable', 'string', 'max:5000'],
+            'removed_standalone_session_ids' => ['sometimes', 'array'],
+            'removed_standalone_session_ids.*' => ['integer'],
         ]);
 
         if ($request->hasFile('image')) {
@@ -1093,19 +1106,352 @@ class MasterAppointmentController extends Controller
                     if ($master->image && Storage::disk('public')->exists($master->image)) {
                         Storage::disk('public')->delete($master->image);
                     }
-                    $fileName = 'appointments/'.Str::random(40).'.'.$type;
+                    $fileName = 'appointments/' . Str::random(40) . '.' . $type;
                     Storage::disk('public')->put($fileName, $data);
                     $validated['image'] = $fileName;
                 }
             }
         }
 
-        $master->update($validated);
+        $master = DB::transaction(function () use ($master, $request, $validated) {
+            $lockedMaster = MasterAppointment::lockForUpdate()->findOrFail($master->id);
+
+            $masterFields = collect($validated)->only([
+                'customer_id',
+                'appointment_date',
+                'sales_team_id',
+                'sales_commission',
+                'appointment_fees',
+                'notes',
+                'image',
+            ])->all();
+
+            if (! empty($masterFields)) {
+                $lockedMaster->update($masterFields);
+            }
+
+            $removedSessionIds = [];
+            $servicesModified = false;
+
+            // Helper to clean up a removable pending/unused session & any commission/biz_volume references
+            $cleanupSession = function (AppointmentSession $session) use ($lockedMaster, &$removedSessionIds) {
+                $removedSessionIds[] = (int) $session->id;
+
+                if ((float) ($session->biz_volume ?? 0) > 0) {
+                    $partners = is_array($lockedMaster->sales_partners) ? $lockedMaster->sales_partners : [];
+                    $sessPartners = array_values(array_filter(
+                        $partners,
+                        fn($sp) => (int) ($sp['session_id'] ?? 0) === (int) $session->id
+                    ));
+                    $effectiveBizPartners = ! empty($sessPartners)
+                        ? $sessPartners
+                        : array_values(array_filter($partners, fn($sp) => ($sp['session_id'] ?? null) === null));
+
+                    $slotFee = (float) ($session->consultation_fee ?? 0);
+                    foreach ($effectiveBizPartners as $sp) {
+                        if (($sp['partner_type'] ?? null) === 'none' || ! empty($sp['no_commission']) || empty($sp['partner_id'])) {
+                            continue;
+                        }
+                        $pct = (float) ($sp['service_percentage'] ?? $sp['percentage'] ?? 0);
+                        $bizAmt = round(($slotFee * $pct) / 100, 2);
+                        if ($bizAmt > 0) {
+                            Staff::where('id', (int) $sp['partner_id'])
+                                ->where('biz_volume', '>=', $bizAmt)
+                                ->decrement('biz_volume', $bizAmt);
+                        }
+                    }
+                }
+
+                StaffCommission::where('appointment_session_id', $session->id)->delete();
+                if ($session->image && Storage::disk('public')->exists($session->image)) {
+                    Storage::disk('public')->delete($session->image);
+                }
+                $session->rescheduleHistories()->delete();
+                $session->delete();
+            };
+
+            if ($request->has('package_services') && $lockedMaster->booking_type !== 'counselling') {
+                $servicesModified = true;
+                $packageServicesInput = $validated['package_services'] ?? [];
+                $existingPkgServices = MasterAppointmentService::where('master_appointment_id', $lockedMaster->id)
+                    ->with(['sessions.service', 'service'])
+                    ->get()
+                    ->keyBy('id');
+
+                if (! empty($lockedMaster->clinic_id)) {
+                    foreach ($packageServicesInput as $idx => $psData) {
+                        $staffValid = Staff::where('id', $psData['staff_id'])
+                            ->where('clinic_id', $lockedMaster->clinic_id)
+                            ->exists();
+                        if (! $staffValid) {
+                            throw ValidationException::withMessages([
+                                "package_services.{$idx}.staff_id" => ['Selected staff member does not belong to this clinic branch.'],
+                            ]);
+                        }
+                    }
+                }
+
+                $submittedIds = collect($packageServicesInput)
+                    ->pluck('id')
+                    ->filter()
+                    ->map(fn($v) => (int) $v)
+                    ->all();
+
+                // 1. Remove package services omitted from payload (only if pending & 0 qty used)
+                foreach ($existingPkgServices as $existingId => $existingPs) {
+                    if (in_array((int) $existingId, $submittedIds, true)) {
+                        continue;
+                    }
+
+                    $hasUsedOrNonPending = $existingPs->sessions->contains(function (AppointmentSession $s) {
+                        if ($s->status === AppointmentSession::STATUS_CANCELLED) {
+                            return false;
+                        }
+                        if ($s->status !== AppointmentSession::STATUS_PENDING) {
+                            return true;
+                        }
+                        return (int) ($s->quantity_used ?? 0) > 0 || (int) ($s->slots_used ?? 0) > 0;
+                    });
+
+                    if ($hasUsedOrNonPending) {
+                        $svcName = $existingPs->service?->name ?? $existingPs->treatment_details ?? "Service #{$existingId}";
+                        throw ValidationException::withMessages([
+                            'package_services' => ["Cannot remove '{$svcName}' because it is already in progress/completed or has used quantity."],
+                        ]);
+                    }
+
+                    foreach ($existingPs->sessions as $session) {
+                        $cleanupSession($session);
+                    }
+                    $existingPs->delete();
+                }
+
+                // 2. Update existing or create new package services
+                foreach ($packageServicesInput as $psData) {
+                    $serviceModel = Service::findOrFail($psData['service_id']);
+                    $slotsPerUnit = max(1, (int) ($serviceModel->slots ?? 1));
+                    $newQty = max(1, (int) $psData['quantity']);
+                    $unitPrice = round((float) $psData['unit_price'], 2);
+                    $gross = round($unitPrice * $newQty, 2);
+                    $discount = round(min($gross, max(0.0, (float) ($psData['discount'] ?? 0))), 2);
+                    $serviceFee = round(max(0.0, $gross - $discount), 2);
+                    $gstRate = isset($psData['gst_rate']) && $psData['gst_rate'] !== null && $psData['gst_rate'] !== ''
+                        ? round(max(0.0, min(100.0, (float) $psData['gst_rate'])), 2)
+                        : round((float) ($serviceModel->gst_rate ?? $lockedMaster->gst_percentage ?? 0), 2);
+                    $gstAmount = round(($serviceFee * $gstRate) / 100, 2);
+                    $perSlotFee = round($serviceFee / max(1, $newQty * $slotsPerUnit), 2);
+                    $treatmentDetails = ! empty(trim((string) ($psData['treatment_details'] ?? '')))
+                        ? trim((string) $psData['treatment_details'])
+                        : ($serviceModel->name ?? null);
+
+                    if (! empty($psData['id'])) {
+                        /** @var MasterAppointmentService|null $existingPs */
+                        $existingPs = $existingPkgServices->get((int) $psData['id']);
+                        if (! $existingPs) {
+                            throw ValidationException::withMessages([
+                                'package_services' => ['Invalid package service reference.'],
+                            ]);
+                        }
+
+                        $completedSessions = $existingPs->sessions->where('status', AppointmentSession::STATUS_COMPLETED);
+                        if ($slotsPerUnit > 1) {
+                            $usedSlotsPool = (int) $completedSessions->sum(fn(AppointmentSession $s) => max(1, (int) ($s->slots_used ?? 1)));
+                            $minQty = $usedSlotsPool > 0 ? max(1, (int) ceil($usedSlotsPool / $slotsPerUnit)) : 0;
+                        } else {
+                            $minQty = (int) $completedSessions->sum(fn(AppointmentSession $s) => max(1, (int) ($s->quantity_used ?? 1)));
+                        }
+
+                        if ($newQty < $minQty) {
+                            throw ValidationException::withMessages([
+                                'package_services' => ["Quantity for '{$serviceModel->name}' cannot be less than already used quantity ({$minQty})."],
+                            ]);
+                        }
+
+                        $oldPerSlotFee = (float) ($existingPs->per_slot_fee ?? 0);
+
+                        $existingPs->update([
+                            'service_id' => $serviceModel->id,
+                            'staff_id' => (int) $psData['staff_id'],
+                            'quantity' => $newQty,
+                            'slots' => $newQty,
+                            'unit_price' => $unitPrice,
+                            'discount' => $discount,
+                            'gst_rate' => $gstRate,
+                            'gst_amount' => $gstAmount,
+                            'service_fee' => $serviceFee,
+                            'per_slot_fee' => $perSlotFee,
+                            'treatment_details' => $treatmentDetails,
+                        ]);
+
+                        // If per_slot_fee changed on a service with completed sessions, resync session biz_volume & staff.biz_volume
+                        if (abs($oldPerSlotFee - $perSlotFee) > 0.009 && $completedSessions->isNotEmpty()) {
+                            $partners = is_array($lockedMaster->sales_partners) ? $lockedMaster->sales_partners : [];
+                            foreach ($completedSessions as $cs) {
+                                $unitsInSession = $slotsPerUnit > 1
+                                    ? max(1, (int) ($cs->slots_used ?? 1))
+                                    : max(1, (int) ($cs->quantity_used ?? 1));
+                                $newSessionFee = round($perSlotFee * $unitsInSession, 2);
+                                $oldBiz = (float) ($cs->biz_volume ?? 0);
+
+                                $sessPartners = array_values(array_filter(
+                                    $partners,
+                                    fn($sp) => (int) ($sp['session_id'] ?? 0) === (int) $cs->id
+                                ));
+                                $effectiveBizPartners = ! empty($sessPartners)
+                                    ? $sessPartners
+                                    : array_values(array_filter($partners, fn($sp) => ($sp['session_id'] ?? null) === null));
+
+                                $newBizTotal = 0.0;
+                                if ($oldBiz > 0 || ! empty($effectiveBizPartners)) {
+                                    $oldSessionFee = (float) ($cs->consultation_fee ?? 0);
+                                    foreach ($effectiveBizPartners as $sp) {
+                                        if (($sp['partner_type'] ?? null) === 'none' || ! empty($sp['no_commission']) || empty($sp['partner_id'])) {
+                                            continue;
+                                        }
+                                        $pct = (float) ($sp['service_percentage'] ?? $sp['percentage'] ?? 0);
+                                        $oldPartnerBiz = $oldBiz > 0 ? round(($oldSessionFee * $pct) / 100, 2) : 0.0;
+                                        $newPartnerBiz = round(($newSessionFee * $pct) / 100, 2);
+                                        $delta = round($newPartnerBiz - $oldPartnerBiz, 2);
+                                        if ($oldBiz > 0 && abs($delta) > 0.009) {
+                                            if ($delta > 0) {
+                                                Staff::where('id', (int) $sp['partner_id'])->increment('biz_volume', $delta);
+                                            } else {
+                                                Staff::where('id', (int) $sp['partner_id'])
+                                                    ->where('biz_volume', '>=', abs($delta))
+                                                    ->decrement('biz_volume', abs($delta));
+                                            }
+                                        }
+                                        $newBizTotal += $newPartnerBiz;
+                                    }
+                                }
+
+                                $cs->update([
+                                    'consultation_fee' => $newSessionFee,
+                                    'biz_volume' => $oldBiz > 0 ? round($newBizTotal, 2) : $cs->biz_volume,
+                                ]);
+                            }
+                        }
+                    } else {
+                        MasterAppointmentService::create([
+                            'master_appointment_id' => $lockedMaster->id,
+                            'service_id' => $serviceModel->id,
+                            'staff_id' => (int) $psData['staff_id'],
+                            'quantity' => $newQty,
+                            'slots' => $newQty,
+                            'unit_price' => $unitPrice,
+                            'discount' => $discount,
+                            'gst_rate' => $gstRate,
+                            'gst_amount' => $gstAmount,
+                            'service_fee' => $serviceFee,
+                            'per_slot_fee' => $perSlotFee,
+                            'treatment_details' => $treatmentDetails,
+                        ]);
+                    }
+                }
+            }
+
+            // 3. Handle removal of pending standalone sessions (for legacy appointments without packageServices)
+            if (! empty($validated['removed_standalone_session_ids'])) {
+                $servicesModified = true;
+                $standaloneIds = array_map('intval', $validated['removed_standalone_session_ids']);
+                $standaloneToRemove = AppointmentSession::where('master_appointment_id', $lockedMaster->id)
+                    ->whereNull('master_appointment_service_id')
+                    ->whereIn('id', $standaloneIds)
+                    ->get();
+
+                foreach ($standaloneToRemove as $s) {
+                    if ($s->status !== AppointmentSession::STATUS_PENDING || (int) ($s->quantity_used ?? 0) > 0 || (int) ($s->slots_used ?? 0) > 0) {
+                        throw ValidationException::withMessages([
+                            'removed_standalone_session_ids' => ["Cannot remove session #{$s->session_number} because it is not pending or already has used quantity."],
+                        ]);
+                    }
+                    $cleanupSession($s);
+                }
+            }
+
+            // 4. Remove any deleted session_id references from master->sales_partners & payments->sales_partner_commissions
+            if (! empty($removedSessionIds)) {
+                $partners = is_array($lockedMaster->sales_partners) ? $lockedMaster->sales_partners : [];
+                if (! empty($partners)) {
+                    $lockedMaster->sales_partners = array_values(array_filter(
+                        $partners,
+                        fn($sp) => ! isset($sp['session_id']) || ! in_array((int) $sp['session_id'], $removedSessionIds, true)
+                    ));
+                    $lockedMaster->saveQuietly();
+                }
+
+                $payments = $lockedMaster->payments()->get();
+                foreach ($payments as $pmt) {
+                    $commRows = is_array($pmt->sales_partner_commissions) ? $pmt->sales_partner_commissions : [];
+                    if (! empty($commRows)) {
+                        $filtered = array_values(array_filter(
+                            $commRows,
+                            fn($sp) => ! isset($sp['session_id']) || ! in_array((int) $sp['session_id'], $removedSessionIds, true)
+                        ));
+                        if (count($filtered) !== count($commRows)) {
+                            $pmt->sales_partner_commissions = ! empty($filtered) ? $filtered : null;
+                            $pmt->saveQuietly();
+                        }
+                    }
+                }
+            }
+
+            // 5. Recalculate MasterAppointment financial totals when services were modified
+            if ($servicesModified) {
+                $lockedMaster->load(['packageServices', 'sessions.service', 'products', 'payments']);
+                $serviceSubtotal = 0.0;
+                $serviceGst = 0.0;
+
+                foreach ($lockedMaster->packageServices as $ps) {
+                    $serviceSubtotal += (float) ($ps->service_fee ?? 0);
+                    $serviceGst += (float) ($ps->gst_amount ?? 0);
+                }
+
+                $standaloneSessions = $lockedMaster->sessions->whereNull('master_appointment_service_id')
+                    ->where('status', '!=', AppointmentSession::STATUS_CANCELLED);
+                $masterGstPct = max(0.0, (float) ($lockedMaster->gst_percentage ?? 0));
+                foreach ($standaloneSessions as $ss) {
+                    $ssFee = $ss->consultation_fee !== null && (float) $ss->consultation_fee >= 0
+                        ? (float) $ss->consultation_fee
+                        : (float) ($ss->service?->price ?? $ss->payment_amount ?? 0);
+                    $serviceSubtotal += $ssFee;
+                    $serviceGst += round(($ssFee * $masterGstPct) / 100, 2);
+                }
+
+                $productFee = (float) $lockedMaster->products->sum('total_price');
+                $newSubtotal = round($serviceSubtotal + $productFee, 2);
+                $newGst = round($serviceGst, 2);
+                $newTotalFees = round($newSubtotal + $newGst, 2);
+
+                $lockedMaster->subtotal_amount = $newSubtotal;
+                $lockedMaster->gst_amount = $newGst;
+                $lockedMaster->appointment_fees = $newTotalFees;
+                $lockedMaster->saveQuietly();
+
+                // Sync latest payment ledger balance_remaining & total_appointment_fees if payments exist
+                $latestPayment = $lockedMaster->payments->first();
+                if ($latestPayment) {
+                    $totalSettled = (float) $lockedMaster->total_paid + (float) $lockedMaster->total_discount;
+                    $latestPayment->total_appointment_fees = $newTotalFees;
+                    $latestPayment->balance_remaining = max(0.0, round($newTotalFees - $totalSettled, 2));
+                    $latestPayment->saveQuietly();
+                }
+            }
+
+            return $lockedMaster;
+        });
 
         return response()->json([
             'success' => true,
             'message' => 'Master appointment details updated successfully.',
-            'data' => $master->fresh(['customer', 'salesTeam', 'sessions']),
+            'data' => $master->fresh([
+                'customer',
+                'salesTeam',
+                'packageServices.service.category.parent',
+                'packageServices.staff:id,staff_code,name,department,designation',
+                'sessions.staff',
+                'sessions.service',
+            ]),
         ]);
     }
 
@@ -1193,7 +1539,7 @@ class MasterAppointmentController extends Controller
         return response()->json([
             'success' => true,
             'data' => [
-                'receipt_number' => $payment?->receipt_number ?: ('RCP-M'.str_pad((string) $master->id, 5, '0', STR_PAD_LEFT)),
+                'receipt_number' => $payment?->receipt_number ?: ('RCP-M' . str_pad((string) $master->id, 5, '0', STR_PAD_LEFT)),
                 'receipt_date' => Carbon::now()->toIso8601String(),
                 'appointment' => $master,
                 'payment' => $payment,
@@ -1235,7 +1581,7 @@ class MasterAppointmentController extends Controller
             $targetSessionIds = $masterAppointment->sessions()
                 ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
                 ->pluck('id')
-                ->map(fn ($sid) => (int) $sid)
+                ->map(fn($sid) => (int) $sid)
                 ->values()
                 ->all();
             if (empty($targetSessionIds)) {
@@ -1277,7 +1623,7 @@ class MasterAppointmentController extends Controller
                         && ($p['partner_type'] ?? null) !== 'none'
                         && empty($p['no_commission']);
                 })
-                ->sum(fn ($p) => (float) ($p['service_percentage'] ?? 0));
+                ->sum(fn($p) => (float) ($p['service_percentage'] ?? 0));
 
             if ($existingPctSum + $newPct > 100) {
                 return response()->json([
@@ -1359,7 +1705,7 @@ class MasterAppointmentController extends Controller
             $targetSessionIds = $masterAppointment->sessions()
                 ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
                 ->pluck('id')
-                ->map(fn ($sid) => (int) $sid)
+                ->map(fn($sid) => (int) $sid)
                 ->values()
                 ->all();
             if (empty($targetSessionIds)) {
@@ -1452,6 +1798,7 @@ class MasterAppointmentController extends Controller
             'salesTeam',
             'admin:id,name,email',
             'payments.admin:id,name,email',
+            'refunds.admin:id,name,email',
             'products.product.category:id,name,slug',
             'products.product.brand:id,name',
             'sessions' => function ($q) {
@@ -1499,13 +1846,13 @@ class MasterAppointmentController extends Controller
         // }
         $products = $master->products()->orderBy('id')->get();
 
-        $totalProductFees = (float) $products->sum(fn ($ap) => (float) ($ap->total_price ?? 0.0));
+        $totalProductFees = (float) $products->sum(fn($ap) => (float) ($ap->total_price ?? 0.0));
         $totalServiceFees = max(0.0, round($totalFees - $totalProductFees, 2));
 
-        $previousSessionSettled = (float) $sessions->sum(fn ($s) => (float) ($s->payment_amount ?? 0.0));
+        $previousSessionSettled = (float) $sessions->sum(fn($s) => (float) ($s->payment_amount ?? 0.0));
         $previousPaymentServiceSettled = (float) $master->payments()->sum(DB::raw('COALESCE(service_amount, amount, 0) + COALESCE(service_discount, 0)'));
         $previousServiceSettled = max($previousSessionSettled, $previousPaymentServiceSettled);
-        $previousProductSettled = (float) $products->sum(fn ($ap) => (float) ($ap->paid_amount ?? 0.0));
+        $previousProductSettled = (float) $products->sum(fn($ap) => (float) ($ap->paid_amount ?? 0.0));
 
         $serviceBalanceBefore = max(0.0, round($totalServiceFees - $previousServiceSettled, 2));
         $productBalanceBefore = max(0.0, round($totalProductFees - $previousProductSettled, 2));
@@ -1559,7 +1906,7 @@ class MasterAppointmentController extends Controller
         }
 
         $partnerKeys = collect($validated['sales_partners'] ?? [])
-            ->map(fn (array $sp) => ((int) ($sp['session_id'] ?? 0)) . ':' . ($sp['partner_type'] ?? 'sales_team') . ':' . (int) ($sp['partner_id'] ?? 0));
+            ->map(fn(array $sp) => ((int) ($sp['session_id'] ?? 0)) . ':' . ($sp['partner_type'] ?? 'sales_team') . ':' . (int) ($sp['partner_id'] ?? 0));
         if ($partnerKeys->count() !== $partnerKeys->unique()->count()) {
             return response()->json([
                 'message' => 'The same Sales Partner cannot be added more than once.',
@@ -1664,7 +2011,7 @@ class MasterAppointmentController extends Controller
             }
 
             $salesPartnerCommissions = collect($effectivePartners)
-                ->filter(fn (array $sp) => ($sp['partner_type'] ?? null) !== 'none'
+                ->filter(fn(array $sp) => ($sp['partner_type'] ?? null) !== 'none'
                     && empty($sp['no_commission'])
                     && ! empty($sp['partner_id']))
                 ->map(function (array $sp) use ($serviceAmount, $productAmount, $sessionThisPaymentMap) {
