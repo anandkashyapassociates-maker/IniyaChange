@@ -9,6 +9,7 @@ use App\Models\Clinic;
 use App\Models\MasterAppointment;
 use App\Models\Payout;
 use App\Models\ProductSale;
+use App\Models\Refund;
 use App\Models\Staff;
 use App\Models\StaffCommission;
 use Carbon\Carbon;
@@ -555,6 +556,46 @@ class StaffBizCommissionController extends Controller
 
         $ratingsMap = Staff::computeRatingsMap($staffIds, $startDate, $endDate, $clinicId);
 
+        // Subtract any reversed staff biz volume from issued Refunds
+        $refundRevQuery = DB::table('refunds')->whereNotNull('reversed_staff_biz');
+        if ($clinicId) {
+            $refundRevQuery->where('clinic_id', $clinicId);
+        }
+        if ($startDate) {
+            $refundRevQuery->whereDate('refund_date', '>=', $startDate);
+        }
+        if ($endDate) {
+            $refundRevQuery->whereDate('refund_date', '<=', $endDate);
+        }
+        $todayDateStr = Carbon::today()->toDateString();
+        foreach ($refundRevQuery->get(['refund_type', 'refund_date', 'reversed_staff_biz']) as $rf) {
+            $revList = is_string($rf->reversed_staff_biz)
+                ? json_decode($rf->reversed_staff_biz, true)
+                : $rf->reversed_staff_biz;
+            if (! is_array($revList)) {
+                continue;
+            }
+            $isTodayRf = $rf->refund_date && substr((string) $rf->refund_date, 0, 10) === $todayDateStr;
+            foreach ($revList as $rev) {
+                $sid = (int) ($rev['staff_id'] ?? 0);
+                $amt = (float) ($rev['reversed_amount'] ?? 0);
+                if (! $sid || $amt <= 0 || ! isset($metrics[$sid])) {
+                    continue;
+                }
+                if ($rf->refund_type === 'retail_product') {
+                    $metrics[$sid]['retail_product_volume'] = max(0.0, $metrics[$sid]['retail_product_volume'] - $amt);
+                    if ($isTodayRf) {
+                        $metrics[$sid]['today_retail_volume'] = max(0.0, $metrics[$sid]['today_retail_volume'] - $amt);
+                    }
+                } else {
+                    $metrics[$sid]['total_biz_volume'] = max(0.0, $metrics[$sid]['total_biz_volume'] - $amt);
+                    if ($isTodayRf) {
+                        $metrics[$sid]['today_biz_volume'] = max(0.0, $metrics[$sid]['today_biz_volume'] - $amt);
+                    }
+                }
+            }
+        }
+
         foreach ($metrics as $sid => $row) {
             $bizVol = round((float) $row['total_biz_volume'], 2);
             $todayBiz = round((float) $row['today_biz_volume'], 2);
@@ -1051,6 +1092,45 @@ class StaffBizCommissionController extends Controller
             $records = $records->where('record_type', 'retail')->values();
         } elseif ($typeFilter === 'commission') {
             $records = $records->where('record_type', 'commission')->values();
+        }
+
+        // 4. Refund Biz Volume Deductions (for Staff transparency)
+        $staffRefundsQuery = Refund::with(['customer:id,name,mobile', 'masterAppointment:id,appointment_number', 'productSale:id,receipt_number,sale_number'])
+            ->whereNotNull('reversed_staff_biz');
+        if ($clinicId) {
+            $staffRefundsQuery->where('clinic_id', $clinicId);
+        }
+        if ($startDate) {
+            $staffRefundsQuery->whereDate('refund_date', '>=', $startDate);
+        }
+        if ($endDate) {
+            $staffRefundsQuery->whereDate('refund_date', '<=', $endDate);
+        }
+        foreach ($staffRefundsQuery->get() as $rf) {
+            $revList = is_array($rf->reversed_staff_biz) ? $rf->reversed_staff_biz : [];
+            foreach ($revList as $rev) {
+                if ((int) ($rev['staff_id'] ?? 0) !== $staffId) {
+                    continue;
+                }
+                $revAmt = round((float) ($rev['reversed_amount'] ?? 0), 2);
+                if ($revAmt <= 0) {
+                    continue;
+                }
+                $refLabel = $rf->masterAppointment?->appointment_number
+                    ?? $rf->productSale?->receipt_number
+                    ?? $rf->refund_number;
+                $records->push([
+                    'id' => "refund-{$rf->id}",
+                    'record_type' => 'refund',
+                    'reference_number' => $rf->refund_number,
+                    'title' => "Refund Deduction ({$refLabel})",
+                    'subtitle' => "Mode: {$rf->refund_mode} • Reason: {$rf->reason}",
+                    'patient_name' => $rf->customer?->name ?: 'Patient',
+                    'patient_mobile' => $rf->customer?->mobile,
+                    'record_date' => $rf->refund_date ? substr((string) $rf->refund_date, 0, 10) : null,
+                    'biz_volume' => -$revAmt,
+                ]);
+            }
         }
 
         $needle = strtolower(trim($search));

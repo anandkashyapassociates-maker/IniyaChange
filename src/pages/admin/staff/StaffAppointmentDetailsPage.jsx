@@ -818,48 +818,6 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
               </div>
 
               <div className="flex items-center gap-2">
-                {!isCounselling && hideTopStatusButton && !isStaff && !isStatusLocked && (
-                  <div className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1">
-                    <span className="text-[10px] font-bold uppercase text-slate-500">Qty:</span>
-                    <button
-                      type="button"
-                      onClick={() => handleCommissionQtyChange(activeQtyMultiplier - 1)}
-                      disabled={activeQtyMultiplier <= 1 || isSavingExecStaff}
-                      className="w-6 h-6 rounded-lg bg-white border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
-                    >
-                      -
-                    </button>
-                    <input
-                      type="number"
-                      min={1}
-                      value={commissionQty}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        if (raw === '') {
-                          setCommissionQty('');
-                          return;
-                        }
-                        const val = Math.max(1, parseInt(raw, 10) || 1);
-                        setCommissionQty(String(val));
-                        scheduleQtySync(val);
-                      }}
-                      onBlur={() => {
-                        if (!commissionQty || parseInt(commissionQty, 10) < 1) {
-                          handleCommissionQtyChange(1);
-                        }
-                      }}
-                      className="w-12 text-center text-xs font-bold font-mono bg-white border border-slate-200 rounded-lg py-1 focus:outline-hidden"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleCommissionQtyChange(activeQtyMultiplier + 1)}
-                      disabled={isSavingExecStaff}
-                      className="w-6 h-6 rounded-lg bg-white border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
-                    >
-                      +
-                    </button>
-                  </div>
-                )}
                 {liveRows.length > 0 && (
                   <span className="px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono">
                     {liveRows.length} Staff • {formatCurrency(liveTotalPool)}

@@ -48,6 +48,8 @@ class MasterAppointment extends Model
     protected $appends = [
         'image_url',
         'total_paid',
+        'total_refunded',
+        'net_paid',
         'total_discount',
         'balance_remaining',
         'payment_status',
@@ -293,6 +295,34 @@ class MasterAppointment extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(AppointmentPayment::class, 'master_appointment_id')->orderBy('id', 'desc');
+    }
+
+    /**
+     * Recorded refunds issued for this appointment.
+     */
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(Refund::class, 'master_appointment_id')->orderBy('id', 'desc');
+    }
+
+    /**
+     * Accessor for cumulative amount refunded so far.
+     */
+    public function getTotalRefundedAttribute(): float
+    {
+        if ($this->relationLoaded('refunds')) {
+            return round((float) $this->refunds->sum(fn ($r) => (float) $r->refund_amount), 2);
+        }
+
+        return round((float) $this->refunds()->sum('refund_amount'), 2);
+    }
+
+    /**
+     * Accessor for net paid amount (Total Paid - Total Refunded).
+     */
+    public function getNetPaidAttribute(): float
+    {
+        return round(max(0.0, $this->total_paid - $this->total_refunded), 2);
     }
 
     /**

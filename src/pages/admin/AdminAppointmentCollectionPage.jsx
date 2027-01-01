@@ -24,7 +24,9 @@ import {
   Calendar,
   X,
   Lock,
+  RotateCcw,
 } from 'lucide-react';
+import IssueRefundModal from '../../components/admin/IssueRefundModal';
 import adminMasterAppointmentService from '../../services/adminMasterAppointmentService';
 import adminClinicManagementService from '../../services/adminClinicManagementService';
 import AppointmentReceiptModal from '../../components/admin/AppointmentReceiptModal';
@@ -67,6 +69,7 @@ export default function AdminAppointmentCollectionPage() {
   ]);
   const [showPartnerCommission, setShowPartnerCommission] = useState(false);
   const [commissionModalSession, setCommissionModalSession] = useState(null);
+  const [refundModalOpen, setRefundModalOpen] = useState(false);
   const [sessionCommissionChoices, setSessionCommissionChoices] = useState({});
   const [openDropdownIdx, setOpenDropdownIdx] = useState(null);
   const [partnerSearch, setPartnerSearch] = useState('');
@@ -602,6 +605,21 @@ export default function AdminAppointmentCollectionPage() {
                 <span>
                   {appointment.clinic.name} ({appointment.clinic.clinic_code})
                 </span>
+              </span>
+            )}
+            {Number(appointment.total_paid || 0) - Number(appointment.total_refunded || 0) > 0.01 && (
+              <button
+                type="button"
+                onClick={() => setRefundModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 text-xs font-bold transition-all cursor-pointer shadow-2xs"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Issue Refund</span>
+              </button>
+            )}
+            {Number(appointment.total_refunded || 0) > 0 && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-100/80 border border-rose-200 text-xs font-bold text-rose-700 font-mono">
+                Refunded: ₹{Number(appointment.total_refunded || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </span>
             )}
           </div>
@@ -1269,8 +1287,11 @@ export default function AdminAppointmentCollectionPage() {
                     <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
                       Staff&apos;s Commission &mdash; Package Total
                     </h3>
-                    <p className="text-[11px] text-slate-500 truncate max-w-md">
-                      {commissionModalSession.name} (Total Fee: ₹{pkgTotalAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })})
+                    <p className="text-[11px] text-slate-600 flex items-center gap-1.5 flex-wrap mt-0.5">
+                      <span>{commissionModalSession.name}</span>
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold font-mono">
+                        Total Fee: ₹{pkgTotalAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </span>
                     </p>
                   </div>
                 </div>
@@ -1437,9 +1458,6 @@ export default function AdminAppointmentCollectionPage() {
                           <div>
                             This Pay: <strong className="text-emerald-600 font-mono">₹{svcCommissionRupees.toFixed(2)}</strong>
                           </div>
-                          <div>
-                            Full Pkg: <strong className="text-slate-700 font-mono">₹{pkgCommissionRupees.toFixed(2)}</strong>
-                          </div>
                         </div>
                       </div>
 
@@ -1525,7 +1543,7 @@ export default function AdminAppointmentCollectionPage() {
                               <span className="text-[11px] font-semibold text-slate-600">
                                 {pct}%{' '}
                                 <span className="text-emerald-600 font-bold">
-                                  (₹{thisPayAmt.toFixed(2)} now / ₹{pkgAmt.toFixed(2)} pkg)
+                                  (₹{thisPayAmt.toFixed(2)} now)
                                 </span>
                               </span>
                               {isEditableModal && (
@@ -1796,6 +1814,15 @@ export default function AdminAppointmentCollectionPage() {
         appointment={appointment}
         payment={receiptModal.payment}
         type={receiptModal.type}
+      />
+
+      {/* Standard Refund Modal */}
+      <IssueRefundModal
+        isOpen={refundModalOpen}
+        onClose={() => setRefundModalOpen(false)}
+        mode="appointment"
+        record={appointment}
+        onSuccess={() => fetchDetails()}
       />
     </div>
   );

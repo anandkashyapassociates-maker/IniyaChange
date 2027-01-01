@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\Admin\MasterAppointmentController;
 use App\Http\Controllers\Api\Admin\OpenBookingController;
 use App\Http\Controllers\Api\Admin\ProductController;
 use App\Http\Controllers\Api\Admin\ProductSaleController;
+use App\Http\Controllers\Api\Admin\RefundController;
 use App\Http\Controllers\Api\Admin\RetailReportController;
 use App\Http\Controllers\Api\Admin\SalesAndTaxReportController;
 use App\Http\Controllers\Api\Admin\SellingProductController;
@@ -246,6 +247,8 @@ Route::prefix('superadmin')
         });
         Route::get('/reports/sales', [SalesAndTaxReportController::class, 'salesReport']);
         Route::get('/reports/tax', [SalesAndTaxReportController::class, 'taxReport']);
+        Route::get('/reports/refunds', [RefundController::class, 'index']);
+        Route::get('/reports/refunds/{id}', [RefundController::class, 'show']);
 
         // Client Management / Patient Directory (SuperAdmin Oversight)
         Route::get('/customers/stats', [CustomerManagementController::class, 'stats']);
@@ -457,6 +460,7 @@ Route::prefix('admin')
                 Route::post('/sales', [ProductSaleController::class, 'store']);
                 Route::get('/sales/{id}', [ProductSaleController::class, 'show']);
                 Route::post('/sales/{id}/payments', [ProductSaleController::class, 'collectPayment']);
+                Route::post('/sales/{id}/refunds', [RefundController::class, 'storeForProductSale']);
 
                 // Selling Products CRUD
                 Route::get('/', [SellingProductController::class, 'index']);
@@ -492,6 +496,7 @@ Route::prefix('admin')
 
             // Patient Payment Collection, Retail Products & Transaction Receipts
             Route::post('/master-appointments/{id}/payments', [MasterAppointmentController::class, 'collectPayment']);
+            Route::post('/master-appointments/{id}/refunds', [RefundController::class, 'storeForAppointment']);
             Route::post('/master-appointments/{id}/sales-partners', [MasterAppointmentController::class, 'addSalesPartner']);
             Route::post('/master-appointments/{id}/no-commission', [MasterAppointmentController::class, 'setNoCommission']);
             Route::delete('/master-appointments/{id}/sales-partners/{index}', [MasterAppointmentController::class, 'removeSalesPartner']);
@@ -566,6 +571,8 @@ Route::prefix('admin')
             });
             Route::get('/reports/sales', [SalesAndTaxReportController::class, 'salesReport']);
             Route::get('/reports/tax', [SalesAndTaxReportController::class, 'taxReport']);
+            Route::get('/reports/refunds', [RefundController::class, 'index']);
+            Route::get('/reports/refunds/{id}', [RefundController::class, 'show']);
 
             // ==========================================
             // PAYOUTS REPORTS & AUDIT STATEMENT (READ-ONLY)
