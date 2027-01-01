@@ -8,6 +8,8 @@ use App\Models\AdminActivityLog;
 use App\Models\InventoryCategory;
 use App\Models\InventoryProduct;
 use App\Models\InventoryStockLog;
+use App\Models\Staff;
+use App\Support\StaffPermissionCatalog;
 use App\Models\Vendor;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -231,7 +233,7 @@ class InventoryStockController extends Controller
             'vendor_id' => $validated['vendor_id'] ?? $product->vendor_id,
             'business_unit' => $validated['business_unit'] ?? $product->business_unit,
             'low_stock_threshold' => $validated['low_stock_threshold'] ?? $product->low_stock_threshold ?? 10,
-            'inventory_updated_by' => $admin->id,
+            'inventory_updated_by' => StaffPermissionCatalog::resolveAdminForeignId($admin),
             'inventory_updated_at' => $inventoryDate,
             'is_used' => true, // Product now has active inventory
         ]);
@@ -240,7 +242,7 @@ class InventoryStockController extends Controller
         InventoryStockLog::create([
             'product_id' => $product->id,
             'vendor_id' => $validated['vendor_id'] ?? $product->vendor_id,
-            'admin_id' => $admin->id,
+            'admin_id' => StaffPermissionCatalog::resolveRequiredAdminForeignId($admin, $product->created_by_admin_id),
             'quantity' => $quantityAdded,
             'business_unit' => $product->business_unit,
             'buy_price' => $buyPrice,
@@ -253,10 +255,10 @@ class InventoryStockController extends Controller
         ]);
 
         AdminActivityLog::record(
-            'admin',
+            StaffPermissionCatalog::actorType($admin),
             $admin->id,
             'inventory_stock_added',
-            "Admin '{$admin->name}' added {$quantityAdded} units of stock for product '{$product->product_name}' (Total: {$totalQty}).",
+            "'{$admin->name}' added {$quantityAdded} units of stock for product '{$product->product_name}' (Total: {$totalQty}).",
             $request
         );
 
@@ -325,14 +327,14 @@ class InventoryStockController extends Controller
             'quantity' => $newQty,
             'last_issued_quantity' => $quantityToIssue,
             'last_issued_at' => $issueDate,
-            'last_issued_by' => $admin->id,
+            'last_issued_by' => StaffPermissionCatalog::resolveAdminForeignId($admin),
         ]);
 
         // Record stock issue log
         InventoryStockLog::create([
             'product_id' => $product->id,
             'vendor_id' => null,
-            'admin_id' => $admin->id,
+            'admin_id' => StaffPermissionCatalog::resolveRequiredAdminForeignId($admin, $product->created_by_admin_id),
             'quantity' => -$quantityToIssue,
             'business_unit' => $product->business_unit,
             'buy_price' => $product->buy_price,
@@ -345,10 +347,10 @@ class InventoryStockController extends Controller
         ]);
 
         AdminActivityLog::record(
-            'admin',
+            StaffPermissionCatalog::actorType($admin),
             $admin->id,
             'inventory_stock_issued',
-            "Admin '{$admin->name}' issued {$quantityToIssue} units of '{$product->product_name}'. Remaining stock: {$newQty}.",
+            "'{$admin->name}' issued {$quantityToIssue} units of '{$product->product_name}'. Remaining stock: {$newQty}.",
             $request
         );
 
@@ -379,8 +381,8 @@ class InventoryStockController extends Controller
             ], 403);
         }
 
-        // Ownership enforcement
-        if ($product->inventory_updated_by && (int) $product->inventory_updated_by !== (int) $admin->id) {
+        // Ownership enforcement (Clinic-permitted Staff allowed within same clinic)
+        if (! ($admin instanceof Staff) && $product->inventory_updated_by && (int) $product->inventory_updated_by !== (int) $admin->id) {
             return response()->json([
                 'message' => 'Unauthorized. Only the admin who added this inventory can edit it.',
             ], 403);
@@ -420,7 +422,7 @@ class InventoryStockController extends Controller
             'vendor_id' => $validated['vendor_id'] ?? null,
             'business_unit' => $validated['business_unit'] ?? $product->business_unit,
             'low_stock_threshold' => $validated['low_stock_threshold'] ?? $product->low_stock_threshold ?? 10,
-            'inventory_updated_by' => $admin->id,
+            'inventory_updated_by' => StaffPermissionCatalog::resolveAdminForeignId($admin),
             'inventory_updated_at' => $inventoryDate,
         ]);
 
@@ -428,7 +430,7 @@ class InventoryStockController extends Controller
         InventoryStockLog::create([
             'product_id' => $product->id,
             'vendor_id' => $validated['vendor_id'] ?? null,
-            'admin_id' => $admin->id,
+            'admin_id' => StaffPermissionCatalog::resolveRequiredAdminForeignId($admin, $product->created_by_admin_id),
             'quantity' => $diff,
             'business_unit' => $product->business_unit,
             'buy_price' => (float) $validated['buy_price'],
@@ -441,10 +443,10 @@ class InventoryStockController extends Controller
         ]);
 
         AdminActivityLog::record(
-            'admin',
+            StaffPermissionCatalog::actorType($admin),
             $admin->id,
             'inventory_stock_updated',
-            "Admin '{$admin->name}' edited inventory for product '{$product->product_name}'. Set quantity to {$newQty}.",
+            "'{$admin->name}' edited inventory for product '{$product->product_name}'. Set quantity to {$newQty}.",
             $request
         );
 

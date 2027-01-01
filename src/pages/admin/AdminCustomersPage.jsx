@@ -67,7 +67,7 @@ export default function AdminCustomersPage({ role = 'admin' }) {
   const activeService = isSuperAdmin ? superAdminService : adminService;
   const basePath = isSuperAdmin ? '/superadmin/customers' : '/admin/customers';
   const toast = useToast();
-  const { user } = useAdminAuth();
+  const { user, hasPermission } = useAdminAuth();
 
   const [customers, setCustomers] = useState([]);
   const [stats, setStats] = useState({ total: 0, active: 0, inactive: 0 });
@@ -343,6 +343,7 @@ export default function AdminCustomersPage({ role = 'admin' }) {
               <FileText className="w-4 h-4 text-slate-500 group-hover/btn:text-emerald-600 transition-colors" />
             </button>
             {(!isSuperAdmin &&
+              hasPermission('patients.edit') &&
               (!c.admin_id ||
                 Number(user?.id) === Number(c.admin_id) ||
                 (user?.clinic_id &&
@@ -376,10 +377,6 @@ export default function AdminCustomersPage({ role = 'admin' }) {
     },
   ];
 
-  // Patients section is restricted to Admin only (Staff ko show nahi hoga)
-  if (!isSuperAdmin && user && user.role === 'staff') {
-    return <Navigate to="/admin/my-appointments" replace />;
-  }
 
   return (
     <div className="w-full space-y-6">
@@ -412,7 +409,7 @@ export default function AdminCustomersPage({ role = 'admin' }) {
           </div>
         </div>
 
-        {!isSuperAdmin && (
+        {!isSuperAdmin && hasPermission('patients.create') && (
           <div className="relative z-10 flex items-center gap-3 shrink-0">
             <Link
               to="/admin/customers/create"

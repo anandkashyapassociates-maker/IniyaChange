@@ -7,6 +7,8 @@ use App\Models\AdminActivityLog;
 use App\Models\InventoryBrand;
 use App\Models\InventoryCategory;
 use App\Models\InventoryProduct;
+use App\Models\Staff;
+use App\Support\StaffPermissionCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -134,15 +136,15 @@ class InventoryBrandController extends Controller
             'description' => $validated['description'] ?? null,
             'logo' => $logoPath,
             'status' => $validated['status'] ?? 'active',
-            'created_by' => $admin ? $admin->id : null,
+            'created_by' => StaffPermissionCatalog::resolveAdminForeignId($admin),
         ]);
 
         if ($admin) {
             AdminActivityLog::record(
-                'admin',
+                StaffPermissionCatalog::actorType($admin),
                 $admin->id,
                 'inventory_brand_created',
-                "Admin '{$admin->name}' created inventory sub-category '{$brand->name}'.",
+                "'{$admin->name}' created inventory sub-category '{$brand->name}'.",
                 $request
             );
         }
@@ -172,7 +174,8 @@ class InventoryBrandController extends Controller
     {
         $brand = InventoryBrand::findOrFail($id);
 
-        if ((int) $brand->created_by !== (int) $request->user()->id) {
+        $actor = $request->user();
+        if (! ($actor instanceof Staff) && $brand->created_by && (int) $brand->created_by !== (int) $actor->id) {
             return response()->json([
                 'message' => 'Unauthorized. You can only edit brands created by you.',
             ], 403);
@@ -249,10 +252,10 @@ class InventoryBrandController extends Controller
         $admin = $request->user();
         if ($admin) {
             AdminActivityLog::record(
-                'admin',
+                StaffPermissionCatalog::actorType($admin),
                 $admin->id,
                 'inventory_brand_updated',
-                "Admin '{$admin->name}' updated inventory sub-category '{$brand->name}'.",
+                "'{$admin->name}' updated inventory sub-category '{$brand->name}'.",
                 $request
             );
         }
@@ -270,7 +273,8 @@ class InventoryBrandController extends Controller
     {
         $brand = InventoryBrand::withCount('products')->findOrFail($id);
 
-        if ((int) $brand->created_by !== (int) $request->user()->id) {
+        $actor = $request->user();
+        if (! ($actor instanceof Staff) && $brand->created_by && (int) $brand->created_by !== (int) $actor->id) {
             return response()->json([
                 'message' => 'Unauthorized. You can only delete brands created by you.',
             ], 403);

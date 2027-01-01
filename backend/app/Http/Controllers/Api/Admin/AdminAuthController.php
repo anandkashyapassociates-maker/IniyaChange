@@ -561,6 +561,7 @@ class AdminAuthController extends Controller
             'created_at' => $staff->created_at,
             'role' => 'staff',
             'user_type' => 'staff',
+            'permissions' => $staff->getEffectivePermissions(),
         ];
     }
 }

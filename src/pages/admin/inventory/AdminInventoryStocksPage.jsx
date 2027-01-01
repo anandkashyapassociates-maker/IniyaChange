@@ -55,7 +55,9 @@ const commonBusinessUnits = [
 
 export default function AdminInventoryStocksPage() {
   const toast = useToast();
-  const { user } = useAdminAuth();
+  const { user, hasPermission } = useAdminAuth();
+  const canAddStock = hasPermission('inventory.stocks.add');
+  const canIssueStock = hasPermission('inventory.stocks.issue');
 
   const [products, setProducts] = useState([]);
   const [clinics, setClinics] = useState([]);
@@ -538,16 +540,19 @@ export default function AdminInventoryStocksPage() {
     {
       header: 'ADD INVENTORY',
       className: 'w-[13%] text-center',
-      render: (p) => (
-        <button
-          onClick={() => openAddStockModal(p)}
-          className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-200/80 text-xs font-semibold shadow-2xs transition-all cursor-pointer whitespace-nowrap"
-          title="Add Inventory Stock"
-        >
-          <Plus className="w-3.5 h-3.5 shrink-0" />
-          <span>Add Inventory</span>
-        </button>
-      ),
+      render: (p) =>
+        canAddStock ? (
+          <button
+            onClick={() => openAddStockModal(p)}
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-200/80 text-xs font-semibold shadow-2xs transition-all cursor-pointer whitespace-nowrap"
+            title="Add Inventory Stock"
+          >
+            <Plus className="w-3.5 h-3.5 shrink-0" />
+            <span>Add Inventory</span>
+          </button>
+        ) : (
+          <span className="text-xs text-slate-300 font-medium select-none">—</span>
+        ),
     },
     {
       header: 'LESS INVENTORY',
@@ -561,7 +566,7 @@ export default function AdminInventoryStocksPage() {
           catName === 'consumables' ||
           catName === 'consumable';
 
-        if (!canLessInventory) {
+        if (!canLessInventory || !canIssueStock) {
           return <span className="text-xs text-slate-300 font-medium select-none">—</span>;
         }
 

@@ -39,7 +39,6 @@ import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 import staffAppointmentService from '../../../services/staffAppointmentService';
 import adminMasterAppointmentService from '../../../services/adminMasterAppointmentService';
 import AppointmentReceiptModal from '../../../components/admin/AppointmentReceiptModal';
-import SignaturePad from '../../../components/admin/SignaturePad';
 import { useToast } from '../../../context/ToastContext';
 import { getImageUrl } from '../../../utils/imageUrl';
 import { getSessionSlotContext } from '../../../utils/appointmentSlots';
@@ -48,7 +47,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const { user } = useAdminAuth();
+  const { user, hasPermission } = useAdminAuth();
   const toast = useToast();
 
   const isStaff =
@@ -58,6 +57,8 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
     user?.role === 'Staff Practitioner' ||
     Boolean(user?.staff_code);
 
+  const canManageClinicSession = !isStaff || hasPermission('packages.appointments_list.manage_status');
+  const canOpenServiceExecution = !isStaff || hasPermission('service_execution.view') || hasPermission('service_execution.execute');
   const shouldRedirectAdmin = Boolean(user && !isStaff && !hideTopStatusButton);
 
   const [sessionData, setSessionData] = useState(null);
@@ -93,7 +94,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
 
   const scheduleQtySync = useCallback(
     (nextQty) => {
-      if (!sessionData?.id || !hideTopStatusButton || isStaff) return;
+      if (!sessionData?.id || !hideTopStatusButton || !canManageClinicSession) return;
       if (!Array.isArray(execCommRows) || execCommRows.length === 0) return;
       if (qtySyncTimerRef.current) clearTimeout(qtySyncTimerRef.current);
       const staffIds = execCommRows.map((r) => Number(r.staff_id));
@@ -111,7 +112,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
         }
       }, 350);
     },
-    [sessionData?.id, hideTopStatusButton, isStaff, execCommRows]
+    [sessionData?.id, hideTopStatusButton, canManageClinicSession, execCommRows]
   );
 
   useEffect(() => {
@@ -121,7 +122,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
   }, []);
 
   useEffect(() => {
-    if (!hideTopStatusButton || isStaff) return;
+    if (!hideTopStatusButton || !canManageClinicSession) return;
     adminMasterAppointmentService
       .getOptions()
       .then((res) => {
@@ -133,7 +134,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
         setStaffOptions(list);
       })
       .catch(() => {});
-  }, [hideTopStatusButton, isStaff]);
+  }, [hideTopStatusButton, canManageClinicSession]);
 
   // Status & Payment Modal state
   const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
@@ -217,7 +218,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
       appointmentData?.booking_type === 'counselling' ||
       String(appointmentData?.appointment_number || '').startsWith('CNS-') ||
       String(sessionData?.treatment_details || '').trim().toLowerCase() === 'counselling consultation';
-    if (hideTopStatusButton && !isStaff && isCounsellingBooking && counsellingFee > 0 && sessionData?.id) {
+    if (hideTopStatusButton && canManageClinicSession && isCounsellingBooking && counsellingFee > 0 && sessionData?.id) {
       const hasPartners = (Array.isArray(appointmentData?.sales_partners) ? appointmentData.sales_partners : []).some(
         (sp) => Number(sp.session_id) === Number(sessionData.id)
       );
@@ -229,24 +230,6 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
     const current = sessionData?.status || 'pending';
     if (current === 'completed' || current === 'cancelled') {
       toast.warning(`Session status is already ${current === 'completed' ? 'Completed' : 'Cancelled'} and cannot be modified.`);
-      return;
-    }
-
-    const hasValidRating = Number(patientRating) >= 1 && Number(patientRating) <= 5;
-    const hasSavedSignature = Boolean(sessionData?.digital_signature) && !resignMode;
-    const hasSignature = Boolean(digitalSignature) || hasSavedSignature;
-
-    if (!hasValidRating) {
-      setFeedbackErrorHighlight(true);
-      feedbackSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      toast.error('Please ask the patient for a 1 to 5 Star Rating before updating status.');
-      return;
-    }
-
-    if (!hasSignature) {
-      setFeedbackErrorHighlight(true);
-      feedbackSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      toast.error('Please add your Digital Signature before updating status.');
       return;
     }
 
@@ -341,7 +324,12 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
         toast.success(`Session status successfully updated to ${statusLabel}!`);
         setIsStatusModalOpen(false);
         if (hideTopStatusButton) {
-          navigate(location.state?.from || (isStaff ? '/admin/appointments/calendar' : '/admin/appointment-details'));
+          navigate(
+            location.state?.from ||
+              (!isStaff || hasPermission('packages.appointments_list.view')
+                ? '/admin/appointment-details'
+                : '/admin/appointments/calendar')
+          );
           return;
         }
         await fetchDetails();
@@ -432,7 +420,16 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
       <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="flex items-center gap-3">
           <button
-            onClick={() => navigate(location.state?.from || (hideTopStatusButton && !isStaff ? '/admin/appointment-details' : isStaff ? '/admin/my-appointments' : '/admin/appointment-details'))}
+            onClick={() =>
+              navigate(
+                location.state?.from ||
+                  (hideTopStatusButton && (!isStaff || hasPermission('packages.appointments_list.view'))
+                    ? '/admin/appointment-details'
+                    : isStaff
+                      ? '/admin/my-appointments'
+                      : '/admin/appointment-details')
+              )
+            }
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-50 hover:bg-slate-100 border border-slate-200 transition-colors cursor-pointer"
             title="Back"
           >
@@ -726,230 +723,6 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
         </div>
       </div>
 
-      {/* Service Execution Staff & Commission (Admin assigns staff; adjusts live with Quantity & divides equally) */}
-      {(() => {
-        const activeQtyMultiplier = isCounselling
-          ? 1
-          : isStatusLocked
-            ? Math.max(1, Number(execCommRows[0]?.quantity_used || session.quantity_used || 1))
-            : Math.max(1, parseInt(commissionQty || '1', 10) || 1);
-
-        const baseExecComm = Number(session.service?.execution_commission ?? 0);
-        const liveTotalPool = Number((baseExecComm * activeQtyMultiplier).toFixed(2));
-        const count = execCommRows.length;
-        const baseShare = count > 0 ? Math.floor((liveTotalPool / count) * 100) / 100 : 0;
-        const remainder = count > 0 ? Number((liveTotalPool - baseShare * count).toFixed(2)) : 0;
-        const sharePct = count > 0 ? Number((100 / count).toFixed(2)) : 0;
-
-        const liveRows = execCommRows.map((row, idx) => ({
-          ...row,
-          live_amount: idx === 0 ? Number((baseShare + remainder).toFixed(2)) : Number(baseShare.toFixed(2)),
-          live_share_pct: sharePct,
-        }));
-
-        const assignedIds = execCommRows.map((r) => Number(r.staff_id));
-        const availableStaff = staffOptions.filter((s) => !assignedIds.includes(Number(s.id)));
-
-        const syncExecStaffToServer = async (nextStaffIds, nextQty) => {
-          setIsSavingExecStaff(true);
-          try {
-            const res = await staffAppointmentService.syncExecutionStaff(session.id, {
-              staff_ids: nextStaffIds,
-              quantity_used: nextQty,
-            });
-            if (res?.success && Array.isArray(res.staff_commissions)) {
-              setExecCommRows(res.staff_commissions);
-              return true;
-            }
-            return false;
-          } catch (err) {
-            console.error('Failed to update execution staff commission:', err);
-            toast.error(err.response?.data?.message || 'Failed to save staff execution commission.');
-            return false;
-          } finally {
-            setIsSavingExecStaff(false);
-          }
-        };
-
-        const handleAddExecStaff = async () => {
-          const sid = Number(selectedExecStaffId);
-          if (!sid || assignedIds.includes(sid)) return;
-          const ok = await syncExecStaffToServer([...assignedIds, sid], activeQtyMultiplier);
-          if (ok) {
-            setSelectedExecStaffId('');
-            toast.success('Staff added to execution commission.');
-          }
-        };
-
-        const handleRemoveExecStaff = async (sid) => {
-          const nextIds = assignedIds.filter((id) => id !== Number(sid));
-          const ok = await syncExecStaffToServer(nextIds, activeQtyMultiplier);
-          if (ok) {
-            toast.success('Staff removed from execution commission.');
-          }
-        };
-
-        const handleCommissionQtyChange = (nextVal) => {
-          const clean = Math.max(1, parseInt(nextVal || '1', 10) || 1);
-          setCommissionQty(String(clean));
-          scheduleQtySync(clean);
-        };
-
-        return (
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-2.5 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-200 flex items-center justify-center">
-                  <Users className="w-3.5 h-3.5" />
-                </div>
-                <div>
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                    Service Executed By
-                  </h3>
-                  <p className="text-[11px] text-slate-500">
-                    Service: <strong className="text-slate-700">{session.service?.name || session.treatment_details || 'Clinical Service'}</strong>
-                    {baseExecComm > 0 && (
-                      <span>
-                        {' '}• Commission: <strong className="text-indigo-700 font-mono">{formatCurrency(baseExecComm)}</strong> × Qty <strong className="text-slate-800">{activeQtyMultiplier}</strong> = <strong className="text-emerald-700 font-mono">{formatCurrency(liveTotalPool)}</strong>
-                      </span>
-                    )}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                {!isCounselling && hideTopStatusButton && !isStaff && !isStatusLocked && (
-                  <div className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1">
-                    <span className="text-[10px] font-bold uppercase text-slate-500">Qty:</span>
-                    <button
-                      type="button"
-                      onClick={() => handleCommissionQtyChange(activeQtyMultiplier - 1)}
-                      disabled={activeQtyMultiplier <= 1 || isSavingExecStaff}
-                      className="w-6 h-6 rounded-lg bg-white border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
-                    >
-                      -
-                    </button>
-                    <input
-                      type="number"
-                      min={1}
-                      value={commissionQty}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        if (raw === '') {
-                          setCommissionQty('');
-                          return;
-                        }
-                        const val = Math.max(1, parseInt(raw, 10) || 1);
-                        setCommissionQty(String(val));
-                        scheduleQtySync(val);
-                      }}
-                      onBlur={() => {
-                        if (!commissionQty || parseInt(commissionQty, 10) < 1) {
-                          handleCommissionQtyChange(1);
-                        }
-                      }}
-                      className="w-12 text-center text-xs font-bold font-mono bg-white border border-slate-200 rounded-lg py-1 focus:outline-hidden"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleCommissionQtyChange(activeQtyMultiplier + 1)}
-                      disabled={isSavingExecStaff}
-                      className="w-6 h-6 rounded-lg bg-white border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
-                    >
-                      +
-                    </button>
-                  </div>
-                )}
-                {liveRows.length > 0 && (
-                  <span className="px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono">
-                    {liveRows.length} Staff • {formatCurrency(liveTotalPool)}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {hideTopStatusButton && !isStaff && !isStatusLocked && (
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                <select
-                  value={selectedExecStaffId}
-                  onChange={(e) => setSelectedExecStaffId(e.target.value)}
-                  disabled={isSavingExecStaff}
-                  className="flex-1 min-w-0 px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:bg-white font-medium cursor-pointer"
-                >
-                  <option value="">-- Select Staff / Doctor / Therapist --</option>
-                  {availableStaff.map((st) => (
-                    <option key={st.id} value={st.id}>
-                      {st.name} {st.designation ? `(${st.designation})` : st.department ? `(${st.department})` : ''}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={handleAddExecStaff}
-                  disabled={!selectedExecStaffId || isSavingExecStaff}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors disabled:opacity-40 cursor-pointer shrink-0"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>{isSavingExecStaff ? 'Saving...' : 'Add Staff'}</span>
-                </button>
-              </div>
-            )}
-
-            {liveRows.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {liveRows.map((row) => {
-                  const st = row.staff || {};
-                  return (
-                    <div
-                      key={row.staff_id}
-                      className="p-3 rounded-xl border border-indigo-200/80 bg-indigo-50/40 flex items-center justify-between gap-2.5"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center shrink-0">
-                          {String(st.name || 'ST').slice(0, 2).toUpperCase()}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-slate-900 truncate">{st.name || `Staff #${row.staff_id}`}</p>
-                          <p className="text-[11px] text-slate-500 truncate">
-                            {[st.designation || st.department, st.staff_code].filter(Boolean).join(' • ') || 'Therapist / Staff'}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <div className="text-right">
-                          <p className="text-sm font-black font-mono text-emerald-700">
-                            {formatCurrency(row.live_amount)}
-                          </p>
-                          <p className="text-[10px] font-semibold text-slate-500">
-                            {row.live_share_pct}% share
-                          </p>
-                        </div>
-                        {hideTopStatusButton && !isStaff && !isStatusLocked && (
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveExecStaff(row.staff_id)}
-                            disabled={isSavingExecStaff}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-40"
-                            title="Remove Staff"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="text-xs text-slate-500 italic bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-200/70">
-                No staff selected yet. Select staff above to assign and divide service execution commission.
-              </p>
-            )}
-          </div>
-        );
-      })()}
-
       {/* Clinical Treatment & Consumables Allocated */}
       <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-4">
         <div className="flex items-center justify-between pb-2 border-b border-slate-100">
@@ -1018,7 +791,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                   <label className="text-xs font-semibold text-slate-600">
                     {isMultiSlot ? 'Qty (Auto)' : 'Qty Used'}
                   </label>
-                  {hideTopStatusButton && !isStatusLocked && !isMultiSlot ? (
+                  {hideTopStatusButton && canManageClinicSession && !isStatusLocked && !isMultiSlot ? (
                     <input
                       type="number"
                       min={1}
@@ -1066,7 +839,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                 </div>
                 <div className="flex items-center gap-2">
                   <label className="text-xs font-semibold text-slate-600">Slots Used</label>
-                  {hideTopStatusButton && !isStatusLocked && isMultiSlot ? (
+                  {hideTopStatusButton && canManageClinicSession && !isStatusLocked && isMultiSlot ? (
                     <input
                       type="number"
                       min={1}
@@ -1129,109 +902,6 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
           </div>
         )}
       </div>
-
-      {/* Paid Counselling Fee Allocation (Package Service Fee Allocation lives on Collect Payment) */}
-      {hideTopStatusButton &&
-        isCounselling &&
-        Number(session.consultation_fee ?? master.appointment_fees ?? 0) > 0 &&
-        appointmentData &&
-        Array.isArray(appointmentData.sessions) &&
-        appointmentData.sessions.length > 0 && (
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-                <Wallet className="w-4 h-4" />
-              </div>
-              <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                  Counselling Fee Allocation
-                </h3>
-                <p className="text-[11px] text-slate-500">
-                  Counselling fee and staff commission allocation.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-50/80 text-slate-500 border-b border-slate-200/80 uppercase font-semibold text-[10px] tracking-wider">
-                  <th className="py-2.5 px-3">Counselling #</th>
-                  <th className="py-2.5 px-3">Counselling / Topic</th>
-                  <th className="py-2.5 px-3 text-right">Fee (₹)</th>
-                  {!isStaff && <th className="py-2.5 px-3 text-center">Commission</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {appointmentData.sessions
-                  .filter((s) => Number(s.id) === Number(session.id))
-                  .map((s) => {
-                    const fee = Number(s.consultation_fee ?? master.appointment_fees ?? 0);
-                    const rowPartners = (Array.isArray(appointmentData?.sales_partners) ? appointmentData.sales_partners : []).filter(
-                      (sp) => Number(sp.session_id) === Number(s.id) && sp.partner_type !== 'none' && !sp.no_commission
-                    );
-                    const isNoComm = rowPartners.length === 0 && Boolean(noCommissionSessions[s.id]);
-                    return (
-                      <tr key={s.id} className="hover:bg-slate-50/60">
-                        <td className="py-2.5 px-3 font-mono font-bold text-slate-700">
-                          Counselling #{s.session_number}
-                        </td>
-                        <td className="py-2.5 px-3 font-semibold text-slate-900">
-                          {s.treatment_details || s.service?.name || 'Counselling Consultation'}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900">
-                          ₹{fee.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                        </td>
-                        {!isStaff && (
-                          <td className="py-2.5 px-3 text-center">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCommissionModalSession(s);
-                                setCommissionMode(isNoComm ? 'none' : 'give');
-                                setSelectedCommStaffId('');
-                                setCommissionPct('');
-                                setCommissionError('');
-                              }}
-                              className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${rowPartners.length > 0
-                                ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                                : isNoComm
-                                  ? 'bg-slate-900 text-white hover:bg-slate-800'
-                                  : 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200'
-                                }`}
-                            >
-                              <span>
-                                {rowPartners.length > 0
-                                  ? `Commission (${rowPartners.length})`
-                                  : isNoComm
-                                    ? 'No Commission'
-                                    : 'Add Commission'}
-                              </span>
-                            </button>
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-              </tbody>
-            </table>
-          </div>
-          {!isStaff && !appointmentData.sessions
-            .filter((s) => Number(s.id) === Number(session.id))
-            .every((s) => {
-              const rp = (Array.isArray(appointmentData?.sales_partners) ? appointmentData.sales_partners : []).filter(
-                (sp) => Number(sp.session_id) === Number(s.id) && sp.partner_type !== 'none' && !sp.no_commission
-              );
-              return rp.length > 0 || Boolean(noCommissionSessions[s.id]);
-            }) && (
-              <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-200/80 text-rose-700 text-xs font-medium">
-                Please click &ldquo;Add Commission&rdquo; for this counselling to select Give Staff&apos;s Commission or No Staff&apos;s Commission.
-              </div>
-            )}
-        </div>
-      )}
 
       {/* ======================================================== */}
       {/* IMAGES SECTION: VIEW & ZOOM ONLY (VIEW-ONLY FOR STAFF)   */}
@@ -1369,284 +1039,160 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
       )}
 
       {/* ======================================================== */}
-      {/* PATIENT RATING (5-STAR) & DIGITAL SIGNATURE SECTION      */}
+      {/* SERVICE EXECUTION STATUS & RECORDED SUMMARY (READ-ONLY)  */}
       {/* ======================================================== */}
-      {(() => {
-        const savedSigUrl = getImageUrl(session.digital_signature_url || session.digital_signature);
-        const displayRating = isStatusLocked ? Number(session.patient_rating || 0) : Number(patientRating || 0);
-        const showSavedSignaturePreview = Boolean(savedSigUrl) && (!resignMode || isStatusLocked) && !digitalSignature;
-        const isRatedReady = Number(patientRating || 0) >= 1;
-        const isSignedReady = Boolean(digitalSignature) || (Boolean(session.digital_signature) && !resignMode);
-        const isBothReady = isRatedReady && isSignedReady;
-        const activeDisplayStar = hoverRating || patientRating;
-
-        return (
-          <div
-            ref={feedbackSectionRef}
-            className={`bg-white rounded-3xl p-5 sm:p-6 border shadow-xs space-y-5 transition-all ${
-              feedbackErrorHighlight
-                ? 'border-rose-400 ring-2 ring-rose-500/20'
-                : 'border-slate-200/80'
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 shadow-sm shadow-amber-500/25 flex items-center justify-center text-white shrink-0">
-                  <Star className="w-4 h-4 fill-white text-white" />
-                </div>
-                <div>
-                  <h3 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-900">
-                    Patient Service Rating &amp; Digital Signature
-                  </h3>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    {isStatusLocked
-                      ? 'Recorded patient service feedback and authorized digital signature.'
-                      : 'Ask the patient for their service rating (1-5 stars) and digitally sign before updating status.'}
-                  </p>
-                </div>
-              </div>
-
-              {!isStatusLocked && (
-                <span
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
-                    isBothReady
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                      : 'bg-amber-50 text-amber-800 border-amber-200'
-                  }`}
-                >
-                  {isBothReady ? (
-                    <>
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Ready to Update Status (2/2)</span>
-                    </>
-                  ) : (
-                    <span>
-                      {(isRatedReady ? 1 : 0) + (isSignedReady ? 1 : 0)}/2 Required Before Update Status
-                    </span>
-                  )}
-                </span>
-              )}
+      <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center shrink-0">
+              <Activity className="w-5 h-5" />
             </div>
+            <div className="min-w-0">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900">
+                {isCounselling ? 'Counselling Execution Summary' : 'Service Execution Summary'}
+              </h4>
+              <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                Current Status:{' '}
+                <strong className="text-slate-800 capitalize">
+                  {session.status === 'completed' ? 'Closed / Completed' : session.status}
+                </strong>
+                {!isStatusLocked && (
+                  <span className="text-slate-400 ml-1.5 font-medium">
+                    (Manage Staff Commission, Rating, Feedback &amp; Signature in Service Execution)
+                  </span>
+                )}
+              </p>
+            </div>
+          </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-              {/* 5-Star Rating Column */}
-              <div className="lg:col-span-5 h-full flex flex-col justify-between p-4 rounded-2xl bg-gradient-to-br from-amber-50/60 via-white to-orange-50/40 border border-amber-200/70 space-y-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg bg-amber-100 text-amber-700 border border-amber-200 flex items-center justify-center shrink-0">
-                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-600" />
-                    </div>
-                    <div>
-                      <span className="text-xs font-bold text-slate-900 block">
-                        Patient Service Rating {!isStatusLocked && <span className="text-rose-500">*</span>}
-                      </span>
-                      <span className="text-[10px] text-slate-500">
-                        Ask patient to rate this service
-                      </span>
-                    </div>
-                  </div>
-                  {displayRating > 0 && (
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300 shrink-0">
-                      {displayRating}/5 {RATING_LABELS[displayRating] ? `• ${RATING_LABELS[displayRating]}` : ''}
-                    </span>
-                  )}
-                </div>
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0">
+            {isStatusLocked ? (
+              <div className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl bg-slate-100 text-slate-500 border border-slate-200 cursor-not-allowed whitespace-nowrap">
+                <Lock className="w-4 h-4 text-slate-400" />
+                <span>Status Locked ({session.status === 'completed' ? 'Completed' : 'Cancelled'})</span>
+              </div>
+            ) : hideTopStatusButton && canManageClinicSession ? (
+              <button
+                type="button"
+                onClick={handleOpenStatusModal}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-all shadow-sm cursor-pointer whitespace-nowrap"
+              >
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>Update Status</span>
+              </button>
+            ) : null}
 
-                {isStatusLocked ? (
-                  displayRating > 0 ? (
-                    <div className="flex-1 flex items-center justify-center py-4 bg-white rounded-xl border border-amber-100 shadow-2xs">
-                      <div className="flex items-center gap-2">
-                        {[1, 2, 3, 4, 5].map((star) => (
-                          <Star
-                            key={star}
-                            className={`w-8 h-8 ${
-                              star <= displayRating
-                                ? 'text-amber-400 fill-amber-400 drop-shadow-2xs'
-                                : 'text-slate-200 fill-slate-100'
-                            }`}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex-1 flex items-center justify-center p-4 bg-white rounded-xl border border-slate-200 text-xs text-slate-400 italic">
-                      No patient rating recorded.
-                    </div>
+            {!isStatusLocked && canOpenServiceExecution && (
+              <button
+                type="button"
+                onClick={() =>
+                  navigate(
+                    `/admin/service-execution/session/${session.id}${customer?.id ? `?customer_id=${customer.id}` : ''}`
                   )
-                ) : (
-                  <div className="flex-1 flex flex-col justify-between gap-3">
-                    <div className="flex items-center justify-between gap-1.5 px-3 py-4 rounded-xl bg-white border border-amber-200/80 shadow-inner">
-                      {[1, 2, 3, 4, 5].map((star) => {
-                        const active = star <= activeDisplayStar;
-                        return (
-                          <button
-                            key={star}
-                            type="button"
-                            onClick={() => {
-                              setPatientRating(star);
-                              setFeedbackErrorHighlight(false);
-                            }}
-                            onMouseEnter={() => setHoverRating(star)}
-                            onMouseLeave={() => setHoverRating(0)}
-                            title={`${star} Star${star > 1 ? 's' : ''} - ${RATING_LABELS[star]}`}
-                            className={`flex-1 py-2 rounded-xl flex flex-col items-center justify-center gap-1 transition-all cursor-pointer focus:outline-hidden ${
-                              active
-                                ? 'bg-amber-50/90 scale-105'
-                                : 'hover:bg-slate-50'
-                            }`}
-                          >
-                            <Star
-                              className={`w-8 h-8 sm:w-9 sm:h-9 transition-all ${
-                                active
-                                  ? 'text-amber-400 fill-amber-400 drop-shadow-xs'
-                                  : 'text-slate-300 hover:text-amber-300'
-                              }`}
-                            />
-                            <span
-                              className={`text-[10px] font-bold ${
-                                active ? 'text-amber-700' : 'text-slate-400'
-                              }`}
-                            >
-                              {star}★
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div className="flex items-center justify-between text-[11px] px-1">
-                      <span className="text-slate-500">
-                        {activeDisplayStar > 0 ? (
-                          <strong className="text-amber-700">
-                            Selected: {activeDisplayStar} Star{activeDisplayStar > 1 ? 's' : ''} ({RATING_LABELS[activeDisplayStar]})
-                          </strong>
-                        ) : (
-                          'Tap a star (1 to 5) based on patient feedback'
-                        )}
-                      </span>
-                      {isRatedReady && (
-                        <span className="inline-flex items-center gap-1 font-bold text-emerald-700">
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          Saved
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Digital Signature Column */}
-              <div className="lg:col-span-7 h-full">
-                {showSavedSignaturePreview ? (
-                  <div className="h-full flex flex-col justify-between p-4 rounded-2xl bg-gradient-to-br from-slate-50 via-white to-indigo-50/40 border border-slate-200/90 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-200 flex items-center justify-center">
-                          <PenTool className="w-3.5 h-3.5" />
-                        </div>
-                        <span className="text-xs font-bold text-slate-900">Authorized Digital Signature</span>
-                      </div>
-                      {!isStatusLocked && (
-                        <button
-                          type="button"
-                          onClick={() => setResignMode(true)}
-                          className="px-2.5 py-1 rounded-xl text-[11px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 cursor-pointer"
-                        >
-                          Re-sign
-                        </button>
-                      )}
-                    </div>
-                    <div className="flex-1 p-4 rounded-xl border border-slate-200 bg-white shadow-inner flex flex-col items-center justify-center">
-                      <img
-                        src={savedSigUrl}
-                        alt="Digital Signature"
-                        className="max-h-32 object-contain"
-                      />
-                      {(session.signed_by_name || session.signed_at) && (
-                        <p className="text-[10px] text-slate-500 font-mono mt-2 pt-2 border-t border-slate-100 w-full text-center">
-                          Signed{session.signed_by_name ? ` by ${session.signed_by_name}` : ''}
-                          {session.signed_at ? ` on ${new Date(session.signed_at).toLocaleString('en-IN')}` : ''}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                ) : isStatusLocked ? (
-                  <div className="h-full flex items-center justify-center p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-400 italic">
-                    No digital signature recorded for this session.
-                  </div>
-                ) : (
-                  <SignaturePad
-                    value={digitalSignature}
-                    onChange={(dataUrl) => {
-                      setDigitalSignature(dataUrl);
-                      if (dataUrl) setFeedbackErrorHighlight(false);
-                    }}
-                  />
-                )}
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* ======================================================== */}
-      {/* BOTTOM ACTION BAR: EASY ACCESS TO UPDATE STATUS / CLOSE  */}
-      {/* ======================================================== */}
-      <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
-            {isStatusLocked ? <Lock className="w-5 h-5 text-slate-500" /> : <Activity className="w-5 h-5" />}
-          </div>
-          <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900">
-              {isCounselling ? 'Counselling Action Center' : 'Service Action Center'}
-            </h4>
-            <p className="text-xs text-slate-500">
-              Current Status:{' '}
-              <strong className="text-slate-800 capitalize">
-                {session.status === 'completed' ? 'Closed / Completed' : session.status}
-              </strong>
-              {isStatusLocked && (
-                <span className="text-slate-400 ml-1.5 font-medium">
-                  (Finalized • Cannot be modified)
-                </span>
-              )}
-            </p>
+                }
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 rounded-xl transition-all shadow-sm cursor-pointer whitespace-nowrap"
+              >
+                <PlayCircle className="w-4 h-4 shrink-0" />
+                <span>Open in Service Execution</span>
+              </button>
+            )}
           </div>
         </div>
 
-        {isStatusLocked ? (
-          <div className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-xl bg-slate-100 text-slate-500 border border-slate-200 shadow-xs cursor-not-allowed">
-            <Lock className="w-4 h-4 text-slate-400" />
-            <span>Status Locked ({session.status === 'completed' ? 'Completed' : 'Cancelled'})</span>
+        {(execCommRows.length > 0 || Number(session.patient_rating || 0) > 0 || session.patient_feedback || session.digital_signature) && (
+          <div className="pt-3 border-t border-slate-100 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                Executed By (Staff Commission)
+              </span>
+              {execCommRows.length > 0 ? (
+                <div className="space-y-1">
+                  {execCommRows.map((r) => (
+                    <div key={r.staff_id} className="flex items-center justify-between font-semibold text-slate-800">
+                      <span>{r.staff?.name || `Staff #${r.staff_id}`}</span>
+                      <span className="font-mono text-emerald-700">{formatCurrency(r.commission_amount)}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <span className="text-slate-400 italic">No execution staff assigned</span>
+              )}
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                Patient Rating &amp; Feedback
+              </span>
+              {Number(session.patient_rating || 0) > 0 ? (
+                <div className="flex items-center gap-1 text-amber-600 font-bold">
+                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                  <span>{session.patient_rating}/5</span>
+                </div>
+              ) : (
+                <span className="text-slate-400 italic">Not rated yet</span>
+              )}
+              {session.patient_feedback && (
+                <p className="text-[11px] text-slate-600 italic">&ldquo;{session.patient_feedback}&rdquo;</p>
+              )}
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                Digital Signature
+              </span>
+              {session.digital_signature_url || session.digital_signature ? (
+                <div className="flex items-center justify-between gap-2">
+                  <img
+                    src={getImageUrl(session.digital_signature_url || session.digital_signature)}
+                    alt="Digital Signature"
+                    className="h-10 object-contain bg-white px-2 py-1 rounded border border-slate-200"
+                  />
+                  {session.signed_by_name && (
+                    <span className="text-[10px] text-slate-500 truncate">{session.signed_by_name}</span>
+                  )}
+                </div>
+              ) : (
+                <span className="text-slate-400 italic">Not signed yet</span>
+              )}
+            </div>
           </div>
-        ) : hideTopStatusButton ? (
-          <button
-            type="button"
-            onClick={handleOpenStatusModal}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 rounded-xl transition-all shadow-sm cursor-pointer"
-          >
-            <CheckCircle2 className="w-4 h-4" />
-            <span>Update Status</span>
-          </button>
-        ) : null}
+        )}
       </div>
 
-      {/* ======================================================== */}
-      {/* POPUP MODAL: UPDATE SESSION STATUS                       */}
-      {/* ======================================================== */}
+      {/* Lightbox Modal for Full Image Zoom */}
+      {lightboxImage && (
+        <div
+          onClick={() => setLightboxImage(null)}
+          className="fixed inset-0 z-60 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 cursor-pointer"
+        >
+          <div className="relative max-w-4xl max-h-[90vh] overflow-hidden rounded-2xl">
+            <button
+              onClick={() => setLightboxImage(null)}
+              className="absolute top-3 right-3 p-2 rounded-full bg-slate-900/80 text-white hover:bg-slate-900 transition-colors cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <img
+              src={lightboxImage}
+              alt="Zoomed Record"
+              className="w-full h-auto max-h-[85vh] object-contain rounded-xl"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* UPDATE APPOINTMENT STATUS MODAL (Status + Qty/Slots Used only; Execution Rating/Signature live on Service Execution) */}
       {isStatusModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 backdrop-blur-xs overflow-y-auto">
           <div className="bg-white rounded-3xl shadow-2xl w-full max-w-xl overflow-hidden border border-slate-200 max-h-[92vh] flex flex-col">
-            {/* Modal Header */}
             <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center border border-emerald-500/30">
+                <div className="w-8 h-8 rounded-lg bg-indigo-500/20 text-indigo-300 flex items-center justify-center border border-indigo-500/30">
                   <CheckCircle2 className="w-4 h-4" />
                 </div>
                 <div>
                   <h3 className="font-bold text-sm tracking-wide">
-                    {isCounselling ? 'Update Counselling Status' : 'Update Service Status'}
+                    {isCounselling ? 'Update Counselling Status' : 'Update Service Status & Quantity'}
                   </h3>
                   <p className="text-[11px] text-slate-400">
                     {isCounselling ? `Counselling #${session.session_number}` : `Service #${session.session_number}`} • {master.appointment_number} • {customer.name || 'Patient'}
@@ -1662,90 +1208,63 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
               </button>
             </div>
 
-            {/* Modal Form */}
             <form onSubmit={handleSaveStatusAndPayment} className="p-6 overflow-y-auto space-y-5 text-xs">
-              <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
-                <span className="inline-flex items-center gap-1.5">
-                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
-                  Patient Rating: {patientRating} / 5 ({RATING_LABELS[patientRating] || ''})
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  Digital Signature Verified
-                </span>
-              </div>
-
-              {/* 1. Status Selection */}
               <div className="space-y-2">
                 <label className="text-[11px] font-bold uppercase tracking-wider text-slate-700 block">
                   Select Service Status *
                 </label>
                 <div className="grid grid-cols-2 gap-2.5">
-                  {/* Pending */}
                   <button
                     type="button"
                     onClick={() => setModalStatus('pending')}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${modalStatus === 'pending'
                       ? 'bg-amber-50 border-amber-300 ring-2 ring-amber-500/20 font-bold text-amber-900'
                       : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                      }`}
+                    }`}
                   >
                     <AlertCircle className={`w-4 h-4 ${modalStatus === 'pending' ? 'text-amber-600' : 'text-slate-400'}`} />
                     <span>Pending</span>
                   </button>
 
-                  {/* In Progress */}
                   <button
                     type="button"
                     onClick={() => setModalStatus('in_progress')}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${modalStatus === 'in_progress'
                       ? 'bg-blue-50 border-blue-300 ring-2 ring-blue-500/20 font-bold text-blue-900'
                       : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                      }`}
+                    }`}
                   >
                     <PlayCircle className={`w-4 h-4 ${modalStatus === 'in_progress' ? 'text-blue-600' : 'text-slate-400'}`} />
                     <span>In Progress</span>
                   </button>
 
-                  {/* Completed (Close Session) */}
                   <button
                     type="button"
                     onClick={() => setModalStatus('completed')}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${modalStatus === 'completed'
                       ? 'bg-teal-50 border-teal-300 ring-2 ring-teal-500/20 font-bold text-teal-900'
                       : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                      }`}
+                    }`}
                   >
                     <CheckCircle className={`w-4 h-4 ${modalStatus === 'completed' ? 'text-teal-600' : 'text-slate-400'}`} />
                     <span>Close (Completed)</span>
                   </button>
 
-                  {/* Cancelled */}
                   <button
                     type="button"
                     onClick={() => setModalStatus('cancelled')}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${modalStatus === 'cancelled'
                       ? 'bg-rose-50 border-rose-300 ring-2 ring-rose-500/20 font-bold text-rose-900'
                       : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                      }`}
+                    }`}
                   >
                     <XCircle className={`w-4 h-4 ${modalStatus === 'cancelled' ? 'text-rose-600' : 'text-slate-400'}`} />
                     <span>Cancelled</span>
                   </button>
                 </div>
-
-                {(modalStatus === 'completed' || modalStatus === 'cancelled') && (
-                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>
-                      Note: Once saved as <strong>{modalStatus === 'completed' ? 'Completed' : 'Cancelled'}</strong>, this session will be finalized and its status cannot be modified again.
-                    </span>
-                  </div>
-                )}
               </div>
 
-              {/* Quantity & Slots Used when Closing (Completed) */}
-              {modalStatus === 'completed' && (() => {
+              {modalStatus === 'completed' && !isCounselling && (() => {
                 const {
                   balanceSlots: balanceQty,
                   slotsPerUnit,
@@ -1781,7 +1300,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                               }
                               setSlotsUsed(String(Math.min(Math.max(1, balanceSlotsPool), Math.max(1, val))));
                             }}
-                            className="w-full px-3 py-2 text-xs font-mono font-bold bg-white border border-teal-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 text-slate-900"
+                            className="w-full px-3 py-2 text-xs font-mono font-bold bg-white border border-teal-300 rounded-xl focus:outline-hidden"
                           />
                         </div>
                         <div>
@@ -1815,7 +1334,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                               }
                               setQuantityUsed(String(Math.min(Math.max(1, balanceQty), Math.max(1, val))));
                             }}
-                            className="w-full px-3 py-2 text-xs font-mono font-bold bg-white border border-teal-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 text-slate-900"
+                            className="w-full px-3 py-2 text-xs font-mono font-bold bg-white border border-teal-300 rounded-xl focus:outline-hidden"
                           />
                         </div>
                         <div>
@@ -1835,7 +1354,6 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                 );
               })()}
 
-              {/* 2. Receipt Remark (Optional) */}
               <div className="space-y-2">
                 <label className="text-[11px] font-bold uppercase tracking-wider text-slate-700 block">
                   Receipt Remark (Optional)
@@ -1845,11 +1363,10 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                   value={paymentNotes}
                   onChange={(e) => setPaymentNotes(e.target.value)}
                   placeholder="e.g. Session 1 Receipt Remark"
-                  className="w-full px-3.5 py-2.5 text-xs bg-white border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-slate-700 placeholder:text-slate-400 font-medium"
+                  className="w-full px-3.5 py-2.5 text-xs bg-white border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-700 font-medium"
                 />
               </div>
 
-              {/* Modal Footer Buttons */}
               <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-slate-100">
                 <button
                   type="button"
@@ -1861,229 +1378,16 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                 <button
                   type="submit"
                   disabled={isUpdatingStatus}
-                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
                 >
-                  {isUpdatingStatus ? (
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                  )}
-                  <span>
-                    {isUpdatingStatus ? 'Saving...' : 'Save Status Update'}
-                  </span>
+                  {isUpdatingStatus ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                  <span>{isUpdatingStatus ? 'Saving...' : 'Save Status Update'}</span>
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
-
-      {/* Lightbox Modal for Full Image Zoom */}
-      {lightboxImage && (
-        <div
-          onClick={() => setLightboxImage(null)}
-          className="fixed inset-0 z-60 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 cursor-pointer"
-        >
-          <div className="relative max-w-4xl max-h-[90vh] overflow-hidden rounded-2xl">
-            <button
-              onClick={() => setLightboxImage(null)}
-              className="absolute top-3 right-3 p-2 rounded-full bg-slate-900/80 text-white hover:bg-slate-900 transition-colors cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-            <img
-              src={lightboxImage}
-              alt="Zoomed Record"
-              className="w-full h-auto max-h-[85vh] object-contain rounded-xl"
-            />
-          </div>
-        </div>
-      )}
-
-      {/* Paid Counselling Commission Modal */}
-      {commissionModalSession && (() => {
-        const sessId = commissionModalSession.id;
-        const allPartners = Array.isArray(appointmentData?.sales_partners) ? appointmentData.sales_partners : [];
-        const sessPartners = allPartners
-          .map((sp, idx) => ({ ...sp, _idx: idx }))
-          .filter((sp) => Number(sp.session_id) === Number(sessId) && sp.partner_type !== 'none' && !sp.no_commission);
-
-        return (
-          <div className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-200">
-              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wide">
-                  Staff&apos;s Commission &mdash; Counselling #{commissionModalSession.session_number}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setCommissionModalSession(null)}
-                  className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="p-5 space-y-4">
-                {commissionError && (
-                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
-                    {commissionError}
-                  </div>
-                )}
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setCommissionMode('give')}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${commissionMode === 'give'
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                      }`}
-                  >
-                    Give Staff&apos;s Commission
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCommissionMode('none');
-                      setNoCommissionSessions((prev) => ({ ...prev, [sessId]: true }));
-                    }}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${commissionMode === 'none'
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                      }`}
-                  >
-                    No Staff&apos;s Commission
-                  </button>
-                </div>
-
-                {commissionMode === 'give' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end p-3.5 bg-slate-50 rounded-xl border border-slate-200">
-                    <div className="sm:col-span-6">
-                      <label className="text-[10px] font-semibold text-slate-600 block mb-1">Select Staff</label>
-                      <select
-                        value={selectedCommStaffId}
-                        onChange={(e) => setSelectedCommStaffId(e.target.value)}
-                        className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl text-slate-800"
-                      >
-                        <option value="">Select Staff...</option>
-                        {staffOptions
-                          .filter(
-                            (st) =>
-                              !sessPartners.some(
-                                (sp) => Number(sp.partner_id || sp.staff_id || 0) === Number(st.id)
-                              )
-                          )
-                          .map((st) => (
-                            <option key={st.id} value={st.id}>
-                              {st.name} {st.staff_code ? `(${st.staff_code})` : ''}
-                            </option>
-                          ))}
-                      </select>
-                    </div>
-                    <div className="sm:col-span-4">
-                      <label className="text-[10px] font-semibold text-slate-600 block mb-1">Service Commission (%)</label>
-                      <input
-                        type="number"
-                        min="1"
-                        max="100"
-                        value={commissionPct}
-                        onChange={(e) => setCommissionPct(e.target.value)}
-                        placeholder="0"
-                        className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl font-mono font-bold"
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <button
-                        type="button"
-                        disabled={isSavingCommission || !selectedCommStaffId}
-                        onClick={async () => {
-                          const pct = parseFloat(commissionPct) || 0;
-                          if (pct < 1 || pct > 100) {
-                            setCommissionError('Commission percentage must be between 1 and 100.');
-                            return;
-                          }
-                          setCommissionError('');
-                          const st = staffOptions.find((x) => String(x.id) === String(selectedCommStaffId));
-                          if (!st) return;
-                          setIsSavingCommission(true);
-                          try {
-                            await adminMasterAppointmentService.addSalesPartner(appointmentData.id, {
-                              session_id: sessId,
-                              partner_type: 'staff',
-                              partner_id: st.id,
-                              name: st.name,
-                              code: st.staff_code || null,
-                              service_percentage: pct,
-                              product_percentage: 0,
-                            });
-                            setNoCommissionSessions((prev) => ({ ...prev, [sessId]: false }));
-                            toast.success('Staff commission added.');
-                            setSelectedCommStaffId('');
-                            setCommissionPct('');
-                            await fetchDetails();
-                          } catch (err) {
-                            const msg = err.response?.data?.message || 'Failed to add commission.';
-                            setCommissionError(msg);
-                            toast.error(msg);
-                          } finally {
-                            setIsSavingCommission(false);
-                          }
-                        }}
-                        className="w-full px-3 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl disabled:opacity-50 cursor-pointer"
-                      >
-                        + Add
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {sessPartners.length > 0 && (
-                  <div className="space-y-1.5">
-                    <div className="text-[11px] font-bold text-slate-600">
-                      Added Staff ({sessPartners.length})
-                    </div>
-                    {sessPartners.map((sp) => (
-                      <div
-                        key={sp._idx}
-                        className="flex items-center justify-between px-3 py-2 bg-slate-50 rounded-xl border border-slate-200 text-xs"
-                      >
-                        <span className="font-semibold text-slate-800">
-                          {sp.name} ({sp.service_percentage}%)
-                        </span>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            try {
-                              await adminMasterAppointmentService.removeSalesPartner(appointmentData.id, sp._idx);
-                              toast.success('Removed.');
-                              await fetchDetails();
-                            } catch (err) {
-                              toast.error(err.response?.data?.message || 'Failed to remove.');
-                            }
-                          }}
-                          className="text-rose-600 hover:text-rose-700 font-bold text-[11px] cursor-pointer"
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="px-5 py-3 border-t border-slate-100 flex justify-end bg-slate-50">
-                <button
-                  type="button"
-                  onClick={() => setCommissionModalSession(null)}
-                  className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer"
-                >
-                  Done
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
 
       {/* Package / Appointment Invoice Modal */}
       <AppointmentReceiptModal

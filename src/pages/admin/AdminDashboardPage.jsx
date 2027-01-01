@@ -34,6 +34,8 @@ import {
   Phone,
   XCircle,
   Star,
+  ShoppingBag,
+  BookmarkPlus,
 } from 'lucide-react';
 import StatCard from '../../components/StatCard';
 import DashboardSkeleton from '../../components/DashboardSkeleton';
@@ -43,6 +45,7 @@ import adminService from '../../services/adminService';
 import adminMasterAppointmentService from '../../services/adminMasterAppointmentService';
 import adminInventoryService from '../../services/adminInventoryService';
 import { useAdminAuth } from '../../features/auth/AdminAuthContext';
+import { hasStaffPermission, hasAnyStaffPermission } from '../../utils/staffPermissions';
 import {
   ClinicBannerBackground,
   ClinicHeartbeatLine,
@@ -54,7 +57,7 @@ import {
 import { getIndianGreeting } from '../../utils/timeGreeting';
 
 export default function AdminDashboardPage() {
-  const { user } = useAdminAuth();
+  const { user, updateUser } = useAdminAuth();
 
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -65,6 +68,7 @@ export default function AdminDashboardPage() {
 
   // Live Queue Tab Filter: 'all' | 'in_progress' | 'pending' | 'completed'
   const [queueTab, setQueueTab] = useState('all');
+  const [queueScope, setQueueScope] = useState('mine');
 
   // Collapsible Dropdown for System Audit & Activity Feed
   const [activityFeedOpen, setActivityFeedOpen] = useState(false);
@@ -87,6 +91,13 @@ export default function AdminDashboardPage() {
       if (userIsStaff) {
         const dashRes = await adminService.getDashboard();
         setDashboardData(dashRes);
+        if (Array.isArray(dashRes?.permissions) && user) {
+          const prevStr = JSON.stringify(user.permissions || []);
+          const nextStr = JSON.stringify(dashRes.permissions);
+          if (prevStr !== nextStr) {
+            updateUser({ ...user, permissions: dashRes.permissions });
+          }
+        }
       } else {
         const [dashRes, masterAptStatsRes, catStatsRes, stockStatsRes] = await Promise.allSettled([
           adminService.getDashboard(),
@@ -120,6 +131,7 @@ export default function AdminDashboardPage() {
     stats = {},
     account = {},
     payment_modes = {},
+    clinic_payment_modes = {},
     revenue_chart = {},
     doctors_on_duty = [],
     low_stock_products = [],
@@ -127,7 +139,13 @@ export default function AdminDashboardPage() {
     recent_patients = [],
     recent_activity = [],
     schedule_sessions = [],
+    clinic_schedule_sessions = [],
+    permissions: responsePermissions,
   } = dashboardData || {};
+
+  const effectiveUserForPerms = Array.isArray(responsePermissions)
+    ? { ...user, permissions: responsePermissions }
+    : user;
 
   const masterStats = appointmentStats?.data || appointmentStats || {};
 
@@ -143,9 +161,25 @@ export default function AdminDashboardPage() {
     account?.role === 'Staff Practitioner' ||
     Boolean(stats?.is_staff);
 
-  // Operational metrics (strictly personal to the logged-in staff member when isStaff is true)
-  const totalPatients = isStaff ? 0 : (stats?.total_customers ?? 0);
-  const newPatientsThisMonth = isStaff ? 0 : (stats?.new_customers_this_month ?? 0);
+  const canPerm = (perm) => !isStaff || hasStaffPermission(effectiveUserForPerms, perm);
+  const canAnyPerm = (perms) => !isStaff || hasAnyStaffPermission(effectiveUserForPerms, perms);
+
+  const canPatients = canAnyPerm(['patients.view', 'patients.create']);
+  const canPackages = canAnyPerm(['packages.directory.view', 'packages.book.create', 'reports.packages.view']);
+  const canAppointmentsList = canAnyPerm(['packages.appointments_list.view', 'packages.appointments_list.manage_status', 'reports.appointments.view', 'reports.services.view']);
+  const canCounselling = canAnyPerm(['counselling.view', 'counselling.create', 'reports.counselling.view']);
+  const canRetail = canAnyPerm(['retail_products.sell', 'retail_products.history.view', 'reports.retail.view']);
+  const canInventory = canAnyPerm(['inventory.stocks.view', 'inventory.products.view', 'reports.inventory.view']);
+  const canClinicStaff = canPerm('clinic_management.staff.view');
+  const canClinicSales = canAnyPerm(['reports.sales.view', 'reports.tax.view', 'packages.directory.collect_payment', 'counselling.collect_payment', 'retail_products.sell', 'retail_products.history.collect_due']);
+  const canStaffBiz = canPerm('reports.staff.view');
+  const hasAnyGrantedClinicCards =
+    isStaff &&
+    (canPatients || canPackages || canCounselling || canRetail || canInventory || canAppointmentsList || canStaffBiz);
+
+  // Operational metrics (unlocked cleanly for Staff based on SuperAdmin permissions)
+  const totalPatients = canPatients ? (stats?.total_customers ?? 0) : 0;
+  const newPatientsThisMonth = canPatients ? (stats?.new_customers_this_month ?? 0) : 0;
   const totalSessionsBooked = stats?.total_sessions ?? (isStaff ? 0 : (masterStats?.total_sessions ?? 0));
   const todaySessionsCount = stats?.today_sessions ?? (isStaff ? 0 : (masterStats?.today_sessions ?? 0));
   const upcomingQueueCount = stats?.upcoming_appointments ?? (isStaff ? 0 : (masterStats?.upcoming_sessions ?? 0));
@@ -158,11 +192,23 @@ export default function AdminDashboardPage() {
   const cancelledCount = stats?.cancelled_sessions ?? (isStaff ? 0 : (masterStats?.cancelled_sessions ?? 0));
   const nonCancelledCount = stats?.non_cancelled_sessions ?? (completedCount + inProgressCount + pendingCount);
   const activePackages = stats?.active_packages ?? (isStaff ? 0 : (categoryStats?.active ?? categoryStats?.total ?? 0));
-  const lowStockCount = isStaff ? 0 : (stats?.low_stock_count ?? inventoryStats?.total_low_stock_alerts ?? 0);
-  const totalInventory = stats?.total_inventory_products ?? (isStaff ? 0 : (inventoryStats?.total_products ?? 0));
-  const sellingLowStockCount = isStaff ? 0 : (stats?.selling_low_stock_count ?? 0);
-  const totalSellingProducts = isStaff ? 0 : (stats?.total_selling_products ?? 0);
+  const lowStockCount = canInventory ? (stats?.low_stock_count ?? inventoryStats?.total_low_stock_alerts ?? 0) : 0;
+  const totalInventory = canInventory ? (stats?.total_inventory_products ?? (isStaff ? 0 : (inventoryStats?.total_products ?? 0))) : 0;
+  const sellingLowStockCount = canRetail ? (stats?.selling_low_stock_count ?? 0) : 0;
+  const totalSellingProducts = canRetail ? (stats?.total_selling_products ?? 0) : 0;
   const sessionCompletionRate = stats?.session_completion_rate ?? 0;
+
+  // Filtered live queue sessions (supports My Queue vs Clinic Queue when Staff has clinic permission)
+  const activeScheduleSource =
+    isStaff && canAppointmentsList && queueScope === 'clinic' && Array.isArray(clinic_schedule_sessions) && clinic_schedule_sessions.length > 0
+      ? clinic_schedule_sessions
+      : schedule_sessions;
+  const filteredSessions = Array.isArray(activeScheduleSource)
+    ? (queueTab === 'all'
+        ? activeScheduleSource
+        : activeScheduleSource.filter((s) => s.status === queueTab)
+      ).slice(0, 8)
+    : [];
 
   // Financial metrics
   const todayRevenue = stats?.today_revenue ?? 0;
@@ -193,13 +239,7 @@ export default function AdminDashboardPage() {
   const todayStaffBusinessVolume = stats?.today_staff_business_volume ?? 0;
   const completedStaffSlotsCount = stats?.completed_staff_slots_count ?? 0;
 
-  // Filtered live queue sessions (cap visible list to 8 while preserving tab-specific slices)
-  const filteredSessions = Array.isArray(schedule_sessions)
-    ? (queueTab === 'all'
-        ? schedule_sessions
-        : schedule_sessions.filter((s) => s.status === queueTab)
-      ).slice(0, 8)
-    : [];
+  // Filtered live queue sessions handled above based on activeScheduleSource & queueTab
   const todayScheduleSessions = Array.isArray(schedule_sessions)
     ? schedule_sessions.filter((s) => s.is_today)
     : [];
@@ -314,6 +354,60 @@ export default function AdminDashboardPage() {
                     <Calendar className="w-4 h-4 text-blue-200" />
                     <span>My Assigned Services</span>
                   </Link>
+                  {canPerm('packages.book.create') && (
+                    <Link
+                      to="/admin/package/create"
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition-all cursor-pointer font-display"
+                    >
+                      <CalendarPlus className="w-4 h-4 text-indigo-200" />
+                      <span>+ Book Package</span>
+                    </Link>
+                  )}
+                  {canPerm('patients.create') && (
+                    <Link
+                      to="/admin/customers/create"
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-all cursor-pointer font-display shadow-xs"
+                    >
+                      <UserPlus className="w-4 h-4 text-teal-300" />
+                      <span>+ Register Patient</span>
+                    </Link>
+                  )}
+                  {canPerm('open_bookings.create') && (
+                    <Link
+                      to="/admin/open-bookings/create"
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold border border-slate-300 transition-all cursor-pointer font-display shadow-xs"
+                    >
+                      <BookmarkPlus className="w-4 h-4 text-indigo-600" />
+                      <span>Open Booking</span>
+                    </Link>
+                  )}
+                  {canPerm('retail_products.sell') && (
+                    <Link
+                      to="/admin/selling-products/sell"
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold border border-slate-300 transition-all cursor-pointer font-display shadow-xs"
+                    >
+                      <ShoppingBag className="w-4 h-4 text-emerald-600" />
+                      <span>Product Billing</span>
+                    </Link>
+                  )}
+                  {canPerm('inventory.stocks.view') && (
+                    <Link
+                      to="/admin/inventory/stocks"
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold border border-slate-300 transition-all cursor-pointer font-display shadow-xs"
+                    >
+                      <Boxes className="w-4 h-4 text-amber-600" />
+                      <span>Medical Supplies</span>
+                    </Link>
+                  )}
+                  {canAnyPerm(['service_execution.view', 'service_execution.execute']) && (
+                    <Link
+                      to="/admin/service-execution"
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-all cursor-pointer font-display"
+                    >
+                      <CheckCircle2 className="w-4 h-4 text-emerald-200" />
+                      <span>Service Execution</span>
+                    </Link>
+                  )}
                   <Link
                     to="/admin/profile"
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold border border-slate-300 hover:border-slate-400 transition-all cursor-pointer font-display shadow-xs"
@@ -344,6 +438,13 @@ export default function AdminDashboardPage() {
                   >
                     <Calendar className="w-4 h-4 text-purple-600" />
                     <span>Service Calendar</span>
+                  </Link>
+                  <Link
+                    to="/admin/service-execution"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold border border-emerald-600 transition-all cursor-pointer font-display shadow-xs"
+                  >
+                    <CheckCircle2 className="w-4 h-4 text-emerald-100" />
+                    <span>Service Execution</span>
                   </Link>
                   <Link
                     to="/admin/inventory/stocks"
@@ -383,9 +484,9 @@ export default function AdminDashboardPage() {
       {/* ======================================================== */}
       {/* 2. CRITICAL LOW INVENTORY ALERT BANNERS (Consumable & Selling Separated) */}
       {/* ======================================================== */}
-      {!isStaff && (lowStockCount > 0 || sellingLowStockCount > 0) && (
+      {((canInventory && lowStockCount > 0) || (canRetail && sellingLowStockCount > 0)) && (
         <div className="space-y-3">
-          {lowStockCount > 0 && (
+          {canInventory && lowStockCount > 0 && (
             <div className="bg-gradient-to-r from-amber-50 via-orange-50/80 to-rose-50/70 border border-amber-300 border-l-4 border-l-amber-500 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
               <div className="flex items-start sm:items-center gap-3.5">
                 <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-amber-500/25">
@@ -421,7 +522,7 @@ export default function AdminDashboardPage() {
             </div>
           )}
 
-          {sellingLowStockCount > 0 && (
+          {canRetail && sellingLowStockCount > 0 && (
             <div className="bg-gradient-to-r from-rose-50 via-amber-50/90 to-orange-50/70 border border-rose-300 border-l-4 border-l-rose-600 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
               <div className="flex items-start sm:items-center gap-3.5">
                 <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-rose-600 to-amber-500 text-white flex items-center justify-center shrink-0 shadow-md shadow-rose-500/25">
@@ -837,6 +938,202 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
+      {/* STAFF UPGRADED CLINIC MODULE KPIs (Unlocked dynamically per granted permissions) */}
+      {hasAnyGrantedClinicCards && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-indigo-600" />
+              <h2 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-700 font-display">
+                Clinic Modules Unlocked For You
+              </h2>
+            </div>
+            <span className="text-[11px] font-semibold text-indigo-600 bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 rounded-full">
+              Permission-Based Live View
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+            {canPackages && (
+              <Link
+                to={canPerm('packages.directory.view') ? '/admin/appointments' : '/admin/package/create'}
+                className="block group"
+              >
+                <StatCard
+                  compact
+                  title="Packages Value"
+                  value={fmtRs(totalPackagesBooked)}
+                  details={[
+                    { label: 'Received', value: fmtRs(packagesReceived), tone: 'emerald' },
+                    { label: 'Balance', value: fmtRs(packagesBalance), tone: packagesBalance > 0 ? 'rose' : 'slate' },
+                  ]}
+                  icon={Package}
+                  colorScheme="violet"
+                  animateCount={false}
+                  trend={`${packagesCount} Packages`}
+                  trendColor="purple"
+                  actionText="Packages ↗"
+                />
+              </Link>
+            )}
+
+            {canRetail && (
+              <Link
+                to={canPerm('retail_products.history.view') ? '/admin/selling-products/billing-history' : '/admin/selling-products/sell'}
+                className="block group"
+              >
+                <StatCard
+                  compact
+                  title="Retail Sales"
+                  value={fmtRs(totalRetailSales)}
+                  details={[
+                    { label: 'Received', value: fmtRs(retailReceived), tone: 'emerald' },
+                    { label: 'Balance', value: fmtRs(retailBalance), tone: retailBalance > 0 ? 'rose' : 'slate' },
+                  ]}
+                  icon={IndianRupee}
+                  colorScheme="emerald"
+                  animateCount={false}
+                  trend={`${retailSalesCount} Sales`}
+                  trendColor="emerald"
+                  actionText="Retail ↗"
+                />
+              </Link>
+            )}
+
+            {canCounselling && (
+              <Link
+                to={canPerm('counselling.view') ? '/admin/counselling' : '/admin/counselling/create'}
+                className="block group"
+              >
+                <StatCard
+                  compact
+                  title="Counselling Value"
+                  value={fmtRs(totalCounsellingBooked)}
+                  details={[
+                    { label: 'Received', value: fmtRs(counsellingReceived), tone: 'emerald' },
+                    { label: 'Balance', value: fmtRs(counsellingBalance), tone: counsellingBalance > 0 ? 'rose' : 'slate' },
+                  ]}
+                  icon={Stethoscope}
+                  colorScheme="cyan"
+                  animateCount={false}
+                  trend={`${counsellingCount} Counselling`}
+                  trendColor="cyan"
+                  actionText="Counselling ↗"
+                />
+              </Link>
+            )}
+
+            {(canPackages || canCounselling) && (
+              <Link
+                to={canPerm('packages.directory.view') ? '/admin/appointments' : '/admin/counselling'}
+                className="block group"
+              >
+                <StatCard
+                  compact
+                  title="Clinic Bookings"
+                  value={packagesCount + counsellingCount}
+                  details={[
+                    { label: 'Packages', value: `${packagesCount} (${todayPackagesCount} today)`, tone: 'blue' },
+                    { label: 'Counselling', value: `${counsellingCount} (${todayCounsellingCount} today)`, tone: 'cyan' },
+                  ]}
+                  icon={Calendar}
+                  colorScheme="blue"
+                  trend={`${todayPackagesCount + todayCounsellingCount} Today`}
+                  trendColor={todayPackagesCount + todayCounsellingCount > 0 ? 'blue' : 'slate'}
+                  actionText="Directory ↗"
+                />
+              </Link>
+            )}
+
+            {canStaffBiz && (
+              <Link to="/admin/reports/staff-biz-volume" className="block group">
+                <StatCard
+                  compact
+                  title="Clinic Staff Biz Volume"
+                  value={fmtRs(stats?.clinic_staff_business_volume ?? 0)}
+                  details={[
+                    { label: 'Today', value: fmtRs(stats?.clinic_today_staff_business_volume ?? 0), tone: 'purple' },
+                    { label: 'Slots Done', value: `${stats?.clinic_completed_staff_slots_count ?? 0}`, tone: 'emerald' },
+                  ]}
+                  icon={Award}
+                  colorScheme="purple"
+                  animateCount={false}
+                  trend={`${stats?.clinic_completed_staff_slots_count ?? 0} Slots`}
+                  trendColor="purple"
+                  actionText="Reports ↗"
+                />
+              </Link>
+            )}
+
+            {canAppointmentsList && (
+              <Link to="/admin/appointment-details" className="block group">
+                <StatCard
+                  compact
+                  title="Clinic Appointment Details"
+                  value={stats?.clinic_total_sessions ?? 0}
+                  details={[
+                    { label: 'Today', value: `${stats?.clinic_today_sessions ?? 0}`, tone: 'blue' },
+                    { label: 'Upcoming', value: `${stats?.clinic_future_upcoming_sessions ?? 0}`, tone: 'purple' },
+                  ]}
+                  icon={CheckCircle2}
+                  colorScheme="emerald"
+                  trend={`${stats?.clinic_completed_sessions ?? 0} Completed`}
+                  trendColor="emerald"
+                  actionText="Details ↗"
+                />
+              </Link>
+            )}
+
+            {canInventory && (
+              <Link
+                to={canPerm('inventory.stocks.view') ? '/admin/inventory/stocks' : '/admin/inventory/products'}
+                className="block group"
+              >
+                <StatCard
+                  compact
+                  title="Medical Inventory"
+                  value={totalInventory}
+                  details={[
+                    { label: 'Listed Products', value: `${totalInventory}`, tone: 'slate' },
+                    { label: 'Out of Stock', value: `${outOfStockInventoryCount}`, tone: outOfStockInventoryCount > 0 ? 'rose' : 'emerald' },
+                  ]}
+                  icon={Boxes}
+                  colorScheme={outOfStockInventoryCount > 0 || lowStockCount > 0 ? 'amber' : 'emerald'}
+                  trend={
+                    outOfStockInventoryCount > 0
+                      ? `${outOfStockInventoryCount} Out of Stock`
+                      : lowStockCount > 0
+                        ? `${lowStockCount} Low Stock`
+                        : 'In Stock'
+                  }
+                  trendColor={outOfStockInventoryCount > 0 ? 'rose' : lowStockCount > 0 ? 'amber' : 'emerald'}
+                  actionText="Inventory ↗"
+                />
+              </Link>
+            )}
+
+            {canPatients && (
+              <Link
+                to={canPerm('patients.view') ? '/admin/customers' : '/admin/customers/create'}
+                className="block group"
+              >
+                <StatCard
+                  compact
+                  title="Registered Patients"
+                  value={totalPatients}
+                  subtitle={`${newPatientsThisMonth} registered this month`}
+                  icon={Users}
+                  colorScheme="blue"
+                  trend={totalPatients > 0 ? `${totalPatients} Verified` : '0 Registered'}
+                  trendColor={totalPatients > 0 ? 'blue' : 'slate'}
+                  actionText="Patients ↗"
+                />
+              </Link>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* ======================================================== */}
       {/* 4. FINANCIAL TREND SPLINE & PAYMENT DISTRIBUTION (7:5)   */}
       {/* ======================================================== */}
@@ -1118,6 +1415,15 @@ export default function AdminDashboardPage() {
                     </div>
                   </Link>
 
+                  {canAnyPerm(['service_execution.view', 'service_execution.execute']) && (
+                    <Link
+                      to="/admin/service-execution"
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-all cursor-pointer font-display"
+                    >
+                      <CheckCircle2 className="w-4 h-4 text-emerald-200" />
+                      <span>Service Execution</span>
+                    </Link>
+                  )}
                   <Link
                     to="/admin/profile"
                     className="p-4 rounded-2xl bg-slate-50/70 hover:bg-white border border-slate-200/70 hover:border-teal-300 hover:shadow-md hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group/tile relative overflow-hidden cursor-pointer"
@@ -1184,7 +1490,31 @@ export default function AdminDashboardPage() {
               </div>
 
               {/* Filter Tabs */}
-              <div className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl border border-slate-200/60 shadow-2xs self-start sm:self-auto">
+              <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                {isStaff && canAppointmentsList && (
+                  <div className="flex items-center gap-1 bg-indigo-50 p-1 rounded-xl border border-indigo-200/70">
+                    <button
+                      type="button"
+                      onClick={() => setQueueScope('mine')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all ${
+                        queueScope === 'mine' ? 'bg-indigo-600 text-white shadow-2xs' : 'text-indigo-700 hover:bg-white/70'
+                      }`}
+                    >
+                      My Queue
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setQueueScope('clinic')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all ${
+                        queueScope === 'clinic' ? 'bg-indigo-600 text-white shadow-2xs' : 'text-indigo-700 hover:bg-white/70'
+                      }`}
+                    >
+                      Clinic Queue
+                    </button>
+                  </div>
+                )}
+
+              <div className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl border border-slate-200/60 shadow-2xs">
                 {[
                   { key: 'all', label: 'All', count: nonCancelledCount },
                   { key: 'in_progress', label: 'Active', count: inProgressCount },
@@ -1210,6 +1540,7 @@ export default function AdminDashboardPage() {
                     </button>
                   );
                 })}
+              </div>
               </div>
             </div>
 
@@ -1652,11 +1983,11 @@ export default function AdminDashboardPage() {
       </div>
 
       {/* ======================================================== */}
-      {/* 6. OPERATIONAL HUB (Staff: 1 Full Row | Admin: 3 Cards)  */}
+      {/* 6. OPERATIONAL HUB (Doctors / Watchlist / Patients / Schedule) */}
       {/* ======================================================== */}
-      <div className={`grid grid-cols-1 ${isStaff ? '' : 'md:grid-cols-2 lg:grid-cols-3'} gap-5 sm:gap-6`}>
-        {/* DOCTORS ON DUTY (Admin only) */}
-        {!isStaff && (
+      <div className={`grid grid-cols-1 ${!isStaff || canClinicStaff || canInventory || canRetail || canPatients ? 'md:grid-cols-2 lg:grid-cols-3' : ''} gap-5 sm:gap-6`}>
+        {/* DOCTORS ON DUTY (Admin or Staff with clinic_management.staff.view) */}
+        {canClinicStaff && (
           <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs hover:shadow-xl transition-all duration-300 relative overflow-hidden group flex flex-col justify-between">
             {/* Ambient Background Glow */}
             <div className="absolute -top-12 -right-12 w-32 h-32 bg-blue-500/5 rounded-full blur-2xl group-hover:bg-blue-500/10 transition-colors pointer-events-none" />
@@ -1724,8 +2055,8 @@ export default function AdminDashboardPage() {
           </div>
         )}
 
-        {/* CRITICAL MEDICAL SUPPLIES & CONSUMABLES WATCHLIST (Admin only) */}
-        {!isStaff && (
+        {/* CRITICAL MEDICAL SUPPLIES & CONSUMABLES WATCHLIST (Admin or Staff with Inventory/Retail permission) */}
+        {(canInventory || canRetail) && (
           <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs hover:shadow-xl transition-all duration-300 relative overflow-hidden group flex flex-col justify-between">
             {/* Ambient Background Glow */}
             <div className="absolute -top-12 -right-12 w-32 h-32 bg-amber-500/5 rounded-full blur-2xl group-hover:bg-amber-500/10 transition-colors pointer-events-none" />
@@ -1753,6 +2084,7 @@ export default function AdminDashboardPage() {
               {/* Separated Consumable & Selling Lists */}
               <div className="space-y-4 mt-3">
                 {/* 1. Consumable Products */}
+                {canInventory && (
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
                     <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200">
@@ -1795,9 +2127,11 @@ export default function AdminDashboardPage() {
                     </div>
                   )}
                 </div>
+                )}
 
                 {/* 2. Retail Products */}
-                <div className="pt-2 border-t border-slate-100">
+                {canRetail && (
+                <div className={canInventory ? 'pt-2 border-t border-slate-100' : ''}>
                   <div className="flex items-center justify-between mb-1.5">
                     <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
                       Retail Products ({sellingLowStockCount})
@@ -1839,6 +2173,7 @@ export default function AdminDashboardPage() {
                     </div>
                   )}
                 </div>
+                )}
               </div>
             </div>
 
@@ -1854,9 +2189,90 @@ export default function AdminDashboardPage() {
           </div>
         )}
 
+        {/* RECENT PATIENT ONBOARDING (Admin or Staff with Patients permission) */}
+        {canPatients && (
+          <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs hover:shadow-xl transition-all duration-300 relative overflow-hidden group flex flex-col justify-between">
+            {/* Ambient Background Glow */}
+            <div className="absolute -top-12 -right-12 w-32 h-32 bg-teal-500/5 rounded-full blur-2xl group-hover:bg-teal-500/10 transition-colors pointer-events-none" />
+
+            <div className="relative z-10">
+              {/* Header */}
+              <div className="flex items-center justify-between pb-4 border-b border-slate-100 gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-teal-500 via-emerald-500 to-cyan-500 text-white flex items-center justify-center icon-3d shadow-md shadow-teal-500/25 ring-4 ring-teal-500/10 group-hover:scale-110 group-hover:rotate-3 transition-all duration-300 shrink-0">
+                    <Users className="w-5 h-5 drop-shadow-sm" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 font-display tracking-tight">Recent Patients Onboarded</h3>
+                    <p className="text-xs text-slate-500 font-medium mt-0.5">New patient registration records</p>
+                  </div>
+                </div>
+                {canPerm('patients.create') && (
+                  <Link
+                    to="/admin/customers/create"
+                    className="w-8 h-8 rounded-xl bg-teal-50 hover:bg-teal-600 text-teal-700 hover:text-white flex items-center justify-center transition-all hover:scale-105 shadow-2xs"
+                    title="Register New Patient"
+                  >
+                    <UserPlus className="w-4 h-4" />
+                  </Link>
+                )}
+              </div>
+
+              {/* Patients List */}
+              <div className="divide-y divide-slate-100/70 mt-3">
+                {recent_patients.length === 0 ? (
+                  <div className="py-8 text-center text-xs text-slate-400">
+                    <Users className="w-6 h-6 mx-auto text-slate-300 mb-1.5" />
+                    No patients registered yet.
+                  </div>
+                ) : (
+                  recent_patients.slice(0, 5).map((p) => {
+                    const initial = p.name ? p.name.substring(0, 2).toUpperCase() : 'PT';
+                    return (
+                      <div key={p.id} className="py-2.5 px-2 rounded-xl flex items-center justify-between gap-3 hover:bg-teal-50/40 transition-colors group/pat">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-teal-500 to-emerald-600 text-white font-bold flex items-center justify-center text-xs shrink-0 font-display icon-3d shadow-xs group-hover/pat:scale-105 transition-transform">
+                            {initial}
+                          </div>
+                          <div className="min-w-0">
+                            <span className="font-bold text-xs text-slate-800 group-hover/pat:text-teal-700 transition-colors block truncate">
+                              {p.name}
+                            </span>
+                            <span className="text-[11px] text-slate-400 block truncate">
+                              {p.gender ? (p.gender.charAt(0).toUpperCase() + p.gender.slice(1)) : 'Patient'} • {p.age ? `${p.age} yrs` : 'OPD'} • {p.mobile}
+                            </span>
+                          </div>
+                        </div>
+
+                        {canPerm('patients.edit') && (
+                          <Link
+                            to={`/admin/customers/${p.id}/edit`}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-teal-600 hover:bg-teal-50 transition-all hover:scale-110"
+                            title="Edit Patient Details"
+                          >
+                            <ChevronRight className="w-4 h-4" />
+                          </Link>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            <div className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between relative z-10">
+              <span className="text-xs text-slate-400 font-medium">Total {totalPatients} profiles</span>
+              <Link to={canPerm('patients.view') ? '/admin/customers' : '/admin/customers/create'} className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 font-display group/link">
+                <span>Patient Directory</span>
+                <ChevronRight className="w-3.5 h-3.5 group-hover/link:translate-x-1 transition-transform" />
+              </Link>
+            </div>
+          </div>
+        )}
+
         {/* STAFF VIEW: TODAY'S SCHEDULE OVERVIEW (Full-Row Layout for Staff) */}
-        {isStaff ? (
-          <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs hover:shadow-xl transition-all duration-300 relative overflow-hidden group flex flex-col justify-between w-full">
+        {isStaff && (
+          <div className={`bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs hover:shadow-xl transition-all duration-300 relative overflow-hidden group flex flex-col justify-between w-full ${canClinicStaff || canInventory || canRetail || canPatients ? 'md:col-span-2 lg:col-span-3' : ''}`}>
             {/* Ambient Background Glow */}
             <div className="absolute -top-12 -right-12 w-48 h-48 bg-teal-500/5 rounded-full blur-2xl group-hover:bg-teal-500/10 transition-colors pointer-events-none" />
 
@@ -1951,81 +2367,6 @@ export default function AdminDashboardPage() {
               <span className="text-slate-400 font-medium">{stats?.total_sessions || 0} total services assigned</span>
               <Link to="/admin/my-appointments" className="font-bold text-teal-600 hover:text-teal-700 flex items-center gap-1 font-display group/link">
                 <span>Open All Appointments Queue</span>
-                <ChevronRight className="w-3.5 h-3.5 group-hover/link:translate-x-1 transition-transform" />
-              </Link>
-            </div>
-          </div>
-        ) : (
-          /* ADMIN VIEW: RECENT PATIENT ONBOARDING */
-          <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs hover:shadow-xl transition-all duration-300 relative overflow-hidden group flex flex-col justify-between">
-            {/* Ambient Background Glow */}
-            <div className="absolute -top-12 -right-12 w-32 h-32 bg-teal-500/5 rounded-full blur-2xl group-hover:bg-teal-500/10 transition-colors pointer-events-none" />
-
-            <div className="relative z-10">
-              {/* Header */}
-              <div className="flex items-center justify-between pb-4 border-b border-slate-100 gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-teal-500 via-emerald-500 to-cyan-500 text-white flex items-center justify-center icon-3d shadow-md shadow-teal-500/25 ring-4 ring-teal-500/10 group-hover:scale-110 group-hover:rotate-3 transition-all duration-300 shrink-0">
-                    <Users className="w-5 h-5 drop-shadow-sm" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900 font-display tracking-tight">Recent Patients Onboarded</h3>
-                    <p className="text-xs text-slate-500 font-medium mt-0.5">New patient registration records</p>
-                  </div>
-                </div>
-                <Link
-                  to="/admin/customers/create"
-                  className="w-8 h-8 rounded-xl bg-teal-50 hover:bg-teal-600 text-teal-700 hover:text-white flex items-center justify-center transition-all hover:scale-105 shadow-2xs"
-                  title="Register New Patient"
-                >
-                  <UserPlus className="w-4 h-4" />
-                </Link>
-              </div>
-
-              {/* Patients List */}
-              <div className="divide-y divide-slate-100/70 mt-3">
-                {recent_patients.length === 0 ? (
-                  <div className="py-8 text-center text-xs text-slate-400">
-                    <Users className="w-6 h-6 mx-auto text-slate-300 mb-1.5" />
-                    No patients registered yet.
-                  </div>
-                ) : (
-                  recent_patients.slice(0, 5).map((p) => {
-                    const initial = p.name ? p.name.substring(0, 2).toUpperCase() : 'PT';
-                    return (
-                      <div key={p.id} className="py-2.5 px-2 rounded-xl flex items-center justify-between gap-3 hover:bg-teal-50/40 transition-colors group/pat">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-teal-500 to-emerald-600 text-white font-bold flex items-center justify-center text-xs shrink-0 font-display icon-3d shadow-xs group-hover/pat:scale-105 transition-transform">
-                            {initial}
-                          </div>
-                          <div className="min-w-0">
-                            <span className="font-bold text-xs text-slate-800 group-hover/pat:text-teal-700 transition-colors block truncate">
-                              {p.name}
-                            </span>
-                            <span className="text-[11px] text-slate-400 block truncate">
-                              {p.gender ? (p.gender.charAt(0).toUpperCase() + p.gender.slice(1)) : 'Patient'} • {p.age ? `${p.age} yrs` : 'OPD'} • {p.mobile}
-                            </span>
-                          </div>
-                        </div>
-
-                        <Link
-                          to={`/admin/customers/${p.id}/edit`}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-teal-600 hover:bg-teal-50 transition-all hover:scale-110"
-                          title="Edit Patient Details"
-                        >
-                          <ChevronRight className="w-4 h-4" />
-                        </Link>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-
-            <div className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between relative z-10">
-              <span className="text-xs text-slate-400 font-medium">Total {totalPatients} profiles</span>
-              <Link to="/admin/customers" className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 font-display group/link">
-                <span>Patient Directory</span>
                 <ChevronRight className="w-3.5 h-3.5 group-hover/link:translate-x-1 transition-transform" />
               </Link>
             </div>

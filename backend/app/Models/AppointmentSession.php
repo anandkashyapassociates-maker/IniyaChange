@@ -87,6 +87,14 @@ class AppointmentSession extends Model
         'used_products',
         'status',
         'patient_rating',
+        'patient_feedback',
+        'in_result',
+        'total_in_measurement',
+        'in_treaty',
+        'out_result',
+        'total_out_measurement',
+        'out_treaty',
+        'counselors',
         'digital_signature',
         'signed_by_name',
         'signed_at',
@@ -191,6 +199,9 @@ class AppointmentSession extends Model
             'execution_commissions' => 'array',
             'inventory_product_ids' => 'array',
             'used_products' => 'array',
+            'in_treaty' => 'array',
+            'out_treaty' => 'array',
+            'counselors' => 'array',
             'patient_rating' => 'integer',
             'signed_at' => 'datetime',
             'payment_amount' => 'decimal:2',
@@ -291,6 +302,14 @@ class AppointmentSession extends Model
     public function staffCommissions(): HasMany
     {
         return $this->hasMany(StaffCommission::class, 'appointment_session_id')->orderBy('id');
+    }
+
+    /**
+     * Multiple executions recorded for this service session.
+     */
+    public function serviceExecutions(): HasMany
+    {
+        return $this->hasMany(ServiceExecution::class, 'appointment_session_id')->orderBy('execution_number');
     }
 
     /**

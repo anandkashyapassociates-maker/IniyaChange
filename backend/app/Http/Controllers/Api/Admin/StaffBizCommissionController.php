@@ -1030,13 +1030,14 @@ class StaffBizCommissionController extends Controller
                     continue;
                 }
 
+                $ratingMult = max(1, (int) ($ec->rating_multiplier ?? 1));
                 $records->push([
                     'id' => "execcomm-{$ec->id}",
                     'master_appointment_id' => $ec->master_appointment_id,
                     'record_type' => 'commission',
                     'reference_number' => $ec->masterAppointment?->appointment_number ?: "SES-#{$ec->appointment_session_id}",
                     'title' => $ec->service?->name ?: ($ec->session?->treatment_details ?: 'Service Execution Commission'),
-                    'subtitle' => "Qty: {$ec->quantity_used} • Base: ₹" . number_format((float) $ec->base_commission, 2) . " • Share: {$ec->share_percentage}%",
+                    'subtitle' => "Qty: {$ec->quantity_used} • Rating: {$ratingMult}★ • 1★ Base: ₹" . number_format((float) $ec->base_commission, 2) . " • Share: {$ec->share_percentage}%",
                     'patient_name' => $ec->masterAppointment?->customer?->name ?: 'Patient',
                     'patient_mobile' => $ec->masterAppointment?->customer?->mobile,
                     'record_date' => $effDate,

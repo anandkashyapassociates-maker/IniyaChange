@@ -15,9 +15,13 @@ import ProductSaleReceiptModal from '../../../components/admin/ProductSaleReceip
 import ProductSaleCollectDueModal from '../../../components/admin/ProductSaleCollectDueModal';
 import sellingProductService from '../../../services/sellingProductService';
 import { useToast } from '../../../context/ToastContext';
+import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 
 export default function SellingProductBillingHistoryPage() {
   const toast = useToast();
+  const { hasPermission } = useAdminAuth();
+  const canSellProduct = hasPermission('retail_products.sell');
+  const canCollectDue = hasPermission('retail_products.history.collect_due');
 
   // Filter options
   const [customers, setCustomers] = useState([]);
@@ -241,7 +245,7 @@ export default function SellingProductBillingHistoryPage() {
         const dueAmt = Math.max(0, Number(s.total_amount || 0) - paidAmt);
         return (
           <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
-            {dueAmt > 0.01 && (
+            {dueAmt > 0.01 && canCollectDue && (
               <button
                 type="button"
                 onClick={() => setCollectModal({ isOpen: true, sale: s })}
@@ -295,13 +299,15 @@ export default function SellingProductBillingHistoryPage() {
             <span>Refresh History</span>
           </button>
 
-          <Link
-            to="/admin/selling-products/sell"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs font-bold shadow-xs"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Product Billing</span>
-          </Link>
+          {canSellProduct && (
+            <Link
+              to="/admin/selling-products/sell"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs font-bold shadow-xs"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Product Billing</span>
+            </Link>
+          )}
         </div>
       </div>
 

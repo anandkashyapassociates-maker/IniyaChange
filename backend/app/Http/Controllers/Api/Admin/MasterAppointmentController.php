@@ -20,6 +20,7 @@ use App\Models\Service;
 use App\Models\ServiceCategory;
 use App\Models\Staff;
 use App\Models\SystemSetting;
+use App\Support\StaffPermissionCatalog;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -228,10 +229,7 @@ class MasterAppointmentController extends Controller
             $clinicId = (! empty($clinicInput) && $clinicInput !== 'all') ? $clinicInput : null;
         }
         $isStaffUser = ($admin instanceof Staff)
-            || (isset($admin->role) && in_array(strtolower($admin->role), ['staff', 'staff practitioner']))
-            || (isset($admin->user_type) && strtolower($admin->user_type) === 'staff')
-            || ($admin && ! empty($admin->staff_code))
-            || ($request->user() && $request->user()->tokenCan('role:staff'));
+            && ! $admin->hasAnyPermission(['packages.directory.view', 'packages.appointments_list.view', 'counselling.view', 'packages.book.create', 'counselling.create']);
 
         $bookingTypeFilter = $request->input('booking_type');
         $hasBookingTypeFilter = in_array($bookingTypeFilter, ['appointment', 'counselling'], true);
@@ -691,7 +689,7 @@ class MasterAppointmentController extends Controller
                 'is_custom_pricing' => $isCustomPricing,
                 'notes' => $validated['notes'] ?? null,
                 'image' => $imagePath,
-                'admin_id' => $request->user()?->id,
+                'admin_id' => StaffPermissionCatalog::resolveAdminForeignId($request->user()),
             ]);
 
             foreach (($validated['package_services'] ?? []) as $psData) {
@@ -770,7 +768,7 @@ class MasterAppointmentController extends Controller
                 InventoryStockLog::create([
                     'product_id' => $product->id,
                     'vendor_id' => null,
-                    'admin_id' => $request->user()?->id,
+                    'admin_id' => StaffPermissionCatalog::resolveRequiredAdminForeignId($request->user(), $product->created_by_admin_id),
                     'customer_id' => $validated['customer_id'],
                     'quantity' => -$qty,
                     'business_unit' => $product->business_unit ?? 'Piece',
@@ -790,7 +788,7 @@ class MasterAppointmentController extends Controller
                     'unit_price' => $unitPrice,
                     'total_price' => $totalPrice,
                     'paid_amount' => 0,
-                    'admin_id' => $request->user()?->id,
+                    'admin_id' => StaffPermissionCatalog::resolveAdminForeignId($request->user()),
                     'notes' => ! empty(trim((string) ($cfData['notes'] ?? '')))
                         ? trim((string) $cfData['notes'])
                         : null,
@@ -961,7 +959,7 @@ class MasterAppointmentController extends Controller
         $payment = AppointmentPayment::create([
             'receipt_number' => $receiptNumber,
             'master_appointment_id' => $master->id,
-            'admin_id' => $admin?->id,
+            'admin_id' => StaffPermissionCatalog::resolveAdminForeignId($admin),
             'amount' => $advancePaid,
             'service_amount' => $serviceAmount,
             'product_amount' => $productAmount,
@@ -1700,7 +1698,7 @@ class MasterAppointmentController extends Controller
             $payment = AppointmentPayment::create([
                 'receipt_number' => $receiptNumber,
                 'master_appointment_id' => $master->id,
-                'admin_id' => $admin?->id,
+                'admin_id' => StaffPermissionCatalog::resolveAdminForeignId($admin),
                 'amount' => $totalCashReceived,
                 'service_amount' => $serviceAmount,
                 'product_amount' => $productAmount,
@@ -1914,7 +1912,7 @@ class MasterAppointmentController extends Controller
             InventoryStockLog::create([
                 'product_id' => $product->id,
                 'vendor_id' => null,
-                'admin_id' => $admin?->id,
+                'admin_id' => StaffPermissionCatalog::resolveRequiredAdminForeignId($admin, $product->created_by_admin_id),
                 'customer_id' => $master->customer_id,
                 'quantity' => -$qty,
                 'business_unit' => $product->business_unit ?? 'Piece',
@@ -1934,7 +1932,7 @@ class MasterAppointmentController extends Controller
                 'unit_price' => $unitPrice,
                 'total_price' => $totalPrice,
                 'paid_amount' => 0,
-                'admin_id' => $admin?->id,
+                'admin_id' => StaffPermissionCatalog::resolveAdminForeignId($admin),
                 'notes' => $validated['notes'] ?? null,
             ]);
         });
@@ -1977,7 +1975,7 @@ class MasterAppointmentController extends Controller
                 InventoryStockLog::create([
                     'product_id' => $product->id,
                     'vendor_id' => null,
-                    'admin_id' => $admin?->id,
+                    'admin_id' => StaffPermissionCatalog::resolveRequiredAdminForeignId($admin, $product->created_by_admin_id),
                     'customer_id' => $master->customer_id,
                     'quantity' => $item->quantity,
                     'business_unit' => $product->business_unit ?? 'Piece',

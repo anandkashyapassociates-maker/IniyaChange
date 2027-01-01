@@ -279,9 +279,6 @@ export default function AdminCalendarAddServicePage() {
     }
   };
 
-  if (isStaff) {
-    return <Navigate to="/admin/appointments/calendar" replace />;
-  }
 
   if (loading) {
     return (

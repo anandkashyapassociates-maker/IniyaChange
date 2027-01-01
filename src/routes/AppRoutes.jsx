@@ -16,6 +16,7 @@ import StaffCreationPage from '../superadmin/staff-management/StaffCreationPage'
 import StaffDetailsPage from '../superadmin/staff-management/StaffDetailsPage';
 import StaffEditPage from '../superadmin/staff-management/StaffEditPage';
 import SuperAdminStaffKycPage from '../superadmin/staff-management/StaffKycPage';
+import SuperAdminPermissionsPage from '../superadmin/pages/SuperAdminPermissionsPage';
 import SuperAdminStaffBizCommissionPage, { SuperAdminStaffBizVolumeDetailPage } from '../superadmin/pages/SuperAdminStaffBizCommissionPage';
 import VendorCreationPage from '../superadmin/vendor-management/VendorCreationPage';
 import VendorDetailsPage from '../superadmin/vendor-management/VendorDetailsPage';
@@ -50,6 +51,7 @@ import AdminProtectedRoute from './AdminProtectedRoute';
 import AdminGuestRoute from './AdminGuestRoute';
 import AdminOnlyRoute from './AdminOnlyRoute';
 import StaffOnlyRoute from './StaffOnlyRoute';
+import PermissionRoute from './PermissionRoute';
 import AdminLoginPage from '../pages/admin/AdminLoginPage';
 import AdminForgotPasswordPage from '../pages/admin/AdminForgotPasswordPage';
 import AdminResetPasswordPage from '../pages/admin/AdminResetPasswordPage';
@@ -71,6 +73,9 @@ import AdminMasterAppointmentDetailsPage from '../pages/admin/AdminMasterAppoint
 import AdminAppointmentCollectionPage from '../pages/admin/AdminAppointmentCollectionPage';
 import AdminAppointmentCalendarPage from '../pages/admin/AdminAppointmentCalendarPage';
 import AdminCalendarAddServicePage from '../pages/admin/AdminCalendarAddServicePage';
+import ServiceExecutionListPage from '../pages/admin/ServiceExecutionListPage';
+import ServiceExecutionHistoryPage from '../pages/admin/ServiceExecutionHistoryPage';
+import ServiceExecutionDetailPage from '../pages/admin/ServiceExecutionDetailPage';
 import AdminServicesManagementPage from '../pages/admin/AdminServicesManagementPage';
 
 // Admin Inventory Management Module
@@ -158,6 +163,7 @@ export default function AppRoutes() {
           <Route path="/superadmin/staff-management/create" element={<StaffCreationPage />} />
           <Route path="/superadmin/staff-management/details" element={<StaffDetailsPage />} />
           <Route path="/superadmin/staff-management/kyc" element={<SuperAdminStaffKycPage />} />
+          <Route path="/superadmin/permissions" element={<SuperAdminPermissionsPage />} />
           <Route path="/superadmin/staff-management/biz-commission" element={<SuperAdminStaffBizCommissionPage />} />
           <Route path="/superadmin/staff-management/biz-commission/:id" element={<SuperAdminStaffBizVolumeDetailPage />} />
           <Route path="/superadmin/staff-management/biz-volume" element={<SuperAdminStaffBizCommissionPage />} />
@@ -271,86 +277,166 @@ export default function AppRoutes() {
           <Route path="/admin/staff/payments-report" element={<Navigate to="/admin/my-payments" replace />} />
           <Route path="/admin/payments-report" element={<Navigate to="/admin/my-payments" replace />} /> */}
 
-          {/* ADMIN-ONLY MODULES: Staff cannot open via URL, direct navigation, or typing in address bar */}
-          <Route element={<AdminOnlyRoute />}>
-            {/* Clinic Management Module (Branch Scoped Staff & Sales Team) */}
+          {/* PERMISSION-GATED CLINIC MODULES (Admins always have full access; Staff access follows SuperAdmin permissions) */}
+          <Route element={<PermissionRoute anyOf={['clinic_management.staff.view']} />}>
             <Route path="/admin/clinic-management" element={<Navigate to="/admin/clinic-management/staff" replace />} />
             <Route path="/admin/clinic-management/staff" element={<AdminClinicStaffPage />} />
+          </Route>
+
+          <Route element={<PermissionRoute anyOf={['reports.staff.view']} />}>
             <Route path="/admin/clinic-management/staff-biz-commission" element={<AdminStaffBizCommissionPage />} />
             <Route path="/admin/clinic-management/staff-biz-commission/:id" element={<AdminStaffBizVolumeDetailPage />} />
             <Route path="/admin/reports/staff-biz-volume" element={<AdminStaffBizCommissionPage />} />
             <Route path="/admin/reports/staff-biz-volume/:id" element={<AdminStaffBizVolumeDetailPage />} />
-            {/* <Route path="/admin/clinic-management/sales" element={<AdminClinicSalesPage />} /> */}
+          </Route>
 
-            {/* Appointments / Packages Management */}
+          {/* Packages & Appointments Management */}
+          <Route element={<PermissionRoute anyOf={['packages.directory.view']} />}>
             <Route path="/admin/appointments" element={<AdminMasterAppointmentsPage />} />
-            <Route path="/admin/appointment-details" element={<AdminAppointmentDetailsListPage />} />
             <Route path="/admin/appointments/running" element={<Navigate to="/admin/appointments" replace />} />
             <Route path="/admin/running-packages" element={<Navigate to="/admin/appointments" replace />} />
-            <Route path="/admin/package/create" element={<AdminMasterAppointmentCreatePage />} />
-            <Route path="/admin/appointments/create" element={<Navigate to="/admin/package/create" replace />} />
-            <Route path="/admin/appointments/counselling/create" element={<Navigate to="/admin/counselling/create" replace />} />
-            <Route path="/admin/appointments/calendar/add-service" element={<AdminCalendarAddServicePage />} />
             <Route path="/admin/appointments/services" element={<Navigate to="/admin/appointments" replace />} />
             <Route path="/admin/services" element={<Navigate to="/admin/appointments" replace />} />
             <Route path="/admin/appointments/:id" element={<AdminMasterAppointmentDetailsPage />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['packages.appointments_list.view']} />}>
+            <Route path="/admin/appointment-details" element={<AdminAppointmentDetailsListPage />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['packages.book.create', 'open_bookings.convert']} />}>
+            <Route path="/admin/package/create" element={<AdminMasterAppointmentCreatePage />} />
+            <Route path="/admin/appointments/create" element={<Navigate to="/admin/package/create" replace />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['packages.directory.collect_payment']} />}>
             <Route path="/admin/appointments/:id/collection" element={<AdminAppointmentCollectionPage />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['packages.directory.edit']} />}>
             <Route path="/admin/appointments/:id/edit" element={<AdminMasterAppointmentEditPage />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['packages.calendar.book']} />}>
+            <Route path="/admin/appointments/calendar/add-service" element={<AdminCalendarAddServicePage />} />
+          </Route>
 
-            {/* Open Booking Management */}
+          {/* Service Execution System (3-Level: Patient Services -> Service Executions List -> Single Execution Page) */}
+          <Route element={<PermissionRoute anyOf={['service_execution.view', 'service_execution.execute']} />}>
+            <Route path="/admin/service-execution" element={<ServiceExecutionListPage />} />
+            <Route path="/admin/service-execution/session/:sessionId" element={<ServiceExecutionHistoryPage />} />
+            <Route path="/admin/service-execution/session/:sessionId/execution/:executionId" element={<ServiceExecutionDetailPage />} />
+            <Route path="/admin/service-execution/:id" element={<ServiceExecutionDetailPage />} />
+          </Route>
+
+          {/* Open Booking Management */}
+          <Route element={<PermissionRoute anyOf={['open_bookings.create']} />}>
             <Route path="/admin/open-bookings/create" element={<AdminOpenBookingCreatePage />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['open_bookings.view']} />}>
             <Route path="/admin/open-bookings" element={<AdminOpenBookingDetailsPage />} />
+          </Route>
 
-            {/* Counselling Management */}
+          {/* Counselling Management */}
+          <Route element={<PermissionRoute anyOf={['counselling.view']} />}>
             <Route path="/admin/counselling" element={<AdminMasterAppointmentsPage mode="counselling" />} />
-            <Route path="/admin/counselling/create" element={<AdminCounsellingCreatePage />} />
             <Route path="/admin/counselling/:id" element={<AdminMasterAppointmentDetailsPage />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['counselling.create']} />}>
+            <Route path="/admin/counselling/create" element={<AdminCounsellingCreatePage />} />
+            <Route path="/admin/appointments/counselling/create" element={<Navigate to="/admin/counselling/create" replace />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['counselling.collect_payment']} />}>
             <Route path="/admin/counselling/:id/collection" element={<AdminAppointmentCollectionPage />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['counselling.edit']} />}>
             <Route path="/admin/counselling/:id/edit" element={<AdminMasterAppointmentEditPage />} />
+          </Route>
 
-            {/* Patient Directory & Client Management */}
+          {/* Patient Directory & Client Management */}
+          <Route element={<PermissionRoute anyOf={['patients.view']} />}>
             <Route path="/admin/customers" element={<AdminCustomersPage />} />
-            <Route path="/admin/customers/create" element={<AdminCustomerCreatePage />} />
             <Route path="/admin/customers/:id" element={<AdminCustomerDetailsPage />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['patients.create']} />}>
+            <Route path="/admin/customers/create" element={<AdminCustomerCreatePage />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['patients.edit']} />}>
             <Route path="/admin/customers/:id/edit" element={<AdminCustomerEditPage />} />
+          </Route>
 
-            {/* Inventory Management & Stocks */}
-            <Route path="/admin/categories" element={<Navigate to="/admin/inventory/categories" replace />} />
+          {/* Inventory Management & Stocks */}
+          <Route element={<PermissionRoute anyOf={['inventory.stocks.view', 'inventory.stocks.add', 'inventory.stocks.issue']} />}>
             <Route path="/admin/inventory" element={<Navigate to="/admin/inventory/stocks" replace />} />
             <Route path="/admin/inventory/stocks" element={<AdminInventoryStocksPage />} />
             <Route path="/admin/inventory/stocks/:id" element={<AdminStockDetailsPage />} />
-            <Route path="/admin/inventory/reports" element={<AdminInventoryReportsPage />} />
             <Route path="/admin/inventory/low-stock" element={<Navigate to="/admin/inventory/stocks" replace />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['inventory.products.view']} />}>
             <Route path="/admin/inventory/products" element={<AdminProductsPage />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['inventory.products.create']} />}>
             <Route path="/admin/inventory/products/create" element={<AdminProductCreatePage />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['inventory.products.edit']} />}>
             <Route path="/admin/inventory/products/:id/edit" element={<AdminProductEditPage />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['inventory.subcategories.view', 'inventory.subcategories.create', 'inventory.subcategories.edit']} />}>
+            <Route path="/admin/inventory/brands" element={<AdminBrandsPage />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['inventory.subcategories.create']} />}>
+            <Route path="/admin/inventory/brands/create" element={<AdminBrandCreatePage />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['inventory.subcategories.edit']} />}>
+            <Route path="/admin/inventory/brands/:id/edit" element={<AdminBrandEditPage />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['reports.inventory.view']} />}>
+            <Route path="/admin/inventory/reports" element={<AdminInventoryReportsPage />} />
+          </Route>
+
+          {/* Retail Products Billing & History */}
+          <Route element={<PermissionRoute anyOf={['retail_products.sell']} />}>
+            <Route path="/admin/selling-products/sell" element={<SellingProductSellPage />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['retail_products.history.view']} />}>
+            <Route path="/admin/selling-products/billing-history" element={<SellingProductBillingHistoryPage />} />
+          </Route>
+
+          {/* Reports Module */}
+          <Route element={<PermissionRoute anyOf={['reports.appointments.view']} />}>
+            <Route path="/admin/reports/appointments" element={<AppointmentReportsPage role="admin" defaultTab="appointments" />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['reports.services.view']} />}>
+            <Route path="/admin/reports/sessions" element={<AppointmentReportsPage role="admin" defaultTab="sessions" />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['reports.packages.view']} />}>
+            <Route path="/admin/reports/packages" element={<PackageReportsPage role="admin" />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['reports.categories.view']} />}>
+            <Route path="/admin/reports/categories" element={<CategoryReportsPage role="admin" />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['reports.counselling.view']} />}>
+            <Route path="/admin/reports/counselling" element={<PackageReportsPage role="admin" reportMode="counselling" />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['reports.retail.view']} />}>
+            <Route path="/admin/reports/retail" element={<RetailReportsPage role="admin" />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['reports.sales.view']} />}>
+            <Route path="/admin/reports/sales" element={<SalesReportsPage role="admin" />} />
+          </Route>
+          <Route element={<PermissionRoute anyOf={['reports.tax.view']} />}>
+            <Route path="/admin/reports/tax" element={<TaxReportsPage role="admin" />} />
+          </Route>
+
+          {/* STRICT ADMIN-ONLY MODULES (Never delegated to Staff) */}
+          <Route element={<AdminOnlyRoute />}>
+            <Route path="/admin/categories" element={<Navigate to="/admin/inventory/categories" replace />} />
             <Route path="/admin/inventory/categories" element={<AdminInventoryCategoryListPage />} />
             <Route path="/admin/inventory/categories/create" element={<AdminInventoryCategoryCreatePage />} />
             <Route path="/admin/inventory/categories/:id/edit" element={<AdminInventoryCategoryEditPage />} />
-            <Route path="/admin/inventory/brands" element={<AdminBrandsPage />} />
-            <Route path="/admin/inventory/brands/create" element={<AdminBrandCreatePage />} />
-            <Route path="/admin/inventory/brands/:id/edit" element={<AdminBrandEditPage />} />
 
-            {/* Selling Product Module (Separate from Consumable Inventory) */}
             <Route path="/admin/selling-products" element={<Navigate to="/admin/selling-products/products" replace />} />
             <Route path="/admin/selling-products/create" element={<SellingProductCreatePage />} />
             <Route path="/admin/selling-products/products" element={<SellingProductsPage />} />
             <Route path="/admin/selling-products/:id/edit" element={<SellingProductEditPage />} />
             <Route path="/admin/selling-products/stocks" element={<SellingProductStocksPage />} />
             <Route path="/admin/selling-products/stocks/:id" element={<SellingProductStockDetailsPage />} />
-            <Route path="/admin/selling-products/sell" element={<SellingProductSellPage />} />
-            <Route path="/admin/selling-products/billing-history" element={<SellingProductBillingHistoryPage />} />
 
-            {/* Reports Module */}
-            <Route path="/admin/reports/appointments" element={<AppointmentReportsPage role="admin" defaultTab="appointments" />} />
-            <Route path="/admin/reports/sessions" element={<AppointmentReportsPage role="admin" defaultTab="sessions" />} />
-            <Route path="/admin/reports/packages" element={<PackageReportsPage role="admin" />} />
-            <Route path="/admin/reports/categories" element={<CategoryReportsPage role="admin" />} />
-            <Route path="/admin/reports/counselling" element={<PackageReportsPage role="admin" reportMode="counselling" />} />
-            <Route path="/admin/reports/retail" element={<RetailReportsPage role="admin" />} />
-            <Route path="/admin/reports/sales" element={<SalesReportsPage role="admin" />} />
-            <Route path="/admin/reports/tax" element={<TaxReportsPage role="admin" />} />
-            {/* <Route path="/admin/reports/payouts" element={<AdminPayoutsReportsPage />} /> */}
             <Route path="/admin/reports" element={<Navigate to="/admin/reports/appointments" replace />} />
           </Route>
         </Route>

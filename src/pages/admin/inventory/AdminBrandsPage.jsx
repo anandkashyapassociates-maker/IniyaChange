@@ -20,10 +20,15 @@ import ConfirmDialog from '../../../components/ConfirmDialog';
 import adminInventoryService from '../../../services/adminInventoryService';
 import { useToast } from '../../../context/ToastContext';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
+import { isStaffUser } from '../../../utils/staffPermissions';
 
 export default function AdminBrandsPage() {
   const toast = useToast();
-  const { user } = useAdminAuth();
+  const { user, hasPermission } = useAdminAuth();
+  const isStaff = isStaffUser(user);
+  const canCreateBrand = hasPermission('inventory.subcategories.create');
+  const canEditBrand = hasPermission('inventory.subcategories.edit');
+  const canDeleteBrand = hasPermission('inventory.subcategories.delete');
 
   const [brands, setBrands] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -178,7 +183,12 @@ export default function AdminBrandsPage() {
       header: 'ACTIONS',
       className: 'w-[10%] text-right',
       render: (brand, index) => {
-        const isOwner = Number(brand.created_by) === Number(user?.id);
+        const isOwner =
+          Number(brand.created_by) === Number(user?.id) ||
+          (isStaff &&
+            (!user?.clinic_id ||
+              !brand.creator?.clinic_id ||
+              Number(user.clinic_id) === Number(brand.creator.clinic_id)));
         const hasLinkedProducts = (brand.products_count ?? 0) > 0 || brand.has_used_products;
 
         return (
@@ -195,32 +205,36 @@ export default function AdminBrandsPage() {
             </button>
             {isOwner ? (
               <>
-                <Link
-                  to={`/admin/inventory/brands/${brand.id}/edit`}
-                  className="p-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 hover:border-indigo-200 transition-all cursor-pointer shadow-2xs hover:shadow-xs"
-                  title="Edit Sub-Category"
-                >
-                  <Edit className="w-3.5 h-3.5" />
-                </Link>
-                {hasLinkedProducts ? (
-                  <span
-                    className="p-1.5 rounded-xl text-slate-300 cursor-not-allowed inline-flex items-center"
-                    title={
-                      brand.has_used_products
-                        ? 'Sub-category has products in use. Cannot be deleted.'
-                        : 'Sub-category has linked product(s). Cannot be deleted.'
-                    }
+                {canEditBrand && (
+                  <Link
+                    to={`/admin/inventory/brands/${brand.id}/edit`}
+                    className="p-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 hover:border-indigo-200 transition-all cursor-pointer shadow-2xs hover:shadow-xs"
+                    title="Edit Sub-Category"
                   >
-                    <Trash2 className="w-3.5 h-3.5 opacity-40" />
-                  </span>
-                ) : (
-                  <button
-                    onClick={() => setDeleteDialog({ isOpen: true, brand, isLoading: false })}
-                    className="p-1.5 rounded-xl border border-rose-200 bg-white text-rose-600 hover:text-white hover:bg-rose-600 hover:border-rose-600 transition-all cursor-pointer shadow-2xs hover:shadow-xs"
-                    title="Delete Sub-Category"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                    <Edit className="w-3.5 h-3.5" />
+                  </Link>
+                )}
+                {canDeleteBrand && (
+                  hasLinkedProducts ? (
+                    <span
+                      className="p-1.5 rounded-xl text-slate-300 cursor-not-allowed inline-flex items-center"
+                      title={
+                        brand.has_used_products
+                          ? 'Sub-category has products in use. Cannot be deleted.'
+                          : 'Sub-category has linked product(s). Cannot be deleted.'
+                      }
+                    >
+                      <Trash2 className="w-3.5 h-3.5 opacity-40" />
+                    </span>
+                  ) : (
+                    <button
+                      onClick={() => setDeleteDialog({ isOpen: true, brand, isLoading: false })}
+                      className="p-1.5 rounded-xl border border-rose-200 bg-white text-rose-600 hover:text-white hover:bg-rose-600 hover:border-rose-600 transition-all cursor-pointer shadow-2xs hover:shadow-xs"
+                      title="Delete Sub-Category"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )
                 )}
               </>
             ) : (
@@ -271,13 +285,15 @@ export default function AdminBrandsPage() {
             <span className="hidden sm:inline">Refresh</span>
           </button>
 
-          <Link
-            to="/admin/inventory/brands/create"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-semibold font-display shadow-md shadow-blue-500/20 hover:shadow-lg hover:shadow-blue-500/30 transition-all cursor-pointer active:scale-98"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Create Sub-Category</span>
-          </Link>
+          {canCreateBrand && (
+            <Link
+              to="/admin/inventory/brands/create"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-semibold font-display shadow-md shadow-blue-500/20 hover:shadow-lg hover:shadow-blue-500/30 transition-all cursor-pointer active:scale-98"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Create Sub-Category</span>
+            </Link>
+          )}
         </div>
       </div>
 

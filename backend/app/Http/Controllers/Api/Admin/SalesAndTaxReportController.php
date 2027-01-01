@@ -23,7 +23,7 @@ class SalesAndTaxReportController extends Controller
     public function salesReport(Request $request): JsonResponse
     {
         $user = $request->user();
-        if ($user instanceof Staff || (isset($user->role) && strtolower((string) $user->role) === 'staff')) {
+        if ($user instanceof Staff && ! $user->hasPermission('reports.sales.view')) {
             return response()->json([
                 'success' => false,
                 'message' => 'Staff members are not authorized to view clinic-wide sales reports.',
@@ -155,7 +155,7 @@ class SalesAndTaxReportController extends Controller
     public function taxReport(Request $request): JsonResponse
     {
         $user = $request->user();
-        if ($user instanceof Staff || (isset($user->role) && strtolower((string) $user->role) === 'staff')) {
+        if ($user instanceof Staff && ! $user->hasPermission('reports.tax.view')) {
             return response()->json([
                 'success' => false,
                 'message' => 'Staff members are not authorized to view clinic-wide tax reports.',

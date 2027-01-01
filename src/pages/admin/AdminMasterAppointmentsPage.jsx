@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate, Navigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   Calendar,
   Plus,
@@ -31,14 +31,12 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
   const isCounsellingMode = mode === 'counselling';
   const navigate = useNavigate();
   const toast = useToast();
-  const { user } = useAdminAuth();
+  const { user, hasPermission, hasAnyPermission } = useAdminAuth();
 
-  const isStaff =
-    user?.role?.toLowerCase() === 'staff' ||
-    user?.user_type?.toLowerCase() === 'staff' ||
-    Boolean(user?.is_staff) ||
-    user?.role === 'Staff Practitioner' ||
-    Boolean(user?.staff_code);
+  const canCreateBooking = hasPermission(isCounsellingMode ? 'counselling.create' : 'packages.book.create');
+  const canEditBooking = hasPermission(isCounsellingMode ? 'counselling.edit' : 'packages.directory.edit');
+  const canCollectPayment = hasPermission(isCounsellingMode ? 'counselling.collect_payment' : 'packages.directory.collect_payment');
+  const canViewCalendar = hasAnyPermission(['packages.calendar.view', 'packages.calendar.book']);
 
   // State
   const [loading, setLoading] = useState(true);
@@ -430,9 +428,10 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
             {isPaid ? (
               <button
                 type="button"
-                onClick={() => handleOpenCollectionModal(row)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200/90 hover:bg-emerald-100 hover:border-emerald-300 transition-all shadow-2xs cursor-pointer group"
-                title="View Payment Ledger &amp; Receipts"
+                onClick={() => canCollectPayment && handleOpenCollectionModal(row)}
+                disabled={!canCollectPayment}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200/90 transition-all shadow-2xs group ${canCollectPayment ? 'hover:bg-emerald-100 hover:border-emerald-300 cursor-pointer' : 'opacity-80 cursor-default'}`}
+                title={canCollectPayment ? 'View Payment Ledger & Receipts' : 'Paid'}
               >
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                 <span>Paid</span>
@@ -441,19 +440,25 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
                 </span>
               </button>
             ) : isPartial ? (
-              <button
-                type="button"
-                onClick={() => handleOpenCollectionModal(row)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-slate-900 hover:bg-emerald-700 transition-all shadow-xs cursor-pointer group"
-                title="Click to Collect Remaining Balance"
-              >
-                <ReceiptIndianRupee className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Collect Due</span>
-                <span className="font-mono text-emerald-300 bg-slate-800 group-hover:bg-emerald-800 px-1.5 py-0.5 rounded text-[11px] transition-colors">
-                  ₹{balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              canCollectPayment ? (
+                <button
+                  type="button"
+                  onClick={() => handleOpenCollectionModal(row)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-slate-900 hover:bg-emerald-700 transition-all shadow-xs cursor-pointer group"
+                  title="Click to Collect Remaining Balance"
+                >
+                  <ReceiptIndianRupee className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Collect Due</span>
+                  <span className="font-mono text-emerald-300 bg-slate-800 group-hover:bg-emerald-800 px-1.5 py-0.5 rounded text-[11px] transition-colors">
+                    ₹{balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </span>
+                </button>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                  Due ₹{balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                 </span>
-              </button>
-            ) : (
+              )
+            ) : canCollectPayment ? (
               <button
                 type="button"
                 onClick={() => handleOpenCollectionModal(row)}
@@ -466,6 +471,10 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
                   ₹{totalFee.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                 </span>
               </button>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                Unpaid ₹{totalFee.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              </span>
             )}
             <div className="flex items-center gap-1 text-[10px] font-mono">
               {isPaid ? (
@@ -590,32 +599,23 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
           >
             <Eye className="w-4 h-4" />
           </button>
-          <button
-            onClick={() =>
-              navigate(`${getRowBasePath(row)}/${row.id}/edit`, {
-                state: { from: getRowDirectoryPath(row) },
-              })
-            }
-            className="p-1.5 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer"
-            title={isCounsellingMode ? 'Edit Counselling' : 'Edit Master Appointment'}
-          >
-            <Edit3 className="w-4 h-4" />
-          </button>
-          {/* <button
-            onClick={() => setDeleteId(row.id)}
-            className="p-1.5 text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded-lg transition-colors"
-            title="Delete Master Appointment"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button> */}
+          {canEditBooking && (
+            <button
+              onClick={() =>
+                navigate(`${getRowBasePath(row)}/${row.id}/edit`, {
+                  state: { from: getRowDirectoryPath(row) },
+                })
+              }
+              className="p-1.5 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer"
+              title={isCounsellingMode ? 'Edit Counselling' : 'Edit Master Appointment'}
+            >
+              <Edit3 className="w-4 h-4" />
+            </button>
+          )}
         </div>
       ),
     },
   ];
-
-  if (isStaff) {
-    return <Navigate to="/admin/my-appointments" replace />;
-  }
 
   return (
     <div className="space-y-6">
@@ -648,23 +648,27 @@ export default function AdminMasterAppointmentsPage({ mode = 'appointment' }) {
         </div>
 
         <div className="flex items-center space-x-3 w-full md:w-auto">
-          <button
-            onClick={() => navigate('/admin/appointments/calendar')}
-            className="flex-1 md:flex-initial inline-flex items-center justify-center space-x-2 px-4 py-2.5 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
-          >
-            <CalendarDays className="w-4 h-4 text-slate-600" />
-            <span>Calendar View</span>
-          </button>
-          <button
-            onClick={() => navigate(isCounsellingMode ? '/admin/counselling/create' : '/admin/package/create')}
-            className={`flex-1 md:flex-initial inline-flex items-center justify-center space-x-2 px-5 py-2.5 text-sm font-semibold text-white rounded-xl shadow-md transition-all cursor-pointer ${isCounsellingMode
-                ? 'bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700 shadow-cyan-500/20'
-                : 'bg-blue-600 hover:bg-blue-700 shadow-blue-500/20'
-              }`}
-          >
-            <Plus className="w-4 h-4" />
-            <span>{isCounsellingMode ? 'New Counselling' : 'Book Packages'}</span>
-          </button>
+          {canViewCalendar && (
+            <button
+              onClick={() => navigate('/admin/appointments/calendar')}
+              className="flex-1 md:flex-initial inline-flex items-center justify-center space-x-2 px-4 py-2.5 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
+            >
+              <CalendarDays className="w-4 h-4 text-slate-600" />
+              <span>Calendar View</span>
+            </button>
+          )}
+          {canCreateBooking && (
+            <button
+              onClick={() => navigate(isCounsellingMode ? '/admin/counselling/create' : '/admin/package/create')}
+              className={`flex-1 md:flex-initial inline-flex items-center justify-center space-x-2 px-5 py-2.5 text-sm font-semibold text-white rounded-xl shadow-md transition-all cursor-pointer ${isCounsellingMode
+                  ? 'bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700 shadow-cyan-500/20'
+                  : 'bg-blue-600 hover:bg-blue-700 shadow-blue-500/20'
+                }`}
+            >
+              <Plus className="w-4 h-4" />
+              <span>{isCounsellingMode ? 'New Counselling' : 'Book Packages'}</span>
+            </button>
+          )}
         </div>
       </div>
 

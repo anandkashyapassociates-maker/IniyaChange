@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureAdmin;
 use App\Http\Middleware\EnsureAdminOnly;
+use App\Http\Middleware\EnsureStaffPermission;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Models\SuperAdmin;
 use Illuminate\Foundation\Application;
@@ -46,6 +47,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'auth.superadmin' => EnsureSuperAdmin::class,
             'auth.admin' => EnsureAdmin::class,
             'auth.admin_only' => EnsureAdminOnly::class,
+            'auth.permission' => EnsureStaffPermission::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

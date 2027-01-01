@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useNavigate, useLocation, useSearchParams, Link, Navigate } from 'react-router-dom';
+import { useNavigate, useLocation, useSearchParams, Link } from 'react-router-dom';
 import {
   Calendar,
   User,
@@ -172,7 +172,6 @@ export default function AdminMasterAppointmentCreatePage() {
 
   // Load dropdown options
   useEffect(() => {
-    if (isStaff) return;
     let isMounted = true;
     adminMasterAppointmentService.getOptions()
       .then((res) => {
@@ -247,11 +246,11 @@ export default function AdminMasterAppointmentCreatePage() {
     return () => {
       isMounted = false;
     };
-  }, [isStaff, preServiceId, preCategoryId, preSubCategoryId]);
+  }, [preServiceId, preCategoryId, preSubCategoryId]);
 
   // If converting an Open Booking, load and prefill Patient & Package Name
   useEffect(() => {
-    if (isStaff || !openBookingIdParam) return;
+    if (!openBookingIdParam) return;
     let active = true;
     openBookingService
       .get(openBookingIdParam)
@@ -271,7 +270,7 @@ export default function AdminMasterAppointmentCreatePage() {
     return () => {
       active = false;
     };
-  }, [isStaff, openBookingIdParam, toast]);
+  }, [openBookingIdParam, toast]);
 
   const resolveServiceLabels = (svcDraft) => {
     const cat = servicesTree.find((c) => String(c.id) === String(svcDraft.category_id));
@@ -835,10 +834,6 @@ export default function AdminMasterAppointmentCreatePage() {
       setSaving(false);
     }
   };
-
-  if (isStaff) {
-    return <Navigate to="/admin/my-appointments" replace />;
-  }
 
   if (optionsLoading) {
     return (

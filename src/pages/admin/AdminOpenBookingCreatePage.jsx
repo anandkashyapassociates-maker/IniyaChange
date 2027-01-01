@@ -72,7 +72,6 @@ export default function AdminOpenBookingCreatePage() {
   const [createdReceiptBooking, setCreatedReceiptBooking] = useState(null);
 
   useEffect(() => {
-    if (isStaff) return;
     let active = true;
     openBookingService
       .getOptions()
@@ -100,7 +99,7 @@ export default function AdminOpenBookingCreatePage() {
     return () => {
       active = false;
     };
-  }, [isStaff, toast]);
+  }, [toast]);
 
   const receivedNum = useMemo(() => {
     const num = Number(receivedAmount || 0);
@@ -251,10 +250,6 @@ export default function AdminOpenBookingCreatePage() {
       setSaving(false);
     }
   };
-
-  if (isStaff) {
-    return <Navigate to="/admin/my-appointments" replace />;
-  }
 
   return (
     <div className="w-full space-y-5 pb-10">
