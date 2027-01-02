@@ -6,6 +6,7 @@ dist-ssr/
 
 # Environment files
 .env
+.envapptesting
 .env.backup
 .env.production
 backend/.env
