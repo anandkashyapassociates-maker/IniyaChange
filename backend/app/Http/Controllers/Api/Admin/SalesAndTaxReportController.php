@@ -183,6 +183,12 @@ class SalesAndTaxReportController extends Controller
             );
         }
 
+        if (in_array($saleType, ['all', 'open_booking'], true)) {
+            $allRecords = $allRecords->concat(
+                $this->fetchOpenBookingSalesRows($clinicId, $rangeStart, $rangeEnd, $staffScopeId)
+            );
+        }
+
         if (in_array($saleType, ['all', 'retail'], true)) {
             $allRecords = $allRecords->concat(
                 $this->fetchRetailSalesRows($clinicId, $rangeStart, $rangeEnd, $staffScopeId)
@@ -258,9 +264,11 @@ class SalesAndTaxReportController extends Controller
 
         $packageRows = $sorted->where('sale_type', 'package');
         $counsellingRows = $sorted->where('sale_type', 'counselling');
+        $openBookingRows = $sorted->where('sale_type', 'open_booking');
         $retailRows = $sorted->where('sale_type', 'retail');
 
         $summary = [
+            'total_bills' => $sorted->count(),
             'total_invoices' => $sorted->count(),
             'taxable_invoices' => $sorted->filter(fn (array $r) => (float) ($r['gst_amount'] ?? 0) > 0)->count(),
             'zero_tax_invoices' => $sorted->filter(fn (array $r) => (float) ($r['gst_amount'] ?? 0) <= 0)->count(),
@@ -274,6 +282,9 @@ class SalesAndTaxReportController extends Controller
             'package_gst' => round((float) $packageRows->sum('gst_amount'), 2),
             'counselling_taxable' => round((float) $counsellingRows->sum('subtotal'), 2),
             'counselling_gst' => round((float) $counsellingRows->sum('gst_amount'), 2),
+            'open_booking_bills' => $openBookingRows->count(),
+            'open_booking_taxable' => round((float) $openBookingRows->sum('subtotal'), 2),
+            'open_booking_gst' => round((float) $openBookingRows->sum('gst_amount'), 2),
             'retail_taxable' => round((float) $retailRows->sum('subtotal'), 2),
             'retail_gst' => round((float) $retailRows->sum('gst_amount'), 2),
         ];
@@ -400,14 +411,15 @@ class SalesAndTaxReportController extends Controller
     }
 
     /**
-     * Fetch normalized Active Open Booking rows for Sales Report only (never Tax Report or refunded).
+     * Fetch normalized Open Booking rows (active & refunded; excluding converted so packages aren't double-counted)
+     * for both Sales Report and Tax Report.
      */
     protected function fetchOpenBookingSalesRows(?int $clinicId, ?string $rangeStart, ?string $rangeEnd, ?int $staffScopeId = null)
     {
         $query = OpenBooking::with([
             'clinic:id,clinic_code,name,branch_name',
             'customer:id,name,mobile',
-        ])->where('status', OpenBooking::STATUS_ACTIVE);
+        ])->where('status', '!=', OpenBooking::STATUS_CONVERTED);
 
         if ($clinicId) {
             $query->where('clinic_id', $clinicId);
@@ -452,7 +464,9 @@ class SalesAndTaxReportController extends Controller
                 'clinic_name' => $ob->clinic?->name ?: 'Main Clinic',
                 'customer_name' => $ob->customer?->name ?: 'Walk-in Patient',
                 'customer_mobile' => $ob->customer?->mobile ?: '',
-                'items_summary' => ($ob->package_name ?: 'Open Package') . ' (Open Booking)',
+                'items_summary' => ($ob->package_name ?: 'Open Package')
+                    . ($ob->status === OpenBooking::STATUS_REFUNDED ? ' (Open Booking • Refunded)' : ' (Open Booking)'),
+                'is_refunded' => $ob->status === OpenBooking::STATUS_REFUNDED,
                 'line_items' => [
                     [
                         'name' => ($ob->package_name ?: 'Open Package') . " [Receipt: {$ob->receipt_number}]",

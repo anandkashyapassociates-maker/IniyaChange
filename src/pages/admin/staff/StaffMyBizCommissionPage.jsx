@@ -16,6 +16,7 @@ import {
   ArrowLeft,
   Printer,
   Package,
+  Eye,
 } from 'lucide-react';
 import adminClinicManagementService from '../../../services/adminClinicManagementService';
 import adminMasterAppointmentService from '../../../services/adminMasterAppointmentService';
@@ -291,6 +292,114 @@ export function StaffBizVolumeDetailView({
           </p>
         </div>
       </div>
+
+      {/* Individual Staff Biz Volume Summary Row (mirrors /superadmin/reports/staff-biz-volume for this staff member) */}
+      {isSelfView && (
+        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/50">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
+              Individual Performance Overview
+            </span>
+            <span className="text-[11px] text-slate-500">
+              Matches active period filter below ({DATE_PRESETS.find((d) => d.key === datePreset)?.label || 'Selected Period'})
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-50/80 border-b border-slate-200 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                  <th className="py-3 px-4">Staff Details</th>
+                  <th className="py-3 px-4 text-right">Staff Commission</th>
+                  <th className="py-3 px-4 text-right">Total Biz Volume</th>
+                  <th className="py-3 px-4 text-right">Retail Product Volume</th>
+                </tr>
+              </thead>
+              <tbody className="text-xs">
+                <tr className="hover:bg-purple-50/20">
+                  <td className="py-3.5 px-4">
+                    <div className="flex items-center gap-3 min-w-[220px]">
+                      <StaffAvatar staff={displayStaff} size="md" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-bold text-slate-900">{displayStaff.name || 'Staff Practitioner'}</span>
+                          {displayStaff.staff_code && (
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-mono text-[10px] font-semibold">
+                              {displayStaff.staff_code}
+                            </span>
+                          )}
+                          {staffData && (
+                            <StaffRatingBadge avgRating={staffData.avg_rating} ratingCount={staffData.rating_count} />
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          {displayStaff.department || 'Clinical Staff'}
+                          {displayStaff.designation ? ` • ${displayStaff.designation}` : ''}
+                        </div>
+                        <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                          {displayStaff.mobile || displayStaff.email || '—'}
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+
+                  <td className="py-3.5 px-4 text-right whitespace-nowrap tabular-numbers">
+                    <div className="flex flex-col items-end gap-1.5">
+                      <div className="font-mono font-black text-purple-700 text-sm">
+                        {formatCurrency(staffData?.execution_commission ?? 0)}
+                      </div>
+                      <Link
+                        to="/admin/my-commissions"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200 transition-colors"
+                      >
+                        <Eye className="w-3 h-3" />
+                        <span>Detailed View</span>
+                      </Link>
+                    </div>
+                  </td>
+
+                  <td className="py-3.5 px-4 text-right whitespace-nowrap tabular-numbers">
+                    <div className="flex flex-col items-end gap-1.5">
+                      <div className="font-mono font-black text-emerald-700 text-sm">
+                        {formatCurrency(staffData?.total_biz_volume ?? 0)}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTypeFilter('package');
+                          setPage(1);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition-colors cursor-pointer"
+                      >
+                        <Eye className="w-3 h-3" />
+                        <span>Detailed View</span>
+                      </button>
+                    </div>
+                  </td>
+
+                  <td className="py-3.5 px-4 text-right whitespace-nowrap tabular-numbers">
+                    <div className="flex flex-col items-end gap-1.5">
+                      <div className="font-mono font-black text-indigo-700 text-sm">
+                        {formatCurrency(staffData?.retail_product_volume ?? 0)}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTypeFilter('retail');
+                          setPage(1);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition-colors cursor-pointer"
+                      >
+                        <Eye className="w-3 h-3" />
+                        <span>Detailed View</span>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Filters & Open Date Strip */}
       <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs space-y-3.5">

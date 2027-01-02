@@ -178,7 +178,7 @@ export default function AdminOpenBookingDetailsPage() {
               )}
             </div>
             <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              View advance open package receipts, refund (excluded from all reports), or convert into a real Package Booking &amp; Invoice
+              View advance open package receipts, issue refunds (recorded in Refund Reports), or convert into a real Package Booking &amp; Invoice
             </p>
           </div>
         </div>
@@ -667,7 +667,7 @@ export default function AdminOpenBookingDetailsPage() {
               </div>
 
               <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 font-medium">
-                Refunding this Open Booking will exclude it completely from Sales Report and every other report.
+                Refunding this Open Booking will issue a Refund Credit Note and show in Refund Reports.
               </p>
 
               <div>

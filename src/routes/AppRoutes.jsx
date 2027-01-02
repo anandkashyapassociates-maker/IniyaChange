@@ -103,6 +103,7 @@ import StaffMyAppointmentsPage from '../pages/admin/staff/StaffMyAppointmentsPag
 import StaffAppointmentDetailsPage from '../pages/admin/staff/StaffAppointmentDetailsPage';
 import StaffPaymentsReportPage from '../pages/admin/staff/StaffPaymentsReportPage';
 import StaffMyBizCommissionPage from '../pages/admin/staff/StaffMyBizCommissionPage';
+import StaffMyCommissionReportPage from '../pages/admin/staff/StaffMyCommissionReportPage';
 import StaffKycPage from '../pages/admin/staff/StaffKycPage';
 
 // Admin Clinic Management Module (Branch Scoped Staff & Sales Team)
@@ -276,11 +277,14 @@ export default function AppRoutes() {
           {/* Staff Personal Portal: Accessible only to Staff */}
           <Route element={<StaffOnlyRoute />}>
             <Route path="/admin/kyc" element={<StaffKycPage />} />
+            <Route path="/admin/my-biz-commission" element={<StaffMyBizCommissionPage />} />
+            <Route path="/admin/my-biz-volume" element={<StaffMyBizCommissionPage />} />
+            <Route path="/admin/my-commissions" element={<StaffMyCommissionReportPage />} />
+            <Route element={<PermissionRoute anyOf={['packages.my_appointments.view']} />}>
+              <Route path="/admin/my-appointments" element={<StaffMyAppointmentsPage />} />
+              <Route path="/admin/my-appointments/:id" element={<StaffAppointmentDetailsPage />} />
+            </Route>
           </Route>
-          <Route path="/admin/my-appointments" element={<StaffMyAppointmentsPage />} />
-          <Route path="/admin/my-appointments/:id" element={<StaffAppointmentDetailsPage />} />
-          <Route path="/admin/my-biz-commission" element={<StaffMyBizCommissionPage />} />
-          <Route path="/admin/my-biz-volume" element={<StaffMyBizCommissionPage />} />
           {/* <Route path="/admin/my-payments" element={<StaffPaymentsReportPage />} />
           <Route path="/admin/staff/payments-report" element={<Navigate to="/admin/my-payments" replace />} />
           <Route path="/admin/payments-report" element={<Navigate to="/admin/my-payments" replace />} /> */}

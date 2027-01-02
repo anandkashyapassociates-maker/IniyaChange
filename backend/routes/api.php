@@ -338,15 +338,17 @@ Route::prefix('admin')
         // STAFF PERSONAL PORTAL: MY APPOINTMENTS & PAYMENTS
         // ==========================================
         Route::prefix('my-appointments')->group(function () {
-            Route::get('/', [StaffAppointmentController::class, 'index']);
-            Route::get('/consumable-products', [StaffAppointmentController::class, 'consumableProducts']);
             Route::get('/{id}/receipt', [StaffAppointmentController::class, 'receipt']);
-            Route::get('/{id}', [StaffAppointmentController::class, 'show']);
-            Route::post('/{id}/used-products', [StaffAppointmentController::class, 'addUsedProduct']);
-            Route::delete('/{id}/used-products/{index}', [StaffAppointmentController::class, 'removeUsedProduct']);
-            Route::patch('/{id}/status', [StaffAppointmentController::class, 'updateStatus']);
-            Route::post('/{id}/execution-staff', [StaffAppointmentController::class, 'syncExecutionStaff']);
-            Route::post('/{id}/image', [StaffAppointmentController::class, 'uploadImage']);
+            Route::middleware('auth.permission:packages.my_appointments.view')->group(function () {
+                Route::get('/', [StaffAppointmentController::class, 'index']);
+                Route::get('/consumable-products', [StaffAppointmentController::class, 'consumableProducts']);
+                Route::get('/{id}', [StaffAppointmentController::class, 'show']);
+                Route::post('/{id}/used-products', [StaffAppointmentController::class, 'addUsedProduct']);
+                Route::delete('/{id}/used-products/{index}', [StaffAppointmentController::class, 'removeUsedProduct']);
+                Route::patch('/{id}/status', [StaffAppointmentController::class, 'updateStatus']);
+                Route::post('/{id}/execution-staff', [StaffAppointmentController::class, 'syncExecutionStaff']);
+                Route::post('/{id}/image', [StaffAppointmentController::class, 'uploadImage']);
+            });
         });
 
         Route::prefix('my-payments')->group(function () {

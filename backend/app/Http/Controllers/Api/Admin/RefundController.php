@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AdminActivityLog;
 use App\Models\AppointmentSession;
+use App\Models\Clinic;
 use App\Models\InventoryProduct;
 use App\Models\InventoryStockLog;
 use App\Models\MasterAppointment;
+use App\Models\OpenBooking;
 use App\Models\ProductSale;
 use App\Models\Refund;
 use App\Models\Staff;
@@ -17,6 +19,7 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 class RefundController extends Controller
@@ -37,13 +40,52 @@ class RefundController extends Controller
         $clinicId = $user?->clinic_id ?: $request->input('clinic_id');
         $scopedClinicId = ($clinicId && $clinicId !== 'all') ? (int) $clinicId : null;
 
-        $query = Refund::with([
+        $hasOpenBookingCol = Schema::hasColumn('refunds', 'open_booking_id');
+
+        // Auto-sync any previously refunded Open Bookings into refunds if not yet recorded
+        if ($hasOpenBookingCol) {
+            $missingObs = OpenBooking::where('status', OpenBooking::STATUS_REFUNDED)
+                ->where('paid_amount', '>', 0)
+                ->whereNotExists(function ($sub) {
+                    $sub->select(DB::raw(1))
+                        ->from('refunds')
+                        ->whereColumn('refunds.open_booking_id', 'open_bookings.id');
+                })
+                ->get();
+
+            foreach ($missingObs as $ob) {
+                $rDate = $ob->refunded_at
+                    ? Carbon::parse($ob->refunded_at)->toDateString()
+                    : ($ob->booking_date ?: Carbon::today()->toDateString());
+                Refund::create([
+                    'refund_number' => Refund::generateUniqueNumber($rDate),
+                    'refund_type' => Refund::TYPE_OPEN_BOOKING,
+                    'open_booking_id' => $ob->id,
+                    'clinic_id' => $ob->clinic_id,
+                    'customer_id' => $ob->customer_id,
+                    'admin_id' => $ob->refunded_by_admin_id ?? $ob->admin_id,
+                    'refund_amount' => round((float) $ob->paid_amount, 2),
+                    'refund_mode' => $ob->payment_mode ?: 'Cash',
+                    'refund_date' => $rDate,
+                    'reason' => $ob->refund_note ?: 'Open Booking Refund',
+                    'notes' => "Open Booking #{$ob->open_booking_number}" . ($ob->receipt_number ? " | Receipt: {$ob->receipt_number}" : ''),
+                    'status' => 'processed',
+                ]);
+            }
+        }
+
+        $relations = [
             'clinic:id,clinic_code,name,branch_name',
             'customer:id,name,mobile,email',
             'admin:id,name,email',
             'masterAppointment:id,appointment_number,booking_type,appointment_fees',
             'productSale:id,sale_number,receipt_number,total_amount,paid_amount',
-        ]);
+        ];
+        if ($hasOpenBookingCol) {
+            $relations[] = 'openBooking:id,open_booking_number,receipt_number,package_name,package_amount,paid_amount';
+        }
+
+        $query = Refund::with($relations);
 
         if ($scopedClinicId) {
             $query->where('clinic_id', $scopedClinicId);
@@ -74,9 +116,10 @@ class RefundController extends Controller
         }
 
         if ($search = trim((string) $request->input('search'))) {
-            $query->where(function ($q) use ($search) {
+            $query->where(function ($q) use ($search, $hasOpenBookingCol) {
                 $q->where('refund_number', 'like', "%{$search}%")
                     ->orWhere('reason', 'like', "%{$search}%")
+                    ->orWhere('notes', 'like', "%{$search}%")
                     ->orWhereHas('customer', function ($cq) use ($search) {
                         $cq->where('name', 'like', "%{$search}%")
                             ->orWhere('mobile', 'like', "%{$search}%");
@@ -88,6 +131,13 @@ class RefundController extends Controller
                         $pq->where('receipt_number', 'like', "%{$search}%")
                             ->orWhere('sale_number', 'like', "%{$search}%");
                     });
+                if ($hasOpenBookingCol) {
+                    $q->orWhereHas('openBooking', function ($oq) use ($search) {
+                        $oq->where('open_booking_number', 'like', "%{$search}%")
+                            ->orWhere('receipt_number', 'like', "%{$search}%")
+                            ->orWhere('package_name', 'like', "%{$search}%");
+                    });
+                }
             });
         }
 
@@ -107,9 +157,17 @@ class RefundController extends Controller
         $perPage = max(1, min(100, (int) $request->input('per_page', 20)));
         $refunds = $query->orderByDesc('refund_date')->orderByDesc('id')->paginate($perPage);
 
+        $clinicsQuery = Clinic::where('status', 'active')
+            ->select('id', 'clinic_code', 'name', 'branch_name')
+            ->orderBy('name');
+        if ($user && ! empty($user->clinic_id)) {
+            $clinicsQuery->where('id', (int) $user->clinic_id);
+        }
+
         return response()->json([
             'success' => true,
             'data' => $refunds,
+            'clinics' => $clinicsQuery->get(),
             'summary' => [
                 'total_refunds' => $totalRefunds,
                 'total_refund_amount' => $totalRefundAmount,
@@ -124,13 +182,17 @@ class RefundController extends Controller
      */
     public function show(Request $request, int $id): JsonResponse
     {
-        $refund = Refund::with([
+        $relations = [
             'clinic',
             'customer',
             'admin:id,name,email',
             'masterAppointment',
             'productSale.items',
-        ])->findOrFail($id);
+        ];
+        if (Schema::hasColumn('refunds', 'open_booking_id')) {
+            $relations[] = 'openBooking';
+        }
+        $refund = Refund::with($relations)->findOrFail($id);
 
         $user = $request->user();
         if ($user && ! empty($user->clinic_id) && (int) $refund->clinic_id !== (int) $user->clinic_id) {

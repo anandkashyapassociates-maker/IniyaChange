@@ -7,6 +7,7 @@ use App\Models\AdminActivityLog;
 use App\Models\Clinic;
 use App\Models\Customer;
 use App\Models\OpenBooking;
+use App\Models\Refund;
 use App\Models\Staff;
 use App\Support\StaffPermissionCatalog;
 use App\Models\SystemSetting;
@@ -14,6 +15,7 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 class OpenBookingController extends Controller
@@ -319,49 +321,122 @@ class OpenBookingController extends Controller
     }
 
     /**
-     * Refund an active Open Booking (excluded from Sales Report and all other reports).
+     * Refund an active Open Booking and record a standard Credit Note in the refunds ledger.
      */
     public function refund(Request $request, int $id): JsonResponse
     {
         $validated = $request->validate([
             'refund_note' => ['nullable', 'string', 'max:1000'],
+            'refund_mode' => ['nullable', 'string', 'max:50'],
+            'refund_date' => ['nullable', 'date'],
         ]);
 
-        $openBooking = OpenBooking::findOrFail($id);
         $user = $request->user();
-        $this->authorizeClinicAccess($user, $openBooking);
 
-        if ($openBooking->status !== OpenBooking::STATUS_ACTIVE) {
-            return response()->json([
-                'success' => false,
-                'message' => $openBooking->status === OpenBooking::STATUS_CONVERTED
-                    ? 'Converted Open Booking cannot be refunded here.'
-                    : 'This Open Booking has already been refunded.',
-            ], 422);
-        }
+        $result = DB::transaction(function () use ($id, $validated, $user, $request) {
+            $openBooking = OpenBooking::lockForUpdate()->findOrFail($id);
+            $this->authorizeClinicAccess($user, $openBooking);
 
-        $openBooking->status = OpenBooking::STATUS_REFUNDED;
-        $openBooking->refunded_at = Carbon::now();
-        $openBooking->refund_note = ! empty(trim((string) ($validated['refund_note'] ?? '')))
-            ? trim((string) $validated['refund_note'])
-            : 'Refunded';
-        $openBooking->refunded_by_admin_id = StaffPermissionCatalog::resolveAdminForeignId($user);
-        $openBooking->save();
+            if ($openBooking->status !== OpenBooking::STATUS_ACTIVE) {
+                return [
+                    'error' => response()->json([
+                        'success' => false,
+                        'message' => $openBooking->status === OpenBooking::STATUS_CONVERTED
+                            ? 'Converted Open Booking cannot be refunded here.'
+                            : 'This Open Booking has already been refunded.',
+                    ], 422),
+                ];
+            }
 
-        if ($user) {
-            AdminActivityLog::record(
-                StaffPermissionCatalog::actorType($user),
-                $user->id,
-                'open_booking_refunded',
-                "'{$user->name}' refunded Open Booking #{$openBooking->open_booking_number} (Advance ₹" . number_format((float) $openBooking->paid_amount, 2) . ").",
-                $request
-            );
+            $refundDate = ! empty($validated['refund_date'])
+                ? Carbon::parse($validated['refund_date'])->toDateString()
+                : Carbon::today()->toDateString();
+            $refundAmount = round((float) ($openBooking->paid_amount ?? 0), 2);
+            $refundMode = ! empty(trim((string) ($validated['refund_mode'] ?? '')))
+                ? trim((string) $validated['refund_mode'])
+                : ($openBooking->payment_mode ?: 'Cash');
+            $refundReason = ! empty(trim((string) ($validated['refund_note'] ?? '')))
+                ? trim((string) $validated['refund_note'])
+                : 'Open Booking Refund';
+
+            // Reverse proportional staff biz_volume if any sales_partners were attached
+            $reversedStaffBiz = [];
+            $partners = is_array($openBooking->sales_partners) ? $openBooking->sales_partners : [];
+            foreach ($partners as $sp) {
+                if (($sp['partner_type'] ?? 'staff') !== 'staff' || empty($sp['partner_id'])) {
+                    continue;
+                }
+                $sid = (int) $sp['partner_id'];
+                $pct = (float) ($sp['service_percentage'] ?? $sp['percentage'] ?? 0);
+                $revAmt = round(($refundAmount * $pct) / 100, 2);
+                if ($revAmt > 0) {
+                    $staffRow = Staff::lockForUpdate()->find($sid);
+                    if ($staffRow) {
+                        $staffRow->biz_volume = max(0.0, round(((float) ($staffRow->biz_volume ?? 0)) - $revAmt, 2));
+                        $staffRow->saveQuietly();
+                    }
+                    $reversedStaffBiz[] = [
+                        'staff_id' => $sid,
+                        'name' => $sp['name'] ?? null,
+                        'code' => $sp['code'] ?? null,
+                        'percentage' => $pct,
+                        'reversed_amount' => $revAmt,
+                    ];
+                }
+            }
+
+            $openBooking->status = OpenBooking::STATUS_REFUNDED;
+            $openBooking->refunded_at = Carbon::now();
+            $openBooking->refund_note = $refundReason;
+            $openBooking->refunded_by_admin_id = StaffPermissionCatalog::resolveAdminForeignId($user);
+            $openBooking->save();
+
+            $refundData = [
+                'refund_number' => Refund::generateUniqueNumber($refundDate),
+                'refund_type' => Refund::TYPE_OPEN_BOOKING,
+                'clinic_id' => $openBooking->clinic_id,
+                'customer_id' => $openBooking->customer_id,
+                'admin_id' => StaffPermissionCatalog::resolveAdminForeignId($user),
+                'refund_amount' => $refundAmount,
+                'refund_mode' => $refundMode,
+                'refund_date' => $refundDate,
+                'reason' => $refundReason,
+                'notes' => "Open Booking #{$openBooking->open_booking_number}" . ($openBooking->receipt_number ? " | Receipt: {$openBooking->receipt_number}" : ''),
+                'reversed_staff_biz' => ! empty($reversedStaffBiz) ? $reversedStaffBiz : null,
+                'status' => 'processed',
+            ];
+
+            if (Schema::hasColumn('refunds', 'open_booking_id')) {
+                $refundData['open_booking_id'] = $openBooking->id;
+            }
+
+            $refund = Refund::create($refundData);
+
+            if ($user) {
+                AdminActivityLog::record(
+                    StaffPermissionCatalog::actorType($user),
+                    $user->id,
+                    'open_booking_refunded',
+                    "'{$user->name}' refunded Open Booking #{$openBooking->open_booking_number} (Advance ₹" . number_format($refundAmount, 2) . ") • Credit Note {$refund->refund_number}.",
+                    $request
+                );
+            }
+
+            return [
+                'booking' => $openBooking->fresh(['clinic', 'customer', 'admin:id,name,email']),
+                'refund' => $refund,
+            ];
+        });
+
+        if (isset($result['error'])) {
+            return $result['error'];
         }
 
         return response()->json([
             'success' => true,
-            'message' => "Open Booking {$openBooking->open_booking_number} refunded cleanly. Refunded entries are excluded from all reports.",
-            'data' => $openBooking->fresh(['clinic', 'customer', 'admin:id,name,email']),
+            'message' => "Open Booking {$result['booking']->open_booking_number} refunded and Refund Credit Note {$result['refund']->refund_number} recorded in Refund Reports.",
+            'data' => $result['booking'],
+            'refund' => $result['refund'],
         ]);
     }
 

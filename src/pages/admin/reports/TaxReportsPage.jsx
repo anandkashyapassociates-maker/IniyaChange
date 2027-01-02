@@ -45,8 +45,9 @@ const DATE_PRESETS = [
 ];
 
 const SOURCE_TYPES = [
-  { id: 'all', label: 'All (Package + Counselling + Retail)' },
+  { id: 'all', label: 'All (Package + Open Booking + Counselling + Retail)' },
   { id: 'package', label: 'Package' },
+  { id: 'open_booking', label: 'Open Booking' },
   { id: 'counselling', label: 'Counselling' },
   { id: 'retail', label: 'Retail' },
 ];
@@ -74,6 +75,9 @@ export default function TaxReportsPage({ role = 'admin' }) {
     package_gst: 0,
     counselling_taxable: 0,
     counselling_gst: 0,
+    open_booking_bills: 0,
+    open_booking_taxable: 0,
+    open_booking_gst: 0,
     retail_taxable: 0,
     retail_gst: 0,
   });
@@ -228,7 +232,7 @@ export default function TaxReportsPage({ role = 'admin' }) {
             Tax Report (GST)
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Taxable value, CGST / SGST breakup, GST slab summary, and invoice-level tax register for Packages &amp; Retail Products.
+            Taxable value, CGST / SGST breakup, GST slab summary, and invoice-level tax register across Packages, Open Bookings, Counselling &amp; Retail Products.
           </p>
         </div>
 
@@ -295,6 +299,7 @@ export default function TaxReportsPage({ role = 'admin' }) {
           </p>
           <p className="text-[11px] text-slate-500 mt-1">
             Taxable: {formatCurrency(summary.package_taxable)}
+            {Number(summary.open_booking_gst) > 0 ? ` • Open Booking GST: ${formatCurrency(summary.open_booking_gst)}` : ''}
             {Number(summary.counselling_gst) > 0 ? ` • Counselling GST: ${formatCurrency(summary.counselling_gst)}` : ''}
           </p>
         </div>
@@ -550,9 +555,11 @@ export default function TaxReportsPage({ role = 'admin' }) {
                         className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
                           row.sale_type === 'retail'
                             ? 'bg-amber-50 text-amber-800 border-amber-200'
-                            : row.sale_type === 'counselling'
-                              ? 'bg-cyan-50 text-cyan-800 border-cyan-200'
-                              : 'bg-purple-50 text-purple-800 border-purple-200'
+                            : row.sale_type === 'open_booking'
+                              ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                              : row.sale_type === 'counselling'
+                                ? 'bg-cyan-50 text-cyan-800 border-cyan-200'
+                                : 'bg-purple-50 text-purple-800 border-purple-200'
                         }`}
                       >
                         {row.sale_type_label}
