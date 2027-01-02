@@ -46,15 +46,20 @@ const formatCurrency = (val) =>
     maximumFractionDigits: 2,
   }).format(Number(val || 0));
 
-export default function ServiceExecutionListPage() {
+export default function ServiceExecutionListPage({ role = 'admin' }) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const toast = useToast();
   const { hasPermission } = useAdminAuth();
-  const canExecute = hasPermission('service_execution.execute');
+  const isSuperAdmin = role === 'superadmin';
+  const baseRoute = isSuperAdmin ? '/superadmin/service-execution' : '/admin/service-execution';
+  const canExecute = !isSuperAdmin && hasPermission('service_execution.execute');
 
   const initialCustomerId = searchParams.get('customer_id') || '';
+  const initialClinicId = isSuperAdmin ? searchParams.get('clinic_id') || '' : '';
 
+  const [clinics, setClinics] = useState([]);
+  const [selectedClinicId, setSelectedClinicId] = useState(initialClinicId);
   const [customers, setCustomers] = useState([]);
   const [isLoadingCustomers, setIsLoadingCustomers] = useState(true);
   const [patientSearch, setPatientSearch] = useState('');
@@ -79,14 +84,21 @@ export default function ServiceExecutionListPage() {
   const fetchCustomers = useCallback(async () => {
     setIsLoadingCustomers(true);
     try {
-      const res = await serviceExecutionService.getCustomers();
+      const params = {};
+      if (isSuperAdmin && selectedClinicId) {
+        params.clinic_id = selectedClinicId;
+      }
+      const res = await serviceExecutionService.getCustomers(params, role);
       setCustomers(Array.isArray(res?.data) ? res.data : []);
+      if (isSuperAdmin && Array.isArray(res?.clinics)) {
+        setClinics(res.clinics);
+      }
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to load patients list.');
     } finally {
       setIsLoadingCustomers(false);
     }
-  }, [toast]);
+  }, [isSuperAdmin, role, selectedClinicId, toast]);
 
   useEffect(() => {
     fetchCustomers();
@@ -109,7 +121,11 @@ export default function ServiceExecutionListPage() {
       }
       setIsLoadingServices(true);
       try {
-        const res = await serviceExecutionService.getPatientServices(customerId);
+        const params = {};
+        if (isSuperAdmin && selectedClinicId) {
+          params.clinic_id = selectedClinicId;
+        }
+        const res = await serviceExecutionService.getPatientServices(customerId, params, role);
         setSelectedCustomer(res?.customer || null);
         setServices(Array.isArray(res?.services) ? res.services : []);
         setSummary(
@@ -128,7 +144,7 @@ export default function ServiceExecutionListPage() {
         setIsLoadingServices(false);
       }
     },
-    [toast]
+    [isSuperAdmin, role, selectedClinicId, toast]
   );
 
   useEffect(() => {
@@ -140,14 +156,27 @@ export default function ServiceExecutionListPage() {
     }
   }, [selectedCustomerId, fetchPatientServices]);
 
+  const syncUrlParams = (custId, clinicIdVal) => {
+    const next = {};
+    if (isSuperAdmin && clinicIdVal) next.clinic_id = String(clinicIdVal);
+    if (custId) next.customer_id = String(custId);
+    setSearchParams(next);
+  };
+
+  const handleSelectClinic = (clinicIdVal) => {
+    const cleanClinic = clinicIdVal ? String(clinicIdVal) : '';
+    setSelectedClinicId(cleanClinic);
+    setSelectedCustomerId('');
+    setSelectedCustomer(null);
+    setServices([]);
+    setPatientSearch('');
+    syncUrlParams('', cleanClinic);
+  };
+
   const handleSelectCustomer = (custId) => {
     const cleanId = custId ? String(custId) : '';
     setSelectedCustomerId(cleanId);
-    if (cleanId) {
-      setSearchParams({ customer_id: cleanId });
-    } else {
-      setSearchParams({});
-    }
+    syncUrlParams(cleanId, selectedClinicId);
   };
 
   const filteredCustomers = useMemo(() => {
@@ -181,10 +210,23 @@ export default function ServiceExecutionListPage() {
     });
   }, [services, statusFilter, serviceSearch]);
 
+  const buildSessionQuery = () => {
+    const qs = new URLSearchParams();
+    if (selectedCustomerId) qs.set('customer_id', selectedCustomerId);
+    if (isSuperAdmin && selectedClinicId) qs.set('clinic_id', selectedClinicId);
+    const str = qs.toString();
+    return str ? `?${str}` : '';
+  };
+
   const handleExecuteRow = async (row) => {
-    const custQuery = selectedCustomerId ? `?customer_id=${selectedCustomerId}` : '';
+    const custQuery = buildSessionQuery();
     if (row.session_id) {
-      navigate(`/admin/service-execution/session/${row.session_id}${custQuery}`);
+      navigate(`${baseRoute}/session/${row.session_id}${custQuery}`);
+      return;
+    }
+
+    if (isSuperAdmin) {
+      toast.info('No executions recorded for this service yet. Create executions from the Clinic Admin panel.');
       return;
     }
 
@@ -199,7 +241,7 @@ export default function ServiceExecutionListPage() {
           master_appointment_service_id: row.master_appointment_service_id,
         });
         if (res?.session_id) {
-          navigate(`/admin/service-execution/session/${res.session_id}${custQuery}`);
+          navigate(`${baseRoute}/session/${res.session_id}${custQuery}`);
         } else {
           toast.error('Could not prepare execution session.');
         }
@@ -221,13 +263,15 @@ export default function ServiceExecutionListPage() {
           </div>
           <div>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold uppercase tracking-wider">
-              Clinical Execution Workspace
+              {isSuperAdmin ? 'Clinic Execution Oversight (Read-Only)' : 'Clinical Execution Workspace'}
             </span>
             <h1 className="text-xl sm:text-2xl font-bold font-display text-slate-900 tracking-tight mt-1">
               Service Execution
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Select a patient/client to view all attached services and execute each service individually with Staff Commission, Rating, Feedback &amp; Digital Signature.
+              {isSuperAdmin
+                ? 'Select a clinic and patient/client to view all attached services and recorded executions (read-only).'
+                : 'Select a patient/client to view all attached services and execute each service individually with Staff Commission, Rating, Feedback & Digital Signature.'}
             </p>
           </div>
         </div>
@@ -253,9 +297,13 @@ export default function ServiceExecutionListPage() {
               <User className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-slate-900">1. Select Client / Patient</h2>
+              <h2 className="text-sm font-bold text-slate-900">
+                {isSuperAdmin ? '1. Select Clinic & Client / Patient' : '1. Select Client / Patient'}
+              </h2>
               <p className="text-[11px] text-slate-500">
-                Search by name, phone, or email and select a patient to load all their services.
+                {isSuperAdmin
+                  ? 'Filter by clinic branch, search by name, phone, or email, and select a patient to inspect service executions.'
+                  : 'Search by name, phone, or email and select a patient to load all their services.'}
               </p>
             </div>
           </div>
@@ -265,7 +313,27 @@ export default function ServiceExecutionListPage() {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-end">
-          <div className="lg:col-span-5 relative">
+          {isSuperAdmin && (
+            <div className="lg:col-span-4">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1.5">
+                Select Clinic / Branch
+              </label>
+              <select
+                value={selectedClinicId}
+                onChange={(e) => handleSelectClinic(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-xs font-semibold bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 cursor-pointer"
+              >
+                <option value="">All Clinics ({clinics.length})</option>
+                {clinics.map((cl) => (
+                  <option key={cl.id} value={cl.id}>
+                    {cl.name} {cl.clinic_code ? `(${cl.clinic_code})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div className={`${isSuperAdmin ? 'lg:col-span-4' : 'lg:col-span-5'} relative`}>
             <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1.5">
               Quick Filter Patient
             </label>
@@ -279,7 +347,7 @@ export default function ServiceExecutionListPage() {
             />
           </div>
 
-          <div className="lg:col-span-7">
+          <div className={isSuperAdmin ? 'lg:col-span-4' : 'lg:col-span-7'}>
             <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1.5">
               Select Client / Patient *
             </label>
@@ -404,7 +472,9 @@ export default function ServiceExecutionListPage() {
                   2. Services Attached to {selectedCustomer?.name || 'Patient'}
                 </h2>
                 <p className="text-[11px] text-slate-500">
-                  Click &ldquo;Execute Service&rdquo; on any row to open its separate execution page.
+                  {isSuperAdmin
+                    ? 'Click "View Executions" on any scheduled service to inspect its recorded executions.'
+                    : 'Click "Execute Service" on any row to open its separate execution page.'}
                 </p>
               </div>
             </div>
@@ -644,17 +714,35 @@ export default function ServiceExecutionListPage() {
                         </td>
 
                         <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                          {(row.session_id || canExecute) && (
-                            <button
-                              type="button"
-                              disabled={Boolean(preparingId)}
-                              onClick={() => handleExecuteRow(row)}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[11px] font-bold transition-all cursor-pointer shadow-2xs bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white disabled:opacity-60"
-                            >
-                              <PlayCircle className="w-3.5 h-3.5" />
-                              <span>{isPreparing ? 'Opening...' : 'Execute Service'}</span>
-                              <ArrowRight className="w-3.5 h-3.5" />
-                            </button>
+                          {isSuperAdmin ? (
+                            row.session_id ? (
+                              <button
+                                type="button"
+                                onClick={() => handleExecuteRow(row)}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[11px] font-bold transition-all cursor-pointer shadow-2xs bg-indigo-600 hover:bg-indigo-700 text-white"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>View Executions</span>
+                                <ArrowRight className="w-3.5 h-3.5" />
+                              </button>
+                            ) : (
+                              <span className="inline-flex items-center px-3 py-1.5 rounded-xl text-[11px] font-semibold bg-slate-100 text-slate-500 border border-slate-200">
+                                No Executions
+                              </span>
+                            )
+                          ) : (
+                            (row.session_id || canExecute) && (
+                              <button
+                                type="button"
+                                disabled={Boolean(preparingId)}
+                                onClick={() => handleExecuteRow(row)}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[11px] font-bold transition-all cursor-pointer shadow-2xs bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white disabled:opacity-60"
+                              >
+                                <PlayCircle className="w-3.5 h-3.5" />
+                                <span>{isPreparing ? 'Opening...' : 'Execute Service'}</span>
+                                <ArrowRight className="w-3.5 h-3.5" />
+                              </button>
+                            )
                           )}
                         </td>
                       </tr>

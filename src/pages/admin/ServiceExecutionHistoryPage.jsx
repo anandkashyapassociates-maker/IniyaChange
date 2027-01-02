@@ -46,15 +46,18 @@ const formatTime12h = (timeStr) => {
   return `${String(h).padStart(2, '0')}:${min} ${ampm}`;
 };
 
-export default function ServiceExecutionHistoryPage() {
+export default function ServiceExecutionHistoryPage({ role = 'admin' }) {
   const { sessionId } = useParams();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const toast = useToast();
   const { hasPermission } = useAdminAuth();
 
-  const canExecute = hasPermission('service_execution.execute');
+  const isSuperAdmin = role === 'superadmin';
+  const baseRoute = isSuperAdmin ? '/superadmin/service-execution' : '/admin/service-execution';
+  const canExecute = !isSuperAdmin && hasPermission('service_execution.execute');
   const queryCustomerId = searchParams.get('customer_id') || '';
+  const queryClinicId = isSuperAdmin ? searchParams.get('clinic_id') || '' : '';
 
   const [sessionData, setSessionData] = useState(null);
   const [appointmentData, setAppointmentData] = useState(null);
@@ -72,7 +75,7 @@ export default function ServiceExecutionHistoryPage() {
   const fetchExecutions = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await serviceExecutionService.getSessionExecutions(sessionId);
+      const res = await serviceExecutionService.getSessionExecutions(sessionId, role);
       setSessionData(res?.session || null);
       setAppointmentData(res?.appointment || res?.session?.master_appointment || null);
       setExecutions(Array.isArray(res?.executions) ? res.executions : []);
@@ -100,10 +103,12 @@ export default function ServiceExecutionHistoryPage() {
   const master = appointmentData || sessionData?.master_appointment || {};
   const customer = master.customer || {};
   const resolvedCustomerId = customer.id || master.customer_id || queryCustomerId;
-  const backUrl = resolvedCustomerId
-    ? `/admin/service-execution?customer_id=${resolvedCustomerId}`
-    : '/admin/service-execution';
-  const customerQuery = resolvedCustomerId ? `?customer_id=${resolvedCustomerId}` : '';
+  const backSearch = new URLSearchParams();
+  if (queryClinicId) backSearch.set('clinic_id', queryClinicId);
+  if (resolvedCustomerId) backSearch.set('customer_id', resolvedCustomerId);
+  const queryStr = backSearch.toString();
+  const customerQuery = queryStr ? `?${queryStr}` : '';
+  const backUrl = `${baseRoute}${customerQuery}`;
 
   const serviceName =
     sessionData?.service?.name || sessionData?.treatment_details || 'Clinical Service';
@@ -170,7 +175,7 @@ export default function ServiceExecutionHistoryPage() {
             <button
               type="button"
               onClick={() =>
-                navigate(`/admin/service-execution/session/${sessionId}/execution/new${customerQuery}`)
+                navigate(`${baseRoute}/session/${sessionId}/execution/new${customerQuery}`)
               }
               className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 rounded-xl shadow-md shadow-emerald-500/20 transition-all cursor-pointer"
             >
@@ -294,13 +299,15 @@ export default function ServiceExecutionHistoryPage() {
                     <ClipboardCheck className="w-10 h-10 mx-auto text-slate-300" />
                     <p className="text-sm font-bold text-slate-700">No executions recorded for this service yet</p>
                     <p className="text-xs text-slate-400">
-                      Click &ldquo;New Execution&rdquo; at the top right to start the first execution.
+                      {isSuperAdmin
+                        ? 'Executions are created from the Clinic Admin panel.'
+                        : 'Click "New Execution" at the top right to start the first execution.'}
                     </p>
                     {canExecute && sessionData && (
                       <button
                         type="button"
                         onClick={() =>
-                          navigate(`/admin/service-execution/session/${sessionId}/execution/new${customerQuery}`)
+                          navigate(`${baseRoute}/session/${sessionId}/execution/new${customerQuery}`)
                         }
                         className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
                       >
@@ -476,7 +483,7 @@ export default function ServiceExecutionHistoryPage() {
                           type="button"
                           onClick={() =>
                             navigate(
-                              `/admin/service-execution/session/${sessionId}/execution/${exec.id}${customerQuery}`
+                              `${baseRoute}/session/${sessionId}/execution/${exec.id}${customerQuery}`
                             )
                           }
                           className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 text-[11px] font-bold transition-all cursor-pointer"
