@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\Admin\ActivityLogController;
 use App\Http\Controllers\Api\Admin\AdminAuthController;
 use App\Http\Controllers\Api\Admin\AdminDashboardController;
 use App\Http\Controllers\Api\Admin\AdminProfileController;
@@ -267,6 +268,14 @@ Route::prefix('superadmin')
         Route::get('/reports/tax', [SalesAndTaxReportController::class, 'taxReport']);
         Route::get('/reports/refunds', [RefundController::class, 'index']);
         Route::get('/reports/refunds/{id}', [RefundController::class, 'show']);
+
+        // System Audit & Activity Logs (Multi-Admin, Staff & SuperAdmin + Daily Log File + Retention)
+        Route::prefix('activity-logs')->group(function () {
+            Route::get('/', [ActivityLogController::class, 'index']);
+            Route::post('/retention', [ActivityLogController::class, 'updateRetention']);
+            Route::post('/cleanup', [ActivityLogController::class, 'cleanup']);
+            Route::get('/files/{filename}/download', [ActivityLogController::class, 'downloadFile']);
+        });
 
         // Client Management / Patient Directory (SuperAdmin Oversight)
         Route::get('/customers/stats', [CustomerManagementController::class, 'stats']);
@@ -689,5 +698,11 @@ Route::prefix('admin')
             Route::get('/vendor-options', [PayoutController::class, 'vendorOptions']);
             Route::get('/sales-options', [PayoutController::class, 'salesOptions']);
             Route::get('/{id}', [PayoutController::class, 'show']);
+        });
+
+        // Branch Audit & Activity Logs (Clinic Admin Only)
+        Route::prefix('activity-logs')->middleware('auth.admin_only')->group(function () {
+            Route::get('/', [ActivityLogController::class, 'index']);
+            Route::get('/files/{filename}/download', [ActivityLogController::class, 'downloadFile']);
         });
     });

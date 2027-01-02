@@ -40,6 +40,7 @@ import {
   ClipboardCheck,
   RotateCcw,
   Award,
+  Activity,
 } from 'lucide-react';
 
 import { getImageUrl } from '../utils/imageUrl';
@@ -583,6 +584,12 @@ export default function Sidebar({
       to: '/admin/reports/staff-biz-volume',
       label: 'Staff Reports',
       icon: Wallet,
+    },
+    !isStaff && {
+      to: '/admin/activity-logs',
+      label: 'Activity Logs',
+      icon: Activity,
+      end: true,
     },
   ].filter(Boolean);
 

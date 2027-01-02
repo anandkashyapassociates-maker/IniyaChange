@@ -11,6 +11,10 @@ class SystemSetting extends Model
 
     public const DEFAULT_SERVICE_GST = 18.0;
 
+    public const KEY_ACTIVITY_LOG_RETENTION_DAYS = 'activity_log_retention_days';
+
+    public const DEFAULT_ACTIVITY_LOG_RETENTION_DAYS = 90;
+
     protected $table = 'system_settings';
 
     protected $fillable = [
@@ -49,5 +53,15 @@ class SystemSetting extends Model
         }
 
         return round(max(0.0, min(100.0, (float) $raw)), 2);
+    }
+
+    public static function getActivityLogRetentionDays(): int
+    {
+        $raw = static::getValue(self::KEY_ACTIVITY_LOG_RETENTION_DAYS, self::DEFAULT_ACTIVITY_LOG_RETENTION_DAYS);
+        if ($raw === null || $raw === '' || ! is_numeric($raw)) {
+            return self::DEFAULT_ACTIVITY_LOG_RETENTION_DAYS;
+        }
+
+        return max(0, min(3650, (int) $raw));
     }
 }
