@@ -8,6 +8,7 @@ use App\Models\MasterAppointment;
 use App\Models\OpenBooking;
 use App\Models\ProductSale;
 use App\Models\Staff;
+use App\Support\StaffScope;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,6 +32,7 @@ class SalesAndTaxReportController extends Controller
         }
 
         $clinicId = $this->resolveClinicScope($user, $request->input('clinic_id'));
+        $staffScopeId = StaffScope::staffIdFor($user);
         $preset = $request->input('preset', 'today');
         $fromDate = $request->input('from_date');
         $toDate = $request->input('to_date');
@@ -42,7 +44,7 @@ class SalesAndTaxReportController extends Controller
         $todayStr = Carbon::today()->toDateString();
 
         // Always compute Today's Sales KPI card independently of the active period filter
-        $todayStats = $this->computeTodaySalesSnapshot($clinicId, $todayStr);
+        $todayStats = $this->computeTodaySalesSnapshot($clinicId, $todayStr, $staffScopeId);
 
         // Build unified filtered rows from MasterAppointment (Package / Counselling) & ProductSale (Retail)
         $allRecords = collect();
@@ -52,17 +54,17 @@ class SalesAndTaxReportController extends Controller
         $includeRetail = in_array($saleType, ['all', 'retail'], true);
 
         if ($includePackages) {
-            $aptRows = $this->fetchAppointmentSalesRows($clinicId, $rangeStart, $rangeEnd, $saleType);
+            $aptRows = $this->fetchAppointmentSalesRows($clinicId, $rangeStart, $rangeEnd, $saleType, $staffScopeId);
             $allRecords = $allRecords->concat($aptRows);
         }
 
         if ($includeOpenBookings) {
-            $obRows = $this->fetchOpenBookingSalesRows($clinicId, $rangeStart, $rangeEnd);
+            $obRows = $this->fetchOpenBookingSalesRows($clinicId, $rangeStart, $rangeEnd, $staffScopeId);
             $allRecords = $allRecords->concat($obRows);
         }
 
         if ($includeRetail) {
-            $retailRows = $this->fetchRetailSalesRows($clinicId, $rangeStart, $rangeEnd);
+            $retailRows = $this->fetchRetailSalesRows($clinicId, $rangeStart, $rangeEnd, $staffScopeId);
             $allRecords = $allRecords->concat($retailRows);
         }
 
@@ -163,6 +165,7 @@ class SalesAndTaxReportController extends Controller
         }
 
         $clinicId = $this->resolveClinicScope($user, $request->input('clinic_id'));
+        $staffScopeId = StaffScope::staffIdFor($user);
         $preset = $request->input('preset', 'this_month');
         $fromDate = $request->input('from_date');
         $toDate = $request->input('to_date');
@@ -176,13 +179,13 @@ class SalesAndTaxReportController extends Controller
 
         if (in_array($saleType, ['all', 'package', 'counselling'], true)) {
             $allRecords = $allRecords->concat(
-                $this->fetchAppointmentSalesRows($clinicId, $rangeStart, $rangeEnd, $saleType)
+                $this->fetchAppointmentSalesRows($clinicId, $rangeStart, $rangeEnd, $saleType, $staffScopeId)
             );
         }
 
         if (in_array($saleType, ['all', 'retail'], true)) {
             $allRecords = $allRecords->concat(
-                $this->fetchRetailSalesRows($clinicId, $rangeStart, $rangeEnd)
+                $this->fetchRetailSalesRows($clinicId, $rangeStart, $rangeEnd, $staffScopeId)
             );
         }
 
@@ -303,20 +306,27 @@ class SalesAndTaxReportController extends Controller
     /**
      * Compute Today's live Sales & Collections metrics across Packages, Counselling, and Retail.
      */
-    protected function computeTodaySalesSnapshot(?int $clinicId, string $todayStr): array
+    protected function computeTodaySalesSnapshot(?int $clinicId, string $todayStr, ?int $staffScopeId = null): array
     {
-        $aptRows = $this->fetchAppointmentSalesRows($clinicId, $todayStr, $todayStr, 'all');
-        $obRows = $this->fetchOpenBookingSalesRows($clinicId, $todayStr, $todayStr);
-        $retailRows = $this->fetchRetailSalesRows($clinicId, $todayStr, $todayStr);
+        $aptRows = $this->fetchAppointmentSalesRows($clinicId, $todayStr, $todayStr, 'all', $staffScopeId);
+        $obRows = $this->fetchOpenBookingSalesRows($clinicId, $todayStr, $todayStr, $staffScopeId);
+        $retailRows = $this->fetchRetailSalesRows($clinicId, $todayStr, $todayStr, $staffScopeId);
 
         $pkgRows = $aptRows->where('sale_type', 'package');
         $cnsRows = $aptRows->where('sale_type', 'counselling');
+
+        $allowedMasterIds = $staffScopeId ? StaffScope::matchingMasterAppointmentIds($staffScopeId, $clinicId) : null;
+        $allowedSessionIds = $staffScopeId ? StaffScope::matchingSessionIds($staffScopeId, $clinicId) : null;
+        $allowedSaleIds = $staffScopeId ? StaffScope::matchingProductSaleIds($staffScopeId, $clinicId) : null;
 
         // Also compute cash/installments received today (regardless of booking date)
         $aptPaidToday = DB::table('appointment_payments as ap');
         if ($clinicId) {
             $aptPaidToday->join('master_appointments as ma', 'ma.id', '=', 'ap.master_appointment_id')
                 ->where('ma.clinic_id', $clinicId);
+        }
+        if ($allowedMasterIds !== null) {
+            $aptPaidToday->whereIn('ap.master_appointment_id', ! empty($allowedMasterIds) ? $allowedMasterIds : [0]);
         }
         $aptCashToday = (float) $aptPaidToday->whereDate('ap.payment_date', $todayStr)->sum('ap.amount');
 
@@ -332,6 +342,9 @@ class SalesAndTaxReportController extends Controller
             $legacySesToday->join('master_appointments as ma', 'ma.id', '=', 's.master_appointment_id')
                 ->where('ma.clinic_id', $clinicId);
         }
+        if ($allowedSessionIds !== null) {
+            $legacySesToday->whereIn('s.id', ! empty($allowedSessionIds) ? $allowedSessionIds : [0]);
+        }
         $legacySesCashToday = (float) $legacySesToday->where(function ($q) use ($todayStr) {
             $q->whereDate('s.payment_date', $todayStr)
                 ->orWhere(fn ($sq) => $sq->whereNull('s.payment_date')->whereDate('s.updated_at', $todayStr));
@@ -342,6 +355,9 @@ class SalesAndTaxReportController extends Controller
             ->whereNull('ps.deleted_at');
         if ($clinicId) {
             $retPaidToday->where('ps.clinic_id', $clinicId);
+        }
+        if ($allowedSaleIds !== null) {
+            $retPaidToday->whereIn('ps.id', ! empty($allowedSaleIds) ? $allowedSaleIds : [0]);
         }
         $retCashToday = (float) $retPaidToday->whereDate('psp.payment_date', $todayStr)->sum('psp.amount');
 
@@ -356,6 +372,9 @@ class SalesAndTaxReportController extends Controller
             });
         if ($clinicId) {
             $legacyRetToday->where('ps.clinic_id', $clinicId);
+        }
+        if ($allowedSaleIds !== null) {
+            $legacyRetToday->whereIn('ps.id', ! empty($allowedSaleIds) ? $allowedSaleIds : [0]);
         }
         $legacyRetCashToday = (float) $legacyRetToday->whereDate('ps.sale_date', $todayStr)->sum('ps.paid_amount');
 
@@ -383,7 +402,7 @@ class SalesAndTaxReportController extends Controller
     /**
      * Fetch normalized Active Open Booking rows for Sales Report only (never Tax Report or refunded).
      */
-    protected function fetchOpenBookingSalesRows(?int $clinicId, ?string $rangeStart, ?string $rangeEnd)
+    protected function fetchOpenBookingSalesRows(?int $clinicId, ?string $rangeStart, ?string $rangeEnd, ?int $staffScopeId = null)
     {
         $query = OpenBooking::with([
             'clinic:id,clinic_code,name,branch_name',
@@ -392,6 +411,10 @@ class SalesAndTaxReportController extends Controller
 
         if ($clinicId) {
             $query->where('clinic_id', $clinicId);
+        }
+        if ($staffScopeId) {
+            $allowedObIds = StaffScope::matchingOpenBookingIds($staffScopeId, $clinicId);
+            $query->whereIn('open_bookings.id', ! empty($allowedObIds) ? $allowedObIds : [0]);
         }
 
         if ($rangeStart) {
@@ -459,7 +482,7 @@ class SalesAndTaxReportController extends Controller
     /**
      * Fetch normalized Package & Counselling sales rows from MasterAppointment.
      */
-    protected function fetchAppointmentSalesRows(?int $clinicId, ?string $rangeStart, ?string $rangeEnd, string $saleTypeFilter = 'all')
+    protected function fetchAppointmentSalesRows(?int $clinicId, ?string $rangeStart, ?string $rangeEnd, string $saleTypeFilter = 'all', ?int $staffScopeId = null)
     {
         $query = MasterAppointment::with([
             'clinic:id,clinic_code,name,branch_name',
@@ -471,6 +494,10 @@ class SalesAndTaxReportController extends Controller
 
         if ($clinicId) {
             $query->where('clinic_id', $clinicId);
+        }
+        if ($staffScopeId) {
+            $allowedMasterIds = StaffScope::matchingMasterAppointmentIds($staffScopeId, $clinicId);
+            $query->whereIn('master_appointments.id', ! empty($allowedMasterIds) ? $allowedMasterIds : [0]);
         }
 
         if ($saleTypeFilter === 'package') {
@@ -575,7 +602,7 @@ class SalesAndTaxReportController extends Controller
     /**
      * Fetch normalized Retail Product Sales rows from ProductSale.
      */
-    protected function fetchRetailSalesRows(?int $clinicId, ?string $rangeStart, ?string $rangeEnd)
+    protected function fetchRetailSalesRows(?int $clinicId, ?string $rangeStart, ?string $rangeEnd, ?int $staffScopeId = null)
     {
         $query = ProductSale::with([
             'clinic:id,clinic_code,name,branch_name',
@@ -586,6 +613,10 @@ class SalesAndTaxReportController extends Controller
 
         if ($clinicId) {
             $query->where('clinic_id', $clinicId);
+        }
+        if ($staffScopeId) {
+            $allowedSaleIds = StaffScope::matchingProductSaleIds($staffScopeId, $clinicId);
+            $query->whereIn('product_sales.id', ! empty($allowedSaleIds) ? $allowedSaleIds : [0]);
         }
 
         if ($rangeStart) {

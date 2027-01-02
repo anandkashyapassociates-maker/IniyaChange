@@ -14,6 +14,7 @@ use App\Models\ProductSale;
 use App\Models\ProductSalePayment;
 use App\Models\Service;
 use App\Models\Staff;
+use App\Support\StaffScope;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -195,7 +196,8 @@ class AdminDashboardController extends Controller
         ?int $clinicId,
         string $todayStr,
         ?string $startDate = null,
-        ?string $endDate = null
+        ?string $endDate = null,
+        ?int $staffId = null
     ): array {
         $modes = [
             'cash' => 0.0,
@@ -209,11 +211,19 @@ class AdminDashboardController extends Controller
         $appointmentDiscount = 0.0;
         $byDate = [];
 
+        $allowedMasterIds = $staffId ? StaffScope::matchingMasterAppointmentIds($staffId, $clinicId) : null;
+        $allowedSessionIds = $staffId ? StaffScope::matchingSessionIds($staffId, $clinicId) : null;
+        $allowedSaleIds = $staffId ? StaffScope::matchingProductSaleIds($staffId, $clinicId) : null;
+        $allowedRefundIds = $staffId ? StaffScope::matchingRefundIds($staffId, $clinicId) : null;
+
         // 1. AppointmentPayment rows (authoritative installment records for Appointments & Counselling)
         $aptPayQuery = DB::table('appointment_payments as ap');
         if ($clinicId) {
             $aptPayQuery->join('master_appointments as ma', 'ma.id', '=', 'ap.master_appointment_id')
                 ->where('ma.clinic_id', $clinicId);
+        }
+        if ($allowedMasterIds !== null) {
+            $aptPayQuery->whereIn('ap.master_appointment_id', ! empty($allowedMasterIds) ? $allowedMasterIds : [0]);
         }
         if ($startDate && $endDate) {
             $aptPayQuery->whereBetween('ap.payment_date', [$startDate, $endDate]);
@@ -249,6 +259,9 @@ class AdminDashboardController extends Controller
             $legacySessionQuery->join('master_appointments as ma', 'ma.id', '=', 's.master_appointment_id')
                 ->where('ma.clinic_id', $clinicId);
         }
+        if ($allowedSessionIds !== null) {
+            $legacySessionQuery->whereIn('s.id', ! empty($allowedSessionIds) ? $allowedSessionIds : [0]);
+        }
         if ($startDate && $endDate) {
             $legacySessionQuery->where(function ($q) use ($startDate, $endDate) {
                 $q->whereBetween('s.payment_date', [$startDate, $endDate])
@@ -283,6 +296,9 @@ class AdminDashboardController extends Controller
         if ($clinicId) {
             $prodPayQuery->where('ps.clinic_id', $clinicId);
         }
+        if ($allowedSaleIds !== null) {
+            $prodPayQuery->whereIn('ps.id', ! empty($allowedSaleIds) ? $allowedSaleIds : [0]);
+        }
         if ($startDate && $endDate) {
             $prodPayQuery->whereBetween('psp.payment_date', [$startDate, $endDate]);
         }
@@ -316,6 +332,9 @@ class AdminDashboardController extends Controller
         if ($clinicId) {
             $legacyProdQuery->where('ps.clinic_id', $clinicId);
         }
+        if ($allowedSaleIds !== null) {
+            $legacyProdQuery->whereIn('ps.id', ! empty($allowedSaleIds) ? $allowedSaleIds : [0]);
+        }
         if ($startDate && $endDate) {
             $legacyProdQuery->whereBetween('ps.sale_date', [$startDate, $endDate]);
         }
@@ -340,6 +359,9 @@ class AdminDashboardController extends Controller
         $refundQuery = DB::table('refunds');
         if ($clinicId) {
             $refundQuery->where('clinic_id', $clinicId);
+        }
+        if ($allowedRefundIds !== null) {
+            $refundQuery->whereIn('id', ! empty($allowedRefundIds) ? $allowedRefundIds : [0]);
         }
         if ($startDate && $endDate) {
             $refundQuery->whereBetween('refund_date', [$startDate, $endDate]);
@@ -544,9 +566,19 @@ class AdminDashboardController extends Controller
         $totalCustomers = $canPatients ? Customer::count() : 0;
         $newCustomersThisMonth = $canPatients ? Customer::whereDate('created_at', '>=', $startOfMonth)->count() : 0;
 
+        $staffMasterIds = ($isStaffUser && $adminId)
+            ? StaffScope::matchingMasterAppointmentIds((int) $adminId, $clinicId ? (int) $clinicId : null)
+            : null;
+        $staffSaleIds = ($isStaffUser && $adminId)
+            ? StaffScope::matchingProductSaleIds((int) $adminId, $clinicId ? (int) $clinicId : null)
+            : null;
+
         $masterQuery = MasterAppointment::query();
         if ($clinicId) {
             $masterQuery->where('clinic_id', $clinicId);
+        }
+        if ($staffMasterIds !== null) {
+            $masterQuery->whereIn('master_appointments.id', ! empty($staffMasterIds) ? $staffMasterIds : [0]);
         }
 
         $totalMasterAppointments = ($canPackages || $canCounselling) ? (clone $masterQuery)->count() : 0;
@@ -867,6 +899,9 @@ class AdminDashboardController extends Controller
             if ($clinicId) {
                 $masterRowsQuery->where('ma.clinic_id', $clinicId);
             }
+            if ($staffMasterIds !== null) {
+                $masterRowsQuery->whereIn('ma.id', ! empty($staffMasterIds) ? $staffMasterIds : [0]);
+            }
 
             foreach ($masterRowsQuery->get([
                 'ma.booking_type',
@@ -929,6 +964,9 @@ class AdminDashboardController extends Controller
             if ($clinicId) {
                 $saleRowsQuery->where('ps.clinic_id', $clinicId);
             }
+            if ($staffSaleIds !== null) {
+                $saleRowsQuery->whereIn('ps.id', ! empty($staffSaleIds) ? $staffSaleIds : [0]);
+            }
 
             foreach ($saleRowsQuery->get(['ps.sale_date', 'ps.total_amount', 'ps.paid_amount', 'psp.psp_sum', 'psp.psp_cnt']) as $sale) {
                 $saleTotal = (float) ($sale->total_amount ?? 0);
@@ -956,7 +994,13 @@ class AdminDashboardController extends Controller
         if (! $isStaffUser || $canClinicSales) {
             $clinicTodayRevenue = round($todayAppointmentBooked + $todayRetailSales, 2);
             $clinicTotalRevenue = round($totalAppointmentBooked + $totalRetailSales, 2);
-            $collections = $this->computeClinicCollections($clinicId, $todayStr);
+            $collections = $this->computeClinicCollections(
+                $clinicId,
+                $todayStr,
+                null,
+                null,
+                ($isStaffUser && $adminId) ? (int) $adminId : null
+            );
             $clinicPatientPaid = $collections['total'];
             $clinicTodayPatientPaid = $collections['today'];
             $clinicPaymentModes = $collections['modes'];
@@ -980,54 +1024,10 @@ class AdminDashboardController extends Controller
         }
 
         if ($isStaffUser && $canStaffBiz) {
-            $clinicBizQuery = DB::table('appointment_sessions as s')
-                ->join('master_appointments as ma', 'ma.id', '=', 's.master_appointment_id')
-                ->leftJoin('master_appointment_services as mas', 'mas.id', '=', 's.master_appointment_service_id')
-                ->leftJoin('services as srv', 'srv.id', '=', 's.service_id')
-                ->where('s.status', AppointmentSession::STATUS_COMPLETED);
-            if ($clinicId) {
-                $clinicBizQuery->where('ma.clinic_id', $clinicId);
-            }
-            $clinicBizQuery->where(function ($q) {
-                $q->whereNotNull('s.executed_by_staff_id')
-                    ->orWhereNotNull('s.staff_id')
-                    ->orWhereNotNull('ma.sales_partners');
-            });
-            foreach ($clinicBizQuery->get([
-                's.consultation_fee',
-                's.session_date',
-                's.updated_at',
-                'mas.slots as mas_slots',
-                'mas.service_fee as mas_fee',
-                'mas.per_slot_fee as mas_per_slot',
-                'srv.price as srv_price',
-                'srv.slots as srv_slots',
-                'srv.per_slot_price as srv_per_slot',
-            ]) as $cs) {
-                $slotVol = 0.0;
-                if ($cs->consultation_fee !== null && (float) $cs->consultation_fee > 0) {
-                    $slotVol = round((float) $cs->consultation_fee, 2);
-                } elseif ($cs->mas_per_slot !== null && (float) $cs->mas_per_slot > 0) {
-                    $slotVol = round((float) $cs->mas_per_slot, 2);
-                } elseif ((float) ($cs->mas_fee ?? 0) > 0) {
-                    $slotVol = round((float) $cs->mas_fee / max(1, (int) ($cs->mas_slots ?? 1)), 2);
-                } elseif ($cs->srv_per_slot !== null && (float) $cs->srv_per_slot > 0) {
-                    $slotVol = round((float) $cs->srv_per_slot, 2);
-                } elseif ((float) ($cs->srv_price ?? 0) > 0) {
-                    $slotVol = round((float) $cs->srv_price / max(1, (int) ($cs->srv_slots ?? 1)), 2);
-                }
-                $perSlot = $cs->mas_per_slot !== null ? (float) $cs->mas_per_slot : ($cs->srv_per_slot !== null ? (float) $cs->srv_per_slot : 0.0);
-                $slotsInSession = ($perSlot > 0 && (float) ($cs->consultation_fee ?? 0) > $perSlot)
-                    ? max(1, (int) round((float) $cs->consultation_fee / $perSlot))
-                    : 1;
-                $clinicStaffBusinessVolume += $slotVol;
-                $clinicCompletedStaffSlotsCount += $slotsInSession;
-                if ($this->extractDateKey($cs->session_date ?: $cs->updated_at) === $todayStr) {
-                    $clinicTodayStaffBusinessVolume += $slotVol;
-                }
-            }
-            $clinicStaffBusinessVolume = round($clinicStaffBusinessVolume, 2);
-            $clinicTodayStaffBusinessVolume = round($clinicTodayStaffBusinessVolume, 2);
+            // Staff member strictly sees their OWN staff business volume & completed slots (never colleagues' clinic totals)
+            $clinicStaffBusinessVolume = $totalStaffBusinessVolume;
+            $clinicTodayStaffBusinessVolume = $todayStaffBusinessVolume;
+            $clinicCompletedStaffSlotsCount = $completedStaffSlotsCount;
         }
 
         if (! $isStaffUser) {
@@ -1063,26 +1063,11 @@ class AdminDashboardController extends Controller
             $pendingStaffCommission = max(0.0, round($totalStaffCommission - $clearedStaffCommission, 2));
         }
 
-        // Clinic-wide appointment details counts when Staff has appointment-list permission
+        // Staff member strictly sees their OWN session counts & schedule on Dashboard
         $clinicTotalSessions = $totalSessions;
         $clinicTodaySessions = $todaySessionsCount;
         $clinicFutureUpcomingSessions = $futureUpcomingSessionsCount;
         $clinicCompletedSessions = $completedSessions;
-        if ($isStaffUser && $canAppointmentsList) {
-            $clinicSessionsBase = AppointmentSession::whereHas('masterAppointment', function ($mq) use ($clinicId) {
-                if ($clinicId) {
-                    $mq->where('clinic_id', $clinicId);
-                }
-            });
-            $clinicTotalSessions = (clone $clinicSessionsBase)->count();
-            $clinicTodaySessions = (clone $clinicSessionsBase)->whereDate('session_date', $todayStr)
-                ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
-                ->count();
-            $clinicFutureUpcomingSessions = (clone $clinicSessionsBase)->whereDate('session_date', '>', $todayStr)
-                ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
-                ->count();
-            $clinicCompletedSessions = (clone $clinicSessionsBase)->where('status', AppointmentSession::STATUS_COMPLETED)->count();
-        }
 
         // 3. Inventory Metrics: Strictly separated between Consumable Products & Selling Products
         $lowStockCount = 0;
@@ -1139,10 +1124,26 @@ class AdminDashboardController extends Controller
         }
         $totalSellingProducts = $sellingProductsQuery->count();
 
-        // 4. Clinical Staff & Doctors on Duty Today (Shown for Admin or Staff with clinic_management.staff.view)
-        if ($isStaffUser && ! $canClinicStaff) {
+        // 4. Clinical Staff & Doctors on Duty Today (Staff strictly sees own profile only)
+        if ($isStaffUser) {
             $activeStaffCount = 1;
             $doctorsOnDuty = collect();
+            if ($canClinicStaff && $adminId) {
+                $doctorsOnDuty = Staff::where('id', $adminId)
+                    ->withCount(['appointmentSessions as today_sessions_count' => function ($q) use ($todayStr) {
+                        $q->whereDate('session_date', $todayStr)
+                            ->where('status', '!=', AppointmentSession::STATUS_CANCELLED);
+                    }])
+                    ->get(['id', 'staff_code', 'name', 'department', 'designation', 'mobile', 'clinic_id']);
+                $dutyRatings = Staff::computeRatingsMap([(int) $adminId]);
+                $doctorsOnDuty->transform(function ($doc) use ($dutyRatings) {
+                    $r = $dutyRatings[(int) $doc->id] ?? ['avg_rating' => 0.0, 'rating_count' => 0];
+                    $doc->setAttribute('avg_rating', $r['avg_rating']);
+                    $doc->setAttribute('rating_count', $r['rating_count']);
+
+                    return $doc;
+                });
+            }
         } else {
             $staffQuery = Staff::where('status', 'active');
             if ($clinicId) {
@@ -1269,35 +1270,7 @@ class AdminDashboardController extends Controller
 
         $scheduleSessions = $this->mapScheduleSessions($mergedSchedule, $isStaffUser ? $adminId : null, $todayStr);
 
-        $clinicScheduleSessions = collect();
-        if ($isStaffUser && $canAppointmentsList) {
-            $clinicScheduleBase = AppointmentSession::with([
-                'masterAppointment:id,appointment_number,booking_type,customer_id,appointment_fees',
-                'masterAppointment.customer:id,name,mobile,email,gender,age',
-                'masterAppointment.payments:id,master_appointment_id,amount,service_discount,product_discount,payment_mode,sales_partner_commissions',
-                'masterAppointment.sessions:id,master_appointment_id,payment_amount',
-                'staff:id,staff_code,name,department',
-                'service:id,name,price,slots,per_slot_price',
-                'packageService:id,slots,service_fee,per_slot_fee',
-            ])
-                ->where('status', '!=', AppointmentSession::STATUS_CANCELLED)
-                ->whereHas('masterAppointment', function ($mq) use ($clinicId) {
-                    if ($clinicId) {
-                        $mq->where('clinic_id', $clinicId);
-                    }
-                });
-            $cPrimary = $applyScheduleOrder(clone $clinicScheduleBase)->take(8)->get();
-            $cInProg = $applyScheduleOrder((clone $clinicScheduleBase)->where('status', AppointmentSession::STATUS_IN_PROGRESS))->take(8)->get();
-            $cPending = $applyScheduleOrder((clone $clinicScheduleBase)->where('status', AppointmentSession::STATUS_PENDING))->take(8)->get();
-            $cCompleted = (clone $clinicScheduleBase)
-                ->where('status', AppointmentSession::STATUS_COMPLETED)
-                ->orderByDesc('session_date')
-                ->orderByDesc('id')
-                ->take(8)
-                ->get();
-            $cMerged = $cPrimary->concat($cInProg)->concat($cPending)->concat($cCompleted)->unique('id')->values();
-            $clinicScheduleSessions = $this->mapScheduleSessions($cMerged, null, $todayStr);
-        }
+        $clinicScheduleSessions = $isStaffUser ? $scheduleSessions : collect();
 
         // Gate Inventory/Retail counts for Staff who lack those permissions
         if ($isStaffUser && ! $canInventory) {
