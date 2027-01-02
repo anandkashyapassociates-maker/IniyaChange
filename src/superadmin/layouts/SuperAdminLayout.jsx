@@ -88,7 +88,8 @@ export default function SuperAdminLayout() {
 
   const isInReports =
     location.pathname.startsWith('/superadmin/inventory/reports') ||
-    location.pathname.startsWith('/superadmin/reports');
+    location.pathname.startsWith('/superadmin/reports') ||
+    location.pathname.startsWith('/superadmin/service-execution');
 
   const isInInventory = location.pathname.startsWith('/superadmin/inventory') && !isInReports;
 
@@ -98,11 +99,8 @@ export default function SuperAdminLayout() {
     location.pathname.startsWith('/superadmin/services') ||
     location.pathname.startsWith('/superadmin/service-details');
 
-  const isInServiceExecution = location.pathname.startsWith('/superadmin/service-execution');
-
   // Initialize only the currently active section as open on page load / reload
   const [servicesMenuOpen, setServicesMenuOpen] = useState(isInServices);
-  const [serviceExecutionMenuOpen, setServiceExecutionMenuOpen] = useState(isInServiceExecution);
   const [clinicMenuOpen, setClinicMenuOpen] = useState(isInClinicManagement);
   const [adminMenuOpen, setAdminMenuOpen] = useState(isInAdminManagement);
   const [staffMenuOpen, setStaffMenuOpen] = useState(isInStaffManagement);
@@ -114,18 +112,7 @@ export default function SuperAdminLayout() {
 
   // When route changes, automatically ensure only the active section is open
   useEffect(() => {
-    if (isInServiceExecution) {
-      setServiceExecutionMenuOpen(true);
-      setClinicMenuOpen(false);
-      setAdminMenuOpen(false);
-      setStaffMenuOpen(false);
-      setVendorMenuOpen(false);
-      setSalesMenuOpen(false);
-      setInventoryMenuOpen(false);
-      setReportsMenuOpen(false);
-      setPayoutMenuOpen(false);
-    } else if (isInAdminManagement) {
-      setServiceExecutionMenuOpen(false);
+    if (isInAdminManagement) {
       setAdminMenuOpen(true);
       setStaffMenuOpen(false);
       setVendorMenuOpen(false);
@@ -142,10 +129,8 @@ export default function SuperAdminLayout() {
       setInventoryMenuOpen(false);
       setReportsMenuOpen(false);
       setPayoutMenuOpen(false);
-      setServiceExecutionMenuOpen(false);
     } else if (isInVendorManagement) {
       setVendorMenuOpen(true);
-      setServiceExecutionMenuOpen(false);
       setClinicMenuOpen(false);
       setAdminMenuOpen(false);
       setStaffMenuOpen(false);
@@ -155,7 +140,6 @@ export default function SuperAdminLayout() {
       setPayoutMenuOpen(false);
     } else if (isInSalesManagement) {
       setSalesMenuOpen(true);
-      setServiceExecutionMenuOpen(false);
       setClinicMenuOpen(false);
       setAdminMenuOpen(false);
       setStaffMenuOpen(false);
@@ -165,7 +149,6 @@ export default function SuperAdminLayout() {
       setPayoutMenuOpen(false);
     } else if (isInReports) {
       setReportsMenuOpen(true);
-      setServiceExecutionMenuOpen(false);
       setClinicMenuOpen(false);
       setAdminMenuOpen(false);
       setStaffMenuOpen(false);
@@ -175,7 +158,6 @@ export default function SuperAdminLayout() {
       setPayoutMenuOpen(false);
     } else if (isInInventory) {
       setInventoryMenuOpen(true);
-      setServiceExecutionMenuOpen(false);
       setClinicMenuOpen(false);
       setReportsMenuOpen(false);
       setAdminMenuOpen(false);
@@ -185,7 +167,6 @@ export default function SuperAdminLayout() {
       setPayoutMenuOpen(false);
     } else if (isInPayouts) {
       setPayoutMenuOpen(true);
-      setServiceExecutionMenuOpen(false);
       setClinicMenuOpen(false);
       setAdminMenuOpen(false);
       setStaffMenuOpen(false);
@@ -194,7 +175,7 @@ export default function SuperAdminLayout() {
       setInventoryMenuOpen(false);
       setReportsMenuOpen(false);
     }
-  }, [location.pathname, isInServiceExecution, isInClinicManagement, isInAdminManagement, isInStaffManagement, isInVendorManagement, isInSalesManagement, isInInventory, isInReports, isInPayouts]);
+  }, [location.pathname, isInClinicManagement, isInAdminManagement, isInStaffManagement, isInVendorManagement, isInSalesManagement, isInInventory, isInReports, isInPayouts]);
 
   const handleLogout = async () => {
     try {
@@ -375,69 +356,6 @@ export default function SuperAdminLayout() {
               </div>
               <span className="truncate group-hover:translate-x-0.5 transition-transform">Client Management</span>
             </NavLink>
-
-            {/* Service Execution Oversight Accordion (Read-Only across all Clinics) */}
-            <div className="pt-2">
-              <button
-                type="button"
-                onClick={() => setServiceExecutionMenuOpen(!serviceExecutionMenuOpen)}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold tracking-normal transition-all cursor-pointer group text-left ${
-                  isInServiceExecution
-                    ? 'text-emerald-400 bg-slate-900/90'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/60'
-                }`}
-              >
-                <div className="flex items-center gap-2.5 flex-1 min-w-0">
-                  <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-500 via-teal-500 to-cyan-500 text-white flex items-center justify-center shrink-0 icon-3d shadow-md group-hover:scale-110 group-hover:-translate-y-0.5 transition-all duration-300">
-                    <ClipboardCheck className="w-4 h-4 drop-shadow-sm" />
-                  </div>
-                  <span className="text-left truncate group-hover:translate-x-0.5 transition-transform">
-                    Service Execution
-                  </span>
-                </div>
-                <ChevronDown
-                  className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ml-1 ${
-                    serviceExecutionMenuOpen ? 'rotate-0' : '-rotate-90'
-                  }`}
-                />
-              </button>
-
-              {serviceExecutionMenuOpen && (
-                <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1">
-                  <NavLink
-                    to="/superadmin/service-execution"
-                    end
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={({ isActive }) =>
-                      `flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
-                        isActive
-                          ? 'bg-emerald-600/20 text-emerald-300 font-medium border border-emerald-500/30'
-                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/50'
-                      }`
-                    }
-                  >
-                    <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
-                    <span>Service Execution</span>
-                  </NavLink>
-
-                  <NavLink
-                    to="/superadmin/service-execution/details"
-                    end
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={({ isActive }) =>
-                      `flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
-                        isActive
-                          ? 'bg-emerald-600/20 text-emerald-300 font-medium border border-emerald-500/30'
-                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/50'
-                      }`
-                    }
-                  >
-                    <History className="w-3.5 h-3.5 shrink-0" />
-                    <span>Execution Details</span>
-                  </NavLink>
-                </div>
-              )}
-            </div>
 
             {/* ======================================================== */}
             {/* CLINIC MANAGEMENT ACCORDION SECTION (Multi-Clinic Network) */}
@@ -1022,6 +940,38 @@ export default function SuperAdminLayout() {
                   >
                     <Clock className="w-3.5 h-3.5 shrink-0" />
                     <span>Service Reports</span>
+                  </NavLink>
+
+                  <NavLink
+                    to="/superadmin/service-execution"
+                    end
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={({ isActive }) =>
+                      `flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
+                        isActive || (location.pathname.startsWith('/superadmin/service-execution') && !location.pathname.startsWith('/superadmin/service-execution/details'))
+                          ? 'bg-emerald-600/20 text-emerald-300 font-medium border border-emerald-500/30'
+                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/50'
+                      }`
+                    }
+                  >
+                    <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+                    <span>Service Execution</span>
+                  </NavLink>
+
+                  <NavLink
+                    to="/superadmin/service-execution/details"
+                    end
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={({ isActive }) =>
+                      `flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
+                        isActive
+                          ? 'bg-emerald-600/20 text-emerald-300 font-medium border border-emerald-500/30'
+                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/50'
+                      }`
+                    }
+                  >
+                    <History className="w-3.5 h-3.5 shrink-0" />
+                    <span>Execution Details</span>
                   </NavLink>
 
                   <NavLink
