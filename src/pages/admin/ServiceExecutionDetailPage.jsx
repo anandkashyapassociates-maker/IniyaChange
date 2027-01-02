@@ -536,7 +536,8 @@ export default function ServiceExecutionDetailPage({ role = 'admin' }) {
   const activeExecStatus = executionData?.status || 'pending';
   const activeExecNumber = executionData?.execution_number || nextExecutionNumber;
   const isStatusLocked = activeExecStatus === 'completed' || activeExecStatus === 'cancelled';
-  const backUrl = isStatusLocked
+  const fromDetails = searchParams.get('from') === 'details';
+  const backUrl = (isStatusLocked || fromDetails)
     ? `${baseRoute}/details${queryClinicId ? `?clinic_id=${queryClinicId}` : ''}`
     : `${baseRoute}${backQuery ? `?${backQuery}` : ''}`;
   const isCounselling =

@@ -594,8 +594,11 @@ export default function ServiceExecutionDetailsAllPage({ role = 'admin' }) {
                   const execDate = m.execution_date || exec.execution_date || '-';
                   const ratingNum = Number(exec.patient_rating || 0);
 
-                  const patientQuery = exec.customer_id ? `?customer_id=${exec.customer_id}` : '';
-                  const detailUrl = `${baseRoute}/session/${exec.appointment_session_id}/execution/${exec.id}${patientQuery}`;
+                  const detailParams = new URLSearchParams();
+                  if (exec.customer_id) detailParams.set('customer_id', exec.customer_id);
+                  if (isSuperAdmin && selectedClinicId) detailParams.set('clinic_id', selectedClinicId);
+                  detailParams.set('from', 'details');
+                  const detailUrl = `${baseRoute}/session/${exec.appointment_session_id}/execution/${exec.id}?${detailParams.toString()}`;
 
                   const signatureUrl = exec.digital_signature_url;
                   const sessionImageUrl = exec.appointment_session?.image_url || exec.customer?.image_url;
