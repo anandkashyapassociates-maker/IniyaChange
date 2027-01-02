@@ -1087,7 +1087,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                 type="button"
                 onClick={() =>
                   navigate(
-                    `/admin/service-execution/session/${session.id}${customer?.id ? `?customer_id=${customer.id}` : ''}`
+                    `/admin/service-execution/session/${session.id}/execution/new${customer?.id ? `?customer_id=${customer.id}` : ''}`
                   )
                 }
                 className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 rounded-xl transition-all shadow-sm cursor-pointer whitespace-nowrap"

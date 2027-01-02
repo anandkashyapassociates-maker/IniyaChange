@@ -35,6 +35,7 @@ import {
   ShieldCheck,
   RotateCcw,
   ClipboardCheck,
+  History,
 } from 'lucide-react';
 import { useSuperAdminAuth } from '../auth/SuperAdminAuthContext';
 import ToastNotifications from '../../components/ToastNotifications';
@@ -943,10 +944,11 @@ export default function SuperAdminLayout() {
 
                   <NavLink
                     to="/superadmin/service-execution"
+                    end
                     onClick={() => setMobileMenuOpen(false)}
                     className={({ isActive }) =>
                       `flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
-                        isActive || location.pathname.startsWith('/superadmin/service-execution')
+                        isActive || (location.pathname.startsWith('/superadmin/service-execution') && !location.pathname.startsWith('/superadmin/service-execution/details'))
                           ? 'bg-emerald-600/20 text-emerald-300 font-medium border border-emerald-500/30'
                           : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/50'
                       }`
@@ -954,6 +956,22 @@ export default function SuperAdminLayout() {
                   >
                     <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
                     <span>Service Execution</span>
+                  </NavLink>
+
+                  <NavLink
+                    to="/superadmin/service-execution/details"
+                    end
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={({ isActive }) =>
+                      `flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
+                        isActive
+                          ? 'bg-emerald-600/20 text-emerald-300 font-medium border border-emerald-500/30'
+                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/50'
+                      }`
+                    }
+                  >
+                    <History className="w-3.5 h-3.5 shrink-0" />
+                    <span>Execution Details</span>
                   </NavLink>
 
                   <NavLink

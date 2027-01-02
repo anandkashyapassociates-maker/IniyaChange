@@ -10,6 +10,11 @@ export const serviceExecutionService = {
     return response.data;
   },
 
+  async getAllExecutions(params = {}, role = 'admin') {
+    const response = await getClient(role).get(`${getPrefix(role)}/executions`, { params });
+    return response.data;
+  },
+
   async getPatientServices(customerId, params = {}, role = 'admin') {
     const response = await getClient(role).get(`${getPrefix(role)}/patient/${customerId}/services`, { params });
     return response.data;

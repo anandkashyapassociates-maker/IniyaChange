@@ -63,6 +63,9 @@ export default function Sidebar({
   const isAppointmentsActive = location.pathname.startsWith('/admin/appointments') || location.pathname.startsWith('/admin/package');
   const [appointmentsOpen, setAppointmentsOpen] = useState(isAppointmentsActive);
 
+  const isServiceExecutionActive = location.pathname.startsWith('/admin/service-execution');
+  const [serviceExecutionOpen, setServiceExecutionOpen] = useState(isServiceExecutionActive);
+
   const isOpenBookingsActive = location.pathname.startsWith('/admin/open-bookings');
   const [openBookingsOpen, setOpenBookingsOpen] = useState(isOpenBookingsActive);
 
@@ -82,6 +85,7 @@ export default function Sidebar({
       setClinicManagementOpen(false);
       setOpenBookingsOpen(false);
       setAppointmentsOpen(false);
+      setServiceExecutionOpen(false);
       setCounsellingOpen(false);
       setInventoryOpen(false);
       setSellingOpen(false);
@@ -90,6 +94,7 @@ export default function Sidebar({
       setProfileOpen(false);
       setClinicManagementOpen(true);
       setAppointmentsOpen(false);
+      setServiceExecutionOpen(false);
       setOpenBookingsOpen(false);
       setCounsellingOpen(false);
       setInventoryOpen(false);
@@ -99,6 +104,7 @@ export default function Sidebar({
       setProfileOpen(false);
       setOpenBookingsOpen(true);
       setAppointmentsOpen(false);
+      setServiceExecutionOpen(false);
       setCounsellingOpen(false);
       setClinicManagementOpen(false);
       setInventoryOpen(false);
@@ -107,6 +113,17 @@ export default function Sidebar({
     } else if (isAppointmentsActive) {
       setProfileOpen(false);
       setAppointmentsOpen(true);
+      setServiceExecutionOpen(false);
+      setOpenBookingsOpen(false);
+      setCounsellingOpen(false);
+      setClinicManagementOpen(false);
+      setInventoryOpen(false);
+      setSellingOpen(false);
+      setReportsOpen(false);
+    } else if (isServiceExecutionActive) {
+      setProfileOpen(false);
+      setServiceExecutionOpen(true);
+      setAppointmentsOpen(false);
       setOpenBookingsOpen(false);
       setCounsellingOpen(false);
       setClinicManagementOpen(false);
@@ -118,6 +135,7 @@ export default function Sidebar({
       setCounsellingOpen(true);
       setOpenBookingsOpen(false);
       setAppointmentsOpen(false);
+      setServiceExecutionOpen(false);
       setClinicManagementOpen(false);
       setInventoryOpen(false);
       setSellingOpen(false);
@@ -129,6 +147,7 @@ export default function Sidebar({
       setInventoryOpen(false);
       setSellingOpen(false);
       setAppointmentsOpen(false);
+      setServiceExecutionOpen(false);
       setCounsellingOpen(false);
       setClinicManagementOpen(false);
     } else if (isInSelling) {
@@ -138,6 +157,7 @@ export default function Sidebar({
       setInventoryOpen(false);
       setReportsOpen(false);
       setAppointmentsOpen(false);
+      setServiceExecutionOpen(false);
       setCounsellingOpen(false);
       setClinicManagementOpen(false);
     } else if (isInInventory) {
@@ -147,10 +167,11 @@ export default function Sidebar({
       setSellingOpen(false);
       setReportsOpen(false);
       setAppointmentsOpen(false);
+      setServiceExecutionOpen(false);
       setCounsellingOpen(false);
       setClinicManagementOpen(false);
     }
-  }, [isInProfile, isInClinicManagement, isOpenBookingsActive, isAppointmentsActive, isCounsellingActive, isInReports, isInSelling, isInInventory]);
+  }, [isInProfile, isInClinicManagement, isOpenBookingsActive, isAppointmentsActive, isServiceExecutionActive, isCounsellingActive, isInReports, isInSelling, isInInventory]);
 
   const superAdminNavItems = [
     {
@@ -248,6 +269,21 @@ export default function Sidebar({
     },
   ].filter(Boolean);
 
+  const serviceExecutionChildren = [
+    canAnyPerm(['service_execution.execute', 'service_execution.view']) && {
+      to: '/admin/service-execution',
+      label: 'Service Execution',
+      icon: ClipboardCheck,
+      end: true,
+    },
+    canAnyPerm(['service_execution.view', 'service_execution.execute']) && {
+      to: '/admin/service-execution/details',
+      label: 'Execution Details',
+      icon: History,
+      end: true,
+    },
+  ].filter(Boolean);
+
   const adminNavItems = [
     {
       to: '/admin/dashboard',
@@ -334,30 +370,19 @@ export default function Sidebar({
           },
         ]
       : []),
-    // Packages: Admin always; Staff when any package sub-permission granted
-    ...(packageChildren.length > 0
+    // Counselling: Admin always; Staff when counselling permissions granted
+    ...(counsellingChildren.length > 0
       ? [
           {
-            key: 'appointments',
-            label: 'Packages',
-            icon: Calendar,
-            color: 'from-blue-600 to-indigo-600',
+            key: 'counselling',
+            label: 'Counselling',
+            icon: Stethoscope,
+            color: 'from-teal-500 to-cyan-600',
             isDropdown: true,
-            isOpen: appointmentsOpen,
-            onToggle: () => setAppointmentsOpen((prev) => !prev),
-            basePath: '/admin/appointments',
-            children: packageChildren,
-          },
-        ]
-      : []),
-    // Service Execution: Admin always; Staff when service_execution permission granted
-    ...(canAnyPerm(['service_execution.view', 'service_execution.execute'])
-      ? [
-          {
-            to: '/admin/service-execution',
-            label: 'Service Execution',
-            icon: ClipboardCheck,
-            color: 'from-emerald-500 to-teal-600',
+            isOpen: counsellingOpen,
+            onToggle: () => setCounsellingOpen((prev) => !prev),
+            basePath: '/admin/counselling',
+            children: counsellingChildren,
           },
         ]
       : []),
@@ -377,19 +402,36 @@ export default function Sidebar({
           },
         ]
       : []),
-    // Counselling: Admin always; Staff when counselling permissions granted
-    ...(counsellingChildren.length > 0
+    // Packages: Admin always; Staff when any package sub-permission granted
+    ...(packageChildren.length > 0
       ? [
           {
-            key: 'counselling',
-            label: 'Counselling',
-            icon: Stethoscope,
-            color: 'from-teal-500 to-cyan-600',
+            key: 'appointments',
+            label: 'Packages',
+            icon: Calendar,
+            color: 'from-blue-600 to-indigo-600',
             isDropdown: true,
-            isOpen: counsellingOpen,
-            onToggle: () => setCounsellingOpen((prev) => !prev),
-            basePath: '/admin/counselling',
-            children: counsellingChildren,
+            isOpen: appointmentsOpen,
+            onToggle: () => setAppointmentsOpen((prev) => !prev),
+            basePath: '/admin/appointments',
+            children: packageChildren,
+          },
+        ]
+      : []),
+    // Service Execution: Admin always; Staff when service_execution permission granted
+    ...(serviceExecutionChildren.length > 0
+      ? [
+          {
+            key: 'service_execution',
+            label: 'Service Execution',
+            icon: ClipboardCheck,
+            color: 'from-emerald-500 to-teal-600',
+            isDropdown: true,
+            isOpen: serviceExecutionOpen,
+            onToggle: () => setServiceExecutionOpen((prev) => !prev),
+            basePath: '/admin/service-execution',
+            activePaths: ['/admin/service-execution'],
+            children: serviceExecutionChildren,
           },
         ]
       : []),
@@ -632,9 +674,61 @@ export default function Sidebar({
 
             {!isSuperAdmin && (
               <>
+                {/* SELLING PRODUCT ACCORDION SECTION */}
+                {sellingProductSubItems.length > 0 && (
+                <div className="pt-1.5 pb-1">
+                  <button
+                    type="button"
+                    onClick={() => setSellingOpen((prev) => !prev)}
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-2xl text-xs font-semibold transition-all cursor-pointer group ${
+                      isInSelling
+                        ? 'bg-emerald-600/15 text-emerald-300 border border-emerald-500/30'
+                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-400 via-teal-500 to-green-600 text-white flex items-center justify-center shrink-0 icon-3d shadow-md group-hover:scale-110 group-hover:-translate-y-0.5 transition-all duration-300">
+                        <ShoppingBag className="w-4 h-4 drop-shadow-sm" />
+                      </div>
+                      <span className="truncate group-hover:translate-x-0.5 transition-transform">Retail Products</span>
+                    </div>
+                    <ChevronDown
+                      className={`w-4 h-4 transition-transform duration-200 ${
+                        sellingOpen ? 'rotate-180 text-emerald-400' : 'text-slate-500'
+                      }`}
+                    />
+                  </button>
+
+                  {sellingOpen && (
+                    <div className="mt-1 ml-3 pl-3 border-l border-slate-800 space-y-1">
+                      {sellingProductSubItems.map((sub) => {
+                        const SubIcon = sub.icon;
+                        return (
+                          <NavLink
+                            key={sub.to}
+                            to={sub.to}
+                            onClick={onClose}
+                            className={({ isActive }) =>
+                              `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
+                                isActive
+                                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/20'
+                                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                              }`
+                            }
+                          >
+                            <SubIcon className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">{sub.label}</span>
+                          </NavLink>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+                )}
+
                 {/* INVENTORY MANAGEMENT ACCORDION SECTION */}
                 {inventorySubItems.length > 0 && (
-                <div className="pt-1.5 pb-1">
+                <div className="pt-1 pb-1">
                   <button
                     type="button"
                     onClick={() => setInventoryOpen((prev) => !prev)}
@@ -672,58 +766,6 @@ export default function Sidebar({
                               `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
                                 isActive
                                   ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-xs'
-                                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                              }`
-                            }
-                          >
-                            <SubIcon className="w-3.5 h-3.5 shrink-0" />
-                            <span className="truncate">{sub.label}</span>
-                          </NavLink>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-                )}
-
-                {/* SELLING PRODUCT ACCORDION SECTION */}
-                {sellingProductSubItems.length > 0 && (
-                <div className="pt-1 pb-1">
-                  <button
-                    type="button"
-                    onClick={() => setSellingOpen((prev) => !prev)}
-                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-2xl text-xs font-semibold transition-all cursor-pointer group ${
-                      isInSelling
-                        ? 'bg-emerald-600/15 text-emerald-300 border border-emerald-500/30'
-                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-400 via-teal-500 to-green-600 text-white flex items-center justify-center shrink-0 icon-3d shadow-md group-hover:scale-110 group-hover:-translate-y-0.5 transition-all duration-300">
-                        <ShoppingBag className="w-4 h-4 drop-shadow-sm" />
-                      </div>
-                      <span className="truncate group-hover:translate-x-0.5 transition-transform">Retail Products</span>
-                    </div>
-                    <ChevronDown
-                      className={`w-4 h-4 transition-transform duration-200 ${
-                        sellingOpen ? 'rotate-180 text-emerald-400' : 'text-slate-500'
-                      }`}
-                    />
-                  </button>
-
-                  {sellingOpen && (
-                    <div className="mt-1 ml-3 pl-3 border-l border-slate-800 space-y-1">
-                      {sellingProductSubItems.map((sub) => {
-                        const SubIcon = sub.icon;
-                        return (
-                          <NavLink
-                            key={sub.to}
-                            to={sub.to}
-                            onClick={onClose}
-                            className={({ isActive }) =>
-                              `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
-                                isActive
-                                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/20'
                                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
                               }`
                             }
