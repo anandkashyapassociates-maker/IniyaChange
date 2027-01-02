@@ -1412,7 +1412,7 @@ class ServiceExecutionController extends Controller
 
         $execution->update($updateData);
 
-        // Sync rating-multiplied commissions for this execution
+        // Sync flat rating-gated commissions (3-5 stars => 100% commission, below 3 stars => 0) for this execution
         $existingExecRows = StaffCommission::where('service_execution_id', $execution->id)
             ->orderBy('id')
             ->get();

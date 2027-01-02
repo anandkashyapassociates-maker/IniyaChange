@@ -6,7 +6,6 @@ import {
   Search,
   Filter,
   RefreshCw,
-  Download,
   RotateCcw,
   User,
   Users,
@@ -37,6 +36,7 @@ import {
 } from 'lucide-react';
 import appointmentReportService from '../../../services/appointmentReportService';
 import TableLoader, { TableFetchOverlay } from '../../../components/TableLoader';
+import ReportExportMenu from '../../../components/ReportExportMenu';
 import { useToast } from '../../../context/ToastContext';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 import { getImageUrl } from '../../../utils/imageUrl';
@@ -315,188 +315,175 @@ export default function AppointmentReportsPage({
     return timeStr;
   };
 
-  // Export to CSV
-  const handleExportCSV = () => {
-    if (!reportData || reportData.length === 0) {
-      toast.error('No data available to export.');
-      return;
+  const getExportPayload = () => {
+    let headers = [];
+    let rows = [];
+
+    if (isCounsellingReport) {
+      headers = [
+        'Counselling Number',
+        'Counselling Date',
+        'Clinic',
+        'Branch Location',
+        'Clinic Code',
+        'Patient Name',
+        'Patient Mobile',
+        'Patient Gender',
+        'Patient Age',
+        'Assigned Doctor / Counsellor',
+        'Scheduled Time',
+        'Topic / Notes',
+        'Counselling Fee',
+        'Paid Amount',
+        'Discount',
+        'Due Balance',
+        'Status',
+      ];
+
+      rows = reportData.map((item) => {
+        const stats = item.session_stats || {};
+        const clinic = item.clinic || {};
+        const primarySession = item.sessions?.[0] || {};
+        const doc = primarySession.executed_by || primarySession.executedBy || primarySession.staff;
+        const noteText = item.notes || primarySession.treatment_details || 'Counselling Consultation';
+        return [
+          item.appointment_number || '',
+          item.appointment_date || '',
+          clinic.name || 'Central',
+          clinic.location || clinic.city || clinic.branch_name || '',
+          clinic.clinic_code || '',
+          item.customer?.name || 'Walk-in',
+          item.customer?.mobile || '',
+          item.customer?.gender || '',
+          item.customer?.age || '',
+          doc?.name || 'Unassigned',
+          primarySession.session_time || '',
+          String(noteText),
+          Number(item.appointment_fees || 0).toFixed(2),
+          Number(stats.actual_paid ?? stats.total_paid ?? 0).toFixed(2),
+          Number(stats.total_discount ?? 0).toFixed(2),
+          Number(stats.due_balance ?? 0).toFixed(2),
+          stats.overall_status || 'pending',
+        ];
+      });
+    } else if (activeTab === 'appointments') {
+      headers = [
+        'Appointment Number',
+        'Booking Date',
+        'Clinic',
+        'Branch Location',
+        'Clinic Code',
+        'Patient Name',
+        'Patient Mobile',
+        'Patient Gender',
+        'Patient Age',
+        'Referred By (Sales)',
+        'Sales Team Commission',
+        'Consultation Fees',
+        'Total Sessions',
+        'Completed Sessions',
+        'In Progress Sessions',
+        'Pending Sessions',
+        'Total Patient Paid',
+        'Total Staff Commission',
+        'Overall Status',
+      ];
+
+      rows = reportData.map((item) => {
+        const stats = item.session_stats || {};
+        const clinic = item.clinic || {};
+        return [
+          item.appointment_number || '',
+          item.appointment_date || '',
+          clinic.name || 'Central',
+          clinic.location || clinic.city || clinic.branch_name || '',
+          clinic.clinic_code || '',
+          item.customer?.name || 'Walk-in',
+          item.customer?.mobile || '',
+          item.customer?.gender || '',
+          item.customer?.age || '',
+          item.sales_team ? `${item.sales_team.name} (${item.sales_team.sales_code})` : 'Direct',
+          Number(item.sales_commission || 0).toFixed(2),
+          Number(item.appointment_fees || 0).toFixed(2),
+          stats.total || 0,
+          stats.completed || 0,
+          stats.in_progress || 0,
+          stats.pending || 0,
+          Number(stats.total_paid || 0).toFixed(2),
+          Number(stats.total_commission || 0).toFixed(2),
+          stats.overall_status || 'pending',
+        ];
+      });
+    } else {
+      headers = [
+        'Session Number',
+        'Master Appointment',
+        'Session Date',
+        'Session Time',
+        'Clinic',
+        'Branch Location',
+        'Clinic Code',
+        'Patient Name',
+        'Patient Mobile',
+        'Service Name',
+        'Assigned Staff',
+        'Staff Code',
+        'Staff Department',
+        'Staff Commission',
+        'Session Status',
+        'Patient Paid Amount',
+        'Payment Date',
+        'Payment Mode',
+        'Payment Notes',
+      ];
+
+      rows = reportData.map((s) => {
+        const master = s.master_appointment || {};
+        const clinic = master.clinic || s.staff?.clinic || {};
+        const doc = s.executed_by || s.executedBy || s.staff;
+        return [
+          `Session #${s.session_number}`,
+          master.appointment_number || '',
+          s.session_date || '',
+          s.session_time || '',
+          clinic.name || 'Central',
+          clinic.location || clinic.city || clinic.branch_name || '',
+          clinic.clinic_code || '',
+          master.customer?.name || 'Walk-in',
+          master.customer?.mobile || '',
+          s.service?.name || s.treatment_details || '',
+          doc?.name || 'Unassigned',
+          doc?.staff_code || '',
+          doc?.department || '',
+          Number(s.staff_commission || 0).toFixed(2),
+          s.status || 'pending',
+          Number(s.payment_amount || 0).toFixed(2),
+          s.payment_date || '',
+          s.payment_mode || '',
+          s.payment_notes || '',
+        ];
+      });
     }
 
-    try {
-      let headers = [];
-      let rows = [];
+    const reportTitle = isCounsellingReport
+      ? 'Counselling Reports'
+      : activeTab === 'appointments'
+        ? 'Appointment Reports'
+        : 'Service Reports';
 
-      if (isCounsellingReport) {
-        headers = [
-          'Counselling Number',
-          'Counselling Date',
-          'Clinic',
-          'Branch Location',
-          'Clinic Code',
-          'Patient Name',
-          'Patient Mobile',
-          'Patient Gender',
-          'Patient Age',
-          'Assigned Doctor / Counsellor',
-          'Scheduled Time',
-          'Topic / Notes',
-          'Counselling Fee',
-          'Paid Amount',
-          'Discount',
-          'Due Balance',
-          'Status',
-        ];
-
-        rows = reportData.map((item) => {
-          const stats = item.session_stats || {};
-          const clinic = item.clinic || {};
-          const primarySession = item.sessions?.[0] || {};
-          const doc = primarySession.executed_by || primarySession.executedBy || primarySession.staff;
-          const noteText = item.notes || primarySession.treatment_details || 'Counselling Consultation';
-          return [
-            `"${item.appointment_number || ''}"`,
-            `"${item.appointment_date || ''}"`,
-            `"${(clinic.name || 'Central').replace(/"/g, '""')}"`,
-            `"${(clinic.location || clinic.city || clinic.branch_name || '').replace(/"/g, '""')}"`,
-            `"${(clinic.clinic_code || '').replace(/"/g, '""')}"`,
-            `"${item.customer?.name || 'Walk-in'}"`,
-            `"${item.customer?.mobile || ''}"`,
-            `"${item.customer?.gender || ''}"`,
-            `"${item.customer?.age || ''}"`,
-            `"${(doc?.name || 'Unassigned').replace(/"/g, '""')}"`,
-            `"${primarySession.session_time || ''}"`,
-            `"${String(noteText).replace(/"/g, '""')}"`,
-            item.appointment_fees || 0,
-            stats.actual_paid ?? stats.total_paid ?? 0,
-            stats.total_discount ?? 0,
-            stats.due_balance ?? 0,
-            `"${stats.overall_status || 'pending'}"`,
-          ];
-        });
-      } else if (activeTab === 'appointments') {
-        headers = [
-          'Appointment Number',
-          'Booking Date',
-          'Clinic',
-          'Branch Location',
-          'Clinic Code',
-          'Patient Name',
-          'Patient Mobile',
-          'Patient Gender',
-          'Patient Age',
-          'Referred By (Sales)',
-          'Sales Team Commission',
-          'Consultation Fees',
-          'Total Sessions',
-          'Completed Sessions',
-          'In Progress Sessions',
-          'Pending Sessions',
-          'Total Patient Paid',
-          'Total Staff Commission',
-          'Overall Status',
-        ];
-
-        rows = reportData.map((item) => {
-          const stats = item.session_stats || {};
-          const clinic = item.clinic || {};
-          return [
-            `"${item.appointment_number || ''}"`,
-            `"${item.appointment_date || ''}"`,
-            `"${(clinic.name || 'Central').replace(/"/g, '""')}"`,
-            `"${(clinic.location || clinic.city || clinic.branch_name || '').replace(/"/g, '""')}"`,
-            `"${(clinic.clinic_code || '').replace(/"/g, '""')}"`,
-            `"${item.customer?.name || 'Walk-in'}"`,
-            `"${item.customer?.mobile || ''}"`,
-            `"${item.customer?.gender || ''}"`,
-            `"${item.customer?.age || ''}"`,
-            `"${item.sales_team ? `${item.sales_team.name} (${item.sales_team.sales_code})` : 'Direct'}"`,
-            item.sales_commission || 0,
-            item.appointment_fees || 0,
-            stats.total || 0,
-            stats.completed || 0,
-            stats.in_progress || 0,
-            stats.pending || 0,
-            stats.total_paid || 0,
-            stats.total_commission || 0,
-            `"${stats.overall_status || 'pending'}"`,
-          ];
-        });
-      } else {
-        headers = [
-          'Session Number',
-          'Master Appointment',
-          'Session Date',
-          'Session Time',
-          'Clinic',
-          'Branch Location',
-          'Clinic Code',
-          'Patient Name',
-          'Patient Mobile',
-          'Service Name',
-          'Assigned Staff',
-          'Staff Code',
-          'Staff Department',
-          'Staff Commission',
-          'Session Status',
-          'Patient Paid Amount',
-          'Payment Date',
-          'Payment Mode',
-          'Payment Notes',
-        ];
-
-        rows = reportData.map((s) => {
-          const master = s.master_appointment || {};
-          const clinic = master.clinic || s.staff?.clinic || {};
-          return [
-            `"Session #${s.session_number}"`,
-            `"${master.appointment_number || ''}"`,
-            `"${s.session_date || ''}"`,
-            `"${s.session_time || ''}"`,
-            `"${(clinic.name || 'Central').replace(/"/g, '""')}"`,
-            `"${(clinic.location || clinic.city || clinic.branch_name || '').replace(/"/g, '""')}"`,
-            `"${(clinic.clinic_code || '').replace(/"/g, '""')}"`,
-            `"${master.customer?.name || 'Walk-in'}"`,
-            `"${master.customer?.mobile || ''}"`,
-            `"${s.service?.name || s.treatment_details || ''}"`,
-            `"${(s.executed_by || s.executedBy || s.staff)?.name || 'Unassigned'}"`,
-            `"${(s.executed_by || s.executedBy || s.staff)?.staff_code || ''}"`,
-            `"${(s.executed_by || s.executedBy || s.staff)?.department || ''}"`,
-            s.staff_commission || 0,
-            `"${s.status || 'pending'}"`,
-            s.payment_amount || 0,
-            `"${s.payment_date || ''}"`,
-            `"${s.payment_mode || ''}"`,
-            `"${(s.payment_notes || '').replace(/"/g, '""')}"`,
-          ];
-        });
-      }
-
-      const csvContent =
-        'data:text/csv;charset=utf-8,' +
-        [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-
-      const encodedUri = encodeURI(csvContent);
-      const link = document.createElement('a');
-      link.setAttribute('href', encodedUri);
-      link.setAttribute(
-        'download',
-        `INIYA_${
-          isCounsellingReport
-            ? 'Counselling_Report'
-            : activeTab === 'appointments'
-              ? 'Appointments_Report'
-              : 'Sessions_Report'
-        }_${new Date().toISOString().split('T')[0]}.csv`
-      );
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-
-      toast.success('Report successfully exported as CSV!');
-    } catch (err) {
-      console.error('Failed to export CSV:', err);
-      toast.error('Failed to export CSV.');
-    }
+    return {
+      title: reportTitle,
+      subtitle: `Records: ${reportData.length}`,
+      filename: `INIYA_${
+        isCounsellingReport
+          ? 'Counselling_Report'
+          : activeTab === 'appointments'
+            ? 'Appointments_Report'
+            : 'Sessions_Report'
+      }_${new Date().toISOString().split('T')[0]}`,
+      headers,
+      rows,
+    };
   };
 
   // Open Details Modal
@@ -565,15 +552,10 @@ export default function AppointmentReportsPage({
 
         {/* Action Buttons: Export & Refresh */}
         <div className="flex items-center gap-2.5 self-start md:self-auto flex-wrap">
-          <button
-            type="button"
-            onClick={handleExportCSV}
+          <ReportExportMenu
+            getExportPayload={getExportPayload}
             disabled={isLoading || reportData.length === 0}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200/90 rounded-2xl transition-all shadow-2xs hover:shadow-xs disabled:opacity-50 cursor-pointer"
-          >
-            <Download className="w-4 h-4 text-slate-500" />
-            <span>Export CSV</span>
-          </button>
+          />
 
           <button
             type="button"

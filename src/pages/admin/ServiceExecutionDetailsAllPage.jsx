@@ -25,7 +25,6 @@ import {
   ChevronLeft,
   ChevronRight,
   History,
-  Download,
   Image as ImageIcon,
   X,
   Briefcase,
@@ -34,6 +33,7 @@ import serviceExecutionService from '../../services/serviceExecutionService';
 import { useAdminAuth } from '../../features/auth/AdminAuthContext';
 import { useToast } from '../../context/ToastContext';
 import { TableLoadingRows, TableFetchOverlay } from '../../components/TableLoader';
+import ReportExportMenu from '../../components/ReportExportMenu';
 
 const formatCurrency = (val) =>
   new Intl.NumberFormat('en-IN', {
@@ -202,12 +202,7 @@ export default function ServiceExecutionDetailsAllPage({ role = 'admin' }) {
     }
   };
 
-  const handleExportCsv = () => {
-    if (executions.length === 0) {
-      toast.info('No execution rows on this page to export.');
-      return;
-    }
-
+  const getExportPayload = () => {
     const headers = [
       'Execution ID',
       'Execution #',
@@ -240,9 +235,7 @@ export default function ServiceExecutionDetailsAllPage({ role = 'admin' }) {
       'Status',
     ];
 
-    const csvRows = [headers.map(csvCell).join(',')];
-
-    executions.forEach((exec) => {
+    const rows = executions.map((exec) => {
       const m = exec.report_metrics || {};
       const executors = Array.isArray(m.executors) ? m.executors.map((e) => e.name).join(' | ') : '';
       const counselors = Array.isArray(exec.counselors) ? exec.counselors.map((c) => c.name).join(' | ') : '';
@@ -252,7 +245,7 @@ export default function ServiceExecutionDetailsAllPage({ role = 'admin' }) {
         : '';
       const centerName = exec.clinic?.branch_name || exec.clinic?.name || '';
 
-      const row = [
+      return [
         exec.execution_code || `EXEC-${exec.id}`,
         `Exec #${exec.execution_number || 1}`,
         exec.master_appointment?.appointment_number || '',
@@ -283,18 +276,20 @@ export default function ServiceExecutionDetailsAllPage({ role = 'admin' }) {
         centerName,
         exec.status || 'pending',
       ];
-      csvRows.push(row.map(csvCell).join(','));
     });
 
-    const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `service-executions-report-page-${page}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    return {
+      title: 'All Service Execution Details Report',
+      subtitle: `Total Executions: ${summary.total_executions} | Page ${page}`,
+      filename: `service-executions-report-page-${page}`,
+      headers,
+      rows,
+      kpis: [
+        { label: 'Total Executions', value: summary.total_executions },
+        { label: 'Completed', value: summary.completed_count },
+        { label: 'Total Incentive Pool', value: formatCurrency(summary.total_commission_pool) },
+      ],
+    };
   };
 
   return (
@@ -317,14 +312,10 @@ export default function ServiceExecutionDetailsAllPage({ role = 'admin' }) {
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap self-start lg:self-auto">
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition-colors cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Export CSV</span>
-          </button>
+          <ReportExportMenu
+            getExportPayload={getExportPayload}
+            disabled={isLoading || executions.length === 0}
+          />
 
           <button
             type="button"
@@ -895,6 +886,7 @@ export default function ServiceExecutionDetailsAllPage({ role = 'admin' }) {
                             </span>
                             <span>
                               {ratingNum} {ratingNum === 1 ? 'Star' : 'Stars'}
+                              {ratingNum < 3 ? ' (No Comm)' : ''}
                             </span>
                           </div>
                         ) : (

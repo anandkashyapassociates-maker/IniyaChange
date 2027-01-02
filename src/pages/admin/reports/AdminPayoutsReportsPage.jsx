@@ -17,7 +17,6 @@ import {
   Banknote,
   ChevronLeft,
   ChevronRight,
-  Download,
   SlidersHorizontal,
   RotateCcw,
   Clock,
@@ -26,6 +25,7 @@ import {
 import { adminPayoutsReportService } from '../../../services/adminPayoutsReportService';
 import { useToast } from '../../../context/ToastContext';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
+import ReportExportMenu from '../../../components/ReportExportMenu';
 
 export default function AdminPayoutsReportsPage() {
   const toast = useToast();
@@ -188,22 +188,16 @@ export default function AdminPayoutsReportsPage() {
     }).format(Number(val) || 0);
   };
 
-  // Export to CSV
-  const handleExportCSV = () => {
-    if (!ledger || ledger.length === 0) {
-      toast.warning('No records to export');
-      return;
-    }
-
+  const getExportPayload = () => {
     const headers = [
       'Voucher No',
       'Date',
       'Type',
       'Beneficiary Name',
       'Code',
-      'Total Amount',
-      'Paid Amount',
-      'Balance Amount',
+      'Total Amount (INR)',
+      'Paid Amount (INR)',
+      'Balance Amount (INR)',
       'Payment Mode',
       'Reference No',
       'Status',
@@ -224,30 +218,28 @@ export default function AdminPayoutsReportsPage() {
       const balAmt = item.balance_amount !== null && item.balance_amount !== undefined ? item.balance_amount : Math.max(0, totalAmt - paidAmt);
 
       return [
-        `"${item.payout_number || ''}"`,
-        `"${item.payout_date || ''}"`,
-        `"${item.payout_type || ''}"`,
-        `"${beneficiaryName.replace(/"/g, '""')}"`,
-        `"${code}"`,
-        totalAmt,
-        paidAmt,
-        balAmt,
-        `"${item.account_type || ''}"`,
-        `"${item.reference_number || ''}"`,
-        `"${(balAmt <= 0) ? 'Completed' : 'Partial'}"`,
-        `"${(item.note || '').replace(/"/g, '""')}"`,
-      ].join(',');
+        item.payout_number || '',
+        item.payout_date || '',
+        item.payout_type || '',
+        beneficiaryName,
+        code,
+        Number(totalAmt || 0).toFixed(2),
+        Number(paidAmt || 0).toFixed(2),
+        Number(balAmt || 0).toFixed(2),
+        item.account_type || '',
+        item.reference_number || '',
+        balAmt <= 0 ? 'Completed' : 'Partial',
+        item.note || '',
+      ];
     });
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `payouts_report_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success('Payouts report exported to CSV successfully');
+    return {
+      title: 'Payouts Report',
+      subtitle: `Total Entries: ${ledger.length}`,
+      filename: `payouts_report_${new Date().toISOString().split('T')[0]}`,
+      headers,
+      rows,
+    };
   };
 
   return (
@@ -274,7 +266,12 @@ export default function AdminPayoutsReportsPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <ReportExportMenu
+            getExportPayload={getExportPayload}
+            disabled={isLoading || !ledger?.length}
+          />
+
           <button
             onClick={() => fetchLedger()}
             disabled={isLoading}
@@ -282,14 +279,6 @@ export default function AdminPayoutsReportsPage() {
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             <span>Refresh Report</span>
-          </button>
-
-          <button
-            onClick={handleExportCSV}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 rounded-xl shadow-xs transition-all cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Export CSV</span>
           </button>
         </div>
       </div>

@@ -22,6 +22,7 @@ import StaffAvatar from '../../../components/StaffAvatar';
 import StaffRatingBadge from '../../../components/StaffRatingBadge';
 import AppointmentReceiptModal from '../../../components/admin/AppointmentReceiptModal';
 import { TableLoadingRows, TableFetchOverlay } from '../../../components/TableLoader';
+import ReportExportMenu from '../../../components/ReportExportMenu';
 import { useToast } from '../../../context/ToastContext';
 
 const DATE_PRESETS = [
@@ -137,6 +138,41 @@ export default function StaffMyCommissionReportPage() {
   const displayStaff = staffData || user || {};
   const clinicInfo = staffData?.clinic || user?.clinic || null;
 
+  const getExportPayload = () => {
+    const headers = [
+      'Sr.',
+      'Reference #',
+      'Service / Title',
+      'Breakdown',
+      'Patient',
+      'Mobile',
+      'Date',
+      'Earned Commission (INR)',
+    ];
+    const rows = records.map((item, idx) => [
+      (pagination.current_page - 1) * pagination.per_page + idx + 1,
+      item.reference_number || '',
+      item.title || '',
+      item.subtitle || '',
+      item.patient_name || 'Patient',
+      item.patient_mobile || '',
+      item.record_date || '',
+      Number(item.biz_volume || 0).toFixed(2),
+    ]);
+    return {
+      title: `${displayStaff.name || 'Staff'} - Commission Report`,
+      subtitle: `Period: ${datePreset.replace(/_/g, ' ')} | Entries: ${staffData?.execution_commission_count ?? records.length}`,
+      filename: `my_commission_report_${displayStaff.staff_code || 'staff'}_${datePreset}`,
+      headers,
+      rows,
+      kpis: [
+        { label: 'My Staff Commission', value: formatCurrency(staffData?.execution_commission ?? 0) },
+        { label: 'Today Commission', value: formatCurrency(staffData?.today_execution_commission ?? 0) },
+        { label: 'Paid Payouts', value: formatCurrency(staffData?.paid_commission ?? 0) },
+      ],
+    };
+  };
+
   return (
     <div className="space-y-6">
       {/* Header Card */}
@@ -174,7 +210,11 @@ export default function StaffMyCommissionReportPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
+          <ReportExportMenu
+            getExportPayload={getExportPayload}
+            disabled={isLoading || records.length === 0}
+          />
           <Link
             to="/admin/my-biz-volume"
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl shadow-xs transition-all"

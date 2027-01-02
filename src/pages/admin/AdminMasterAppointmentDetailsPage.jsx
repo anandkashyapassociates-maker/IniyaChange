@@ -42,6 +42,7 @@ import AppointmentReceiptModal from '../../components/admin/AppointmentReceiptMo
 import SessionProductsModal from '../../components/admin/SessionProductsModal';
 import PackageAppointmentsModal from '../../components/admin/PackageAppointmentsModal';
 import StaffAvatar from '../../components/StaffAvatar';
+import TablePagination, { paginateRows } from '../../components/TablePagination';
 import { useToast } from '../../context/ToastContext';
 import { useAdminAuth } from '../../features/auth/AdminAuthContext';
 import { getImageUrl } from '../../utils/imageUrl';
@@ -99,6 +100,8 @@ export default function AdminMasterAppointmentDetailsPage() {
   const [deletingSession, setDeletingSession] = useState(false);
   const [receiptModal, setReceiptModal] = useState({ isOpen: false, type: 'master', session: null, payment: null });
   const [viewProductsSession, setViewProductsSession] = useState(null);
+  const [sessionsPage, setSessionsPage] = useState(1);
+  const [sessionsPerPage, setSessionsPerPage] = useState(10);
 
   // Receipt Handlers
   const handleOpenMasterReceipt = () => {
@@ -418,6 +421,7 @@ export default function AdminMasterAppointmentDetailsPage() {
   const hasCollectibleFee = Number(totalAppointmentFees) > 0;
   const isPaidInFull = hasCollectibleFee && dueBalance <= 0;
   const isPartialPayment = hasCollectibleFee && totalSettled > 0 && dueBalance > 0;
+  const { rows: paginatedSessions } = paginateRows(sessions, sessionsPage, sessionsPerPage);
 
   return (
     <div className="space-y-6 pb-12">
@@ -1279,7 +1283,7 @@ export default function AdminMasterAppointmentDetailsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {sessions.map((ses) => {
+              {paginatedSessions.map((ses) => {
                 const isPending = ses.status === 'pending';
                 const hasRescheduleHistories = (ses.reschedule_histories?.length ?? 0) > 0;
 
@@ -1643,6 +1647,14 @@ export default function AdminMasterAppointmentDetailsPage() {
             </tbody>
           </table>
         </div>
+        <TablePagination
+          totalItems={sessions.length}
+          page={sessionsPage}
+          perPage={sessionsPerPage}
+          onPageChange={setSessionsPage}
+          onPerPageChange={setSessionsPerPage}
+          itemLabel="sessions"
+        />
       </div>
       )}
 

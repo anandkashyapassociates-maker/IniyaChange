@@ -19,6 +19,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import superAdminInventoryService from '../services/superAdminInventoryService';
+import TablePagination, { paginateRows } from '../../components/TablePagination';
 import { useToast } from '../../context/ToastContext';
 
 export default function SuperAdminStockDetailsPage() {
@@ -29,6 +30,8 @@ export default function SuperAdminStockDetailsPage() {
   const [logs, setLogs] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(10);
 
   const fetchDetails = useCallback(async (isRefresh = false) => {
     if (isRefresh) {
@@ -140,6 +143,7 @@ export default function SuperAdminStockDetailsPage() {
 
   // Display logs in descending order (newest on top)
   const displayLogs = [...enrichedLogs].reverse();
+  const { rows: paginatedLogs, safePage, totalPages, startIndex } = paginateRows(displayLogs, page, perPage);
 
   return (
     <div className="w-full space-y-6 pb-16 animate-in fade-in duration-300">
@@ -398,7 +402,8 @@ export default function SuperAdminStockDetailsPage() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-2xl border border-slate-200/90 shadow-2xs">
+          <div className="rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+          <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[920px]">
               <thead>
                 <tr className="border-b border-slate-200/90 bg-slate-50/70 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
@@ -418,7 +423,7 @@ export default function SuperAdminStockDetailsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
-                {displayLogs.map((log, index) => {
+                {paginatedLogs.map((log, index) => {
                   const isIssue = log.isIssue;
                   const adminName = log.admin?.name || 'Administrator';
                   const adminEmail = log.admin?.email || '';
@@ -429,7 +434,7 @@ export default function SuperAdminStockDetailsPage() {
                   const vendorName = !isIssue
                     ? (log.vendor?.vendor_name || (log.vendor?.company_name ? `${log.vendor.vendor_name} (${log.vendor.company_name})` : null))
                     : null;
-                  const srNo = index + 1;
+                  const srNo = startIndex + index + 1;
 
                   return (
                     <tr
@@ -559,7 +564,7 @@ export default function SuperAdminStockDetailsPage() {
                 })}
 
                 {/* Initial Opening Stock row if present */}
-                {initialOpeningBalance > 0 && (
+                {initialOpeningBalance > 0 && safePage === totalPages && (
                   <tr className="bg-slate-50/50 transition-colors">
                     <td className="py-3.5 px-3 text-center">
                       <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-100 text-slate-600 font-mono text-[11px] font-bold tabular-nums">
@@ -599,6 +604,15 @@ export default function SuperAdminStockDetailsPage() {
                 )}
               </tbody>
             </table>
+          </div>
+          <TablePagination
+            totalItems={displayLogs.length}
+            page={page}
+            perPage={perPage}
+            onPageChange={setPage}
+            onPerPageChange={setPerPage}
+            itemLabel="transactions"
+          />
           </div>
         )}
       </div>

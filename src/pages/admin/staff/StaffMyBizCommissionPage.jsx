@@ -26,6 +26,7 @@ import StaffAvatar from '../../../components/StaffAvatar';
 import StaffRatingBadge from '../../../components/StaffRatingBadge';
 import AppointmentReceiptModal from '../../../components/admin/AppointmentReceiptModal';
 import { TableLoadingRows, TableFetchOverlay } from '../../../components/TableLoader';
+import ReportExportMenu from '../../../components/ReportExportMenu';
 import { useToast } from '../../../context/ToastContext';
 
 const DATE_PRESETS = [
@@ -169,6 +170,49 @@ export function StaffBizVolumeDetailView({
   const displayStaff = staffData || (isSelfView ? user : null) || {};
   const clinicInfo = staffData?.clinic || (isSelfView ? user?.clinic : null) || null;
 
+  const getExportPayload = () => {
+    const headers = [
+      'Sr.',
+      'Reference #',
+      'Category',
+      'Title',
+      'Details',
+      'Patient',
+      'Mobile',
+      'Date',
+      'Amount (INR)',
+    ];
+    const rows = records.map((item, idx) => [
+      (pagination.current_page - 1) * pagination.per_page + idx + 1,
+      item.reference_number || '',
+      item.record_type === 'commission'
+        ? 'Staff Commission'
+        : item.record_type === 'retail'
+          ? 'Retail Product'
+          : item.booking_type === 'counselling'
+            ? 'Counselling Payment'
+            : 'Package Payment',
+      item.title || '',
+      item.subtitle || '',
+      item.patient_name || '',
+      item.patient_mobile || '',
+      item.record_date || '',
+      Number(item.biz_volume || 0).toFixed(2),
+    ]);
+    return {
+      title: `${displayStaff.name || 'Staff'} - Staff Report`,
+      subtitle: `Period: ${datePreset.replace(/_/g, ' ')} | Type: ${typeFilter}`,
+      filename: `staff_report_${displayStaff.staff_code || displayStaff.name || 'staff'}_${datePreset}`,
+      headers,
+      rows,
+      kpis: [
+        { label: 'Staff Commission', value: formatCurrency(staffData?.execution_commission ?? 0) },
+        { label: 'Total Biz Volume', value: formatCurrency(staffData?.total_biz_volume ?? 0) },
+        { label: 'Retail Volume', value: formatCurrency(staffData?.retail_product_volume ?? 0) },
+      ],
+    };
+  };
+
   return (
     <div className="space-y-6">
       {/* Header Card */}
@@ -208,7 +252,11 @@ export function StaffBizVolumeDetailView({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
+          <ReportExportMenu
+            getExportPayload={getExportPayload}
+            disabled={isLoading || records.length === 0}
+          />
           {backTo && (
             <Link
               to={backTo}

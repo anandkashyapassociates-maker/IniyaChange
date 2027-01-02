@@ -4,7 +4,6 @@ import {
   Calendar,
   Search,
   RefreshCw,
-  Download,
   RotateCcw,
   IndianRupee,
   FileText,
@@ -23,6 +22,7 @@ import {
 import retailReportService from '../../../services/retailReportService';
 import ProductSaleReceiptModal from '../../../components/admin/ProductSaleReceiptModal';
 import TableLoader, { TableFetchOverlay } from '../../../components/TableLoader';
+import ReportExportMenu from '../../../components/ReportExportMenu';
 import { useToast } from '../../../context/ToastContext';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 
@@ -237,12 +237,7 @@ export default function RetailReportsPage({ role = 'admin' }) {
     setPage(1);
   };
 
-  const handleExportCSV = () => {
-    if (!reportData.length) {
-      toast.info('No data available to export.');
-      return;
-    }
-
+  const getExportPayload = () => {
     const headers = [
       'Receipt #',
       'Sale Date',
@@ -289,19 +284,19 @@ export default function RetailReportsPage({ role = 'admin' }) {
       ];
     });
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers, ...rows]
-        .map((r) => r.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
-        .join('\n');
-
-    const link = document.createElement('a');
-    link.setAttribute('href', encodeURI(csvContent));
-    link.setAttribute('download', `retail_product_report_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success('Retail Product Report exported to CSV.');
+    return {
+      title: 'Retail Product Reports',
+      subtitle: `Bills: ${summary.total_bills} | Units Sold: ${summary.total_units_sold}`,
+      filename: `retail_product_report_${new Date().toISOString().split('T')[0]}`,
+      headers,
+      rows,
+      kpis: [
+        { label: 'Total Bills', value: summary.total_bills },
+        { label: 'Net Bill Amount', value: formatCurrency(summary.total_bill_amount) },
+        { label: 'Collected', value: formatCurrency(summary.total_collected) },
+        { label: 'Due Balance', value: formatCurrency(summary.total_due_balance) },
+      ],
+    };
   };
 
   const hasFilters = Boolean(
@@ -348,20 +343,15 @@ export default function RetailReportsPage({ role = 'admin' }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-auto">
-          <button
-            type="button"
-            onClick={handleExportCSV}
-            disabled={!reportData.length}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer disabled:opacity-40"
-          >
-            <Download className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Export CSV</span>
-          </button>
+          <ReportExportMenu
+            getExportPayload={getExportPayload}
+            disabled={isLoading || !reportData.length}
+          />
 
           <button
             type="button"
             onClick={fetchReport}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-purple-600' : ''}`} />
             <span>Refresh</span>

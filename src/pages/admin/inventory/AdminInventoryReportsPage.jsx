@@ -5,7 +5,6 @@ import {
   Boxes,
   Search,
   RefreshCw,
-  Download,
   Calendar,
   User,
   Truck,
@@ -29,6 +28,7 @@ import {
 import adminInventoryService from '../../../services/adminInventoryService';
 import SearchableProductSelect from '../../../components/SearchableProductSelect';
 import TableLoader, { TableFetchOverlay } from '../../../components/TableLoader';
+import ReportExportMenu from '../../../components/ReportExportMenu';
 
 // Clean currency formatter: simple numbers without redundant .00 or trailing dots
 const formatCurrencySimple = (val) => {
@@ -218,10 +218,7 @@ export default function AdminInventoryReportsPage() {
     Boolean(endDate) ||
     datePreset !== 'all';
 
-  // Export current table view to CSV
-  const handleExportCSV = () => {
-    if (!dataItems.length) return;
-
+  const getExportPayload = () => {
     if (activeTab === 'products') {
       const headers = [
         'SR. NO.',
@@ -261,101 +258,89 @@ export default function AdminInventoryReportsPage() {
 
         return [
           srNo,
-          `"${(prod.product_name || '').replace(/"/g, '""')}"`,
-          `"${(prod.category?.name || 'N/A').replace(/"/g, '""')}"`,
-          `"${(prod.brand?.name || 'N/A').replace(/"/g, '""')}"`,
-          `"${(prod.vendor?.vendor_name || prod.vendor?.company_name || 'N/A').replace(/"/g, '""')}"`,
-          `"${prod.product_type || 'Standard'}"`,
-          `"${prod.business_unit || 'Units'}"`,
+          prod.product_name || '',
+          prod.category?.name || 'N/A',
+          prod.brand?.name || 'N/A',
+          prod.vendor?.vendor_name || prod.vendor?.company_name || 'N/A',
+          prod.product_type || 'Standard',
+          prod.business_unit || 'Units',
           qty,
           buyPrice.toFixed(2),
           totalVal.toFixed(2),
           mrp.toFixed(2),
           totalRetail.toFixed(2),
           prod.low_stock_threshold || 10,
-          `"${status}"`,
-          `"${adminName.replace(/"/g, '""')}"`,
-          `"${dateStr ? new Date(dateStr).toLocaleString() : ''}"`,
+          status,
+          adminName,
+          dateStr ? new Date(dateStr).toLocaleString() : '',
         ];
       });
 
-      const csvContent =
-        'data:text/csv;charset=utf-8,' +
-        [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-
-      const encodedUri = encodeURI(csvContent);
-      const link = document.createElement('a');
-      link.setAttribute('href', encodedUri);
-      link.setAttribute(
-        'download',
-        `inventory_products_report_${new Date().toISOString().split('T')[0]}.csv`
-      );
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-    } else {
-      const headers = [
-        'SR. NO.',
-        'Date',
-        'Time',
-        'Product Name',
-        'Category',
-        'Transaction Type',
-        'Performed By',
-        'Admin Email',
-        'Vendor Name',
-        'Rate (INR)',
-        'Credit (+ In)',
-        'Debit (- Out)',
-        'Unit',
-        'Total Value (INR)',
-        'Notes',
-      ];
-
-      const rows = dataItems.map((log, index) => {
-        const srNo = (pagination?.from || 1) + index;
-        const date = log.created_at ? new Date(log.created_at).toLocaleDateString() : '';
-        const time = log.created_at ? new Date(log.created_at).toLocaleTimeString() : '';
-        const isIssue = log.type === 'issue' || log.type === 'issued';
-        const isAdj = log.type === 'adjustment';
-        const qty = Math.abs(log.quantity || 0);
-        const rate = Number(log.buy_price || log.average_price || 0);
-        const totalVal = qty * rate;
-
-        return [
-          srNo,
-          `"${date}"`,
-          `"${time}"`,
-          `"${(log.product?.product_name || '').replace(/"/g, '""')}"`,
-          `"${(log.product?.category?.name || '').replace(/"/g, '""')}"`,
-          `"${isIssue ? 'Stock Issued' : isAdj ? 'Stock Adjustment' : 'Stock Added'}"`,
-          `"${(log.admin?.name || '').replace(/"/g, '""')}"`,
-          `"${log.admin?.email || ''}"`,
-          `"${(!isIssue && (log.vendor?.vendor_name || log.vendor?.company_name) ? (log.vendor.vendor_name || log.vendor.company_name) : '—').replace(/"/g, '""')}"`,
-          rate.toFixed(2),
-          !isIssue ? qty : 0,
-          isIssue ? qty : 0,
-          `"${log.business_unit || log.product?.business_unit || 'Units'}"`,
-          totalVal.toFixed(2),
-          `"${(log.notes || '').replace(/"/g, '""')}"`,
-        ];
-      });
-
-      const csvContent =
-        'data:text/csv;charset=utf-8,' +
-        [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-
-      const encodedUri = encodeURI(csvContent);
-      const link = document.createElement('a');
-      link.setAttribute('href', encodedUri);
-      link.setAttribute(
-        'download',
-        `inventory_transactions_report_${new Date().toISOString().split('T')[0]}.csv`
-      );
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      return {
+        title: 'Inventory Products Report',
+        subtitle: `Records: ${dataItems.length}`,
+        filename: `inventory_products_report_${new Date().toISOString().split('T')[0]}`,
+        headers,
+        rows,
+      };
     }
+
+    const headers = [
+      'SR. NO.',
+      'Date',
+      'Time',
+      'Product Name',
+      'Category',
+      'Transaction Type',
+      'Performed By',
+      'Admin Email',
+      'Vendor Name',
+      'Rate (INR)',
+      'Credit (+ In)',
+      'Debit (- Out)',
+      'Unit',
+      'Total Value (INR)',
+      'Notes',
+    ];
+
+    const rows = dataItems.map((log, index) => {
+      const srNo = (pagination?.from || 1) + index;
+      const date = log.created_at ? new Date(log.created_at).toLocaleDateString() : '';
+      const time = log.created_at ? new Date(log.created_at).toLocaleTimeString() : '';
+      const isIssue = log.type === 'issue' || log.type === 'issued';
+      const isAdj = log.type === 'adjustment';
+      const qty = Math.abs(log.quantity || 0);
+      const rate = Number(log.buy_price || log.average_price || 0);
+      const totalVal = qty * rate;
+
+      return [
+        srNo,
+        date,
+        time,
+        log.product?.product_name || '',
+        log.product?.category?.name || '',
+        isIssue ? 'Stock Issued' : isAdj ? 'Stock Adjustment' : 'Stock Added',
+        log.admin?.name || '',
+        log.admin?.email || '',
+        !isIssue && (log.vendor?.vendor_name || log.vendor?.company_name)
+          ? (log.vendor.vendor_name || log.vendor.company_name)
+          : '—',
+        rate.toFixed(2),
+        !isIssue ? qty : 0,
+        isIssue ? qty : 0,
+        log.business_unit || log.product?.business_unit || 'Units',
+        totalVal.toFixed(2),
+        log.notes || '',
+      ];
+    });
+
+    return {
+      title: 'Inventory Transactions Report',
+      subtitle: `Records: ${dataItems.length}`,
+      filename: `inventory_transactions_report_${new Date().toISOString().split('T')[0]}`,
+      headers,
+      rows,
+    };
   };
 
   return (
@@ -377,15 +362,10 @@ export default function AdminInventoryReportsPage() {
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
-          <button
-            onClick={handleExportCSV}
+          <ReportExportMenu
+            getExportPayload={getExportPayload}
             disabled={isLoading || !dataItems.length}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 border border-slate-200 transition-all shadow-2xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            title="Export filtered records to CSV"
-          >
-            <Download className="w-3.5 h-3.5 text-slate-500" />
-            <span>Export CSV</span>
-          </button>
+          />
 
           <button
             onClick={fetchReports}

@@ -4,7 +4,6 @@ import {
   Calendar,
   Search,
   RefreshCw,
-  Download,
   RotateCcw,
   IndianRupee,
   ShoppingBag,
@@ -19,6 +18,7 @@ import {
 } from 'lucide-react';
 import salesTaxReportService from '../../../services/salesTaxReportService';
 import TableLoader, { TableFetchOverlay } from '../../../components/TableLoader';
+import ReportExportMenu from '../../../components/ReportExportMenu';
 import { useToast } from '../../../context/ToastContext';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 
@@ -164,12 +164,7 @@ export default function SalesReportsPage({ role = 'admin' }) {
     setPage(1);
   };
 
-  const handleExportCSV = () => {
-    if (!reportData.length) {
-      toast.info('No sales records on this page to export.');
-      return;
-    }
-
+  const getExportPayload = () => {
     const headers = [
       'Sale Date',
       'Invoice #',
@@ -206,19 +201,19 @@ export default function SalesReportsPage({ role = 'admin' }) {
       r.payment_status || '',
     ]);
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers, ...rows]
-        .map((row) => row.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
-        .join('\n');
-
-    const link = document.createElement('a');
-    link.setAttribute('href', encodeURI(csvContent));
-    link.setAttribute('download', `sales_report_${datePreset}_${saleType}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success('Sales Report exported to CSV.');
+    return {
+      title: 'Sales Report',
+      subtitle: `Period: ${activePresetLabel} | Type: ${saleType.toUpperCase()}`,
+      filename: `sales_report_${datePreset}_${saleType}`,
+      headers,
+      rows,
+      kpis: [
+        { label: 'Total Sales', value: formatCurrency(summary.total_sales) },
+        { label: 'Total Collected', value: formatCurrency(summary.total_collected) },
+        { label: 'Total GST', value: formatCurrency(summary.total_gst) },
+        { label: 'Due Balance', value: formatCurrency(summary.total_due) },
+      ],
+    };
   };
 
   const showClinicCol = isSuperAdmin || clinics.length > 1;
@@ -252,19 +247,15 @@ export default function SalesReportsPage({ role = 'admin' }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-auto">
-          <button
-            type="button"
-            onClick={handleExportCSV}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors cursor-pointer shadow-xs"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Export CSV</span>
-          </button>
+          <ReportExportMenu
+            getExportPayload={getExportPayload}
+            disabled={isLoading || reportData.length === 0}
+          />
           <button
             type="button"
             onClick={fetchSalesReport}
             disabled={isLoading}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 transition-colors cursor-pointer shadow-xs disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer shadow-xs disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>

@@ -21,6 +21,7 @@ import {
 import activityLogService from '../../services/activityLogService';
 import { useToast } from '../../context/ToastContext';
 import { TableLoadingRows, TableFetchOverlay } from '../../components/TableLoader';
+import ReportExportMenu from '../../components/ReportExportMenu';
 
 const RETENTION_OPTIONS = [
   { value: 7, label: '7 Days' },
@@ -266,6 +267,36 @@ export default function ActivityLogsPage({ role = 'admin' }) {
         ? (actors.staff || [])
         : [...(actors.admins || []).map((a) => ({ ...a, _type: 'Admin' })), ...(actors.staff || []).map((s) => ({ ...s, _type: 'Staff' }))];
 
+  const getExportPayload = () => {
+    const headers = [
+      'Timestamp',
+      'Actor Type',
+      'Actor Name',
+      'Actor Email',
+      ...(isSuperAdmin ? ['Center'] : []),
+      'Action',
+      'Description',
+      'Endpoint',
+    ];
+    const rows = logs.map((log) => [
+      formatTimestamp(log.created_at),
+      log.actor_type || '',
+      log.actor_name || `ID #${log.actor_id}`,
+      log.actor_email || '',
+      ...(isSuperAdmin ? [log.clinic ? (log.clinic.branch_name || log.clinic.name) : 'Global'] : []),
+      log.action || '',
+      log.description || '',
+      log.method && log.route_path ? `${log.method} ${log.route_path}` : '',
+    ]);
+    return {
+      title: 'Activity & Audit Logs Report',
+      subtitle: `Total Logs: ${summary.total_logs} | Today: ${summary.today_logs}`,
+      filename: `activity_logs_${new Date().toISOString().slice(0, 10)}`,
+      headers,
+      rows,
+    };
+  };
+
   return (
     <div className="w-full space-y-5 pb-10">
       {/* Header Banner */}
@@ -322,6 +353,11 @@ export default function ActivityLogsPage({ role = 'admin' }) {
               </button>
             </>
           )}
+
+          <ReportExportMenu
+            getExportPayload={getExportPayload}
+            disabled={isLoading || logs.length === 0}
+          />
 
           <button
             type="button"

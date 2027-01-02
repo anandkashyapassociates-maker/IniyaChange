@@ -4,7 +4,6 @@ import {
   Calendar,
   Search,
   RefreshCw,
-  Download,
   RotateCcw,
   IndianRupee,
   ShoppingBag,
@@ -19,6 +18,7 @@ import {
 } from 'lucide-react';
 import salesTaxReportService from '../../../services/salesTaxReportService';
 import TableLoader, { TableFetchOverlay } from '../../../components/TableLoader';
+import ReportExportMenu from '../../../components/ReportExportMenu';
 import { useToast } from '../../../context/ToastContext';
 import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 
@@ -156,12 +156,7 @@ export default function TaxReportsPage({ role = 'admin' }) {
     setPage(1);
   };
 
-  const handleExportCSV = () => {
-    if (!reportData.length) {
-      toast.info('No tax records on this page to export.');
-      return;
-    }
-
+  const getExportPayload = () => {
     const headers = [
       'Invoice Date',
       'Invoice #',
@@ -192,19 +187,20 @@ export default function TaxReportsPage({ role = 'admin' }) {
       Number(r.total_amount || 0).toFixed(2),
     ]);
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers, ...rows]
-        .map((row) => row.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
-        .join('\n');
-
-    const link = document.createElement('a');
-    link.setAttribute('href', encodeURI(csvContent));
-    link.setAttribute('download', `gst_tax_report_${datePreset}_${saleType}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success('GST & Tax Report exported to CSV.');
+    return {
+      title: 'Tax Report (GST)',
+      subtitle: `Period: ${datePreset.replace(/_/g, ' ')} | Type: ${saleType.toUpperCase()}`,
+      filename: `gst_tax_report_${datePreset}_${saleType}`,
+      headers,
+      rows,
+      kpis: [
+        { label: 'Taxable Amount', value: formatCurrency(summary.total_taxable_amount) },
+        { label: 'CGST', value: formatCurrency(summary.total_cgst_amount) },
+        { label: 'SGST', value: formatCurrency(summary.total_sgst_amount) },
+        { label: 'Total GST', value: formatCurrency(summary.total_gst_amount) },
+        { label: 'Gross Total', value: formatCurrency(summary.total_gross_amount) },
+      ],
+    };
   };
 
   const showClinicCol = isSuperAdmin || clinics.length > 1;
@@ -237,19 +233,15 @@ export default function TaxReportsPage({ role = 'admin' }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-auto">
-          <button
-            type="button"
-            onClick={handleExportCSV}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors cursor-pointer shadow-xs"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Export CSV</span>
-          </button>
+          <ReportExportMenu
+            getExportPayload={getExportPayload}
+            disabled={isLoading || reportData.length === 0}
+          />
           <button
             type="button"
             onClick={fetchTaxReport}
             disabled={isLoading}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 transition-colors cursor-pointer shadow-xs disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer shadow-xs disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>

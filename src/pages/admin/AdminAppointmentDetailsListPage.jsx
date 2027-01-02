@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import adminMasterAppointmentService from '../../services/adminMasterAppointmentService';
 import { TableLoadingRows, TableFetchOverlay } from '../../components/TableLoader';
+import TablePagination, { paginateRows } from '../../components/TablePagination';
 import { useToast } from '../../context/ToastContext';
 import { getSessionSlotContext } from '../../utils/appointmentSlots';
 
@@ -47,6 +48,8 @@ export default function AdminAppointmentDetailsListPage() {
   const [dateScope, setDateScope] = useState('today'); // 'today' | 'all'
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'pending' | 'in_progress' | 'completed' | 'cancelled'
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(10);
 
   const todayStr = useMemo(() => {
     const d = new Date();
@@ -140,6 +143,15 @@ export default function AdminAppointmentDetailsListPage() {
         return String(a.session_time || '').localeCompare(String(b.session_time || ''));
       });
   }, [allRows, dateScope, statusFilter, search, todayStr]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [dateScope, statusFilter, search]);
+
+  const { rows: paginatedRows, startIndex } = useMemo(
+    () => paginateRows(filteredRows, page, perPage),
+    [filteredRows, page, perPage]
+  );
 
   const counts = useMemo(() => {
     const base = allRows.filter((r) => {
@@ -294,12 +306,12 @@ export default function AdminAppointmentDetailsListPage() {
                   </td>
                 </tr>
               ) : (
-                filteredRows.map((row, idx) => {
+                paginatedRows.map((row, idx) => {
                   const st = String(row.status || 'pending').toLowerCase();
                   return (
                     <tr key={row.id || idx} className="hover:bg-slate-50/70 transition-colors">
                       <td className="py-3 px-3 text-center text-slate-400 font-mono text-[11px]">
-                        {idx + 1}
+                        {startIndex + idx + 1}
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">
                         <div className="font-semibold text-slate-800">
@@ -378,6 +390,15 @@ export default function AdminAppointmentDetailsListPage() {
             </tbody>
           </table>
         </div>
+
+        <TablePagination
+          totalItems={filteredRows.length}
+          page={page}
+          perPage={perPage}
+          onPageChange={setPage}
+          onPerPageChange={setPerPage}
+          itemLabel="appointments"
+        />
       </div>
     </div>
   );

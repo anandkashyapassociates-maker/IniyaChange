@@ -1195,14 +1195,14 @@ export default function ServiceExecutionDetailPage({ role = 'admin' }) {
         const hasRatingSelected = isStatusLocked
           ? Number(executionData?.patient_rating || 0) >= 1
           : Number(patientRating || 0) >= 1;
-        const activeRatingMultiplier = isStatusLocked
-          ? Math.max(1, Number(executionData?.patient_rating || execCommRows[0]?.rating_multiplier || 1))
-          : Number(patientRating || 0) >= 1
-            ? Number(patientRating)
-            : 1;
+        const selectedRatingNum = isStatusLocked
+          ? Number(executionData?.patient_rating || 0)
+          : Number(patientRating || 0);
+        const isEligibleRating = !hasRatingSelected || selectedRatingNum >= 3;
+        const activeRatingFactor = isEligibleRating ? 1 : 0;
 
         const baseExecComm = Number(session.service?.execution_commission ?? 0);
-        const liveTotalPool = Number((baseExecComm * activeQtyMultiplier * activeRatingMultiplier).toFixed(2));
+        const liveTotalPool = Number((baseExecComm * activeQtyMultiplier * activeRatingFactor).toFixed(2));
         const count = execCommRows.length;
         const baseShare = count > 0 ? Math.floor((liveTotalPool / count) * 100) / 100 : 0;
         const remainder = count > 0 ? Number((liveTotalPool - baseShare * count).toFixed(2)) : 0;
@@ -1288,12 +1288,22 @@ export default function ServiceExecutionDetailPage({ role = 'admin' }) {
                     {baseExecComm > 0 && (
                       <span>
                         {' '}
-                        • 1★ Base: <strong className="text-indigo-700 font-mono">{formatCurrency(baseExecComm)}</strong> × Qty{' '}
-                        <strong className="text-slate-800">{activeQtyMultiplier}</strong> × Rating{' '}
-                        <strong className="text-amber-600 font-mono">{activeRatingMultiplier}★</strong> ={' '}
-                        <strong className="text-emerald-700 font-mono">{formatCurrency(liveTotalPool)}</strong>
+                        • Service Comm: <strong className="text-indigo-700 font-mono">{formatCurrency(baseExecComm)}</strong> × Qty{' '}
+                        <strong className="text-slate-800">{activeQtyMultiplier}</strong>
+                        {hasRatingSelected ? (
+                          <>
+                            {' '}• Rating <strong className={isEligibleRating ? 'text-amber-600 font-mono' : 'text-rose-600 font-mono'}>{selectedRatingNum}★</strong>{' '}
+                            <span className={isEligibleRating ? 'text-emerald-700 font-semibold' : 'text-rose-600 font-semibold'}>
+                              ({isEligibleRating ? '3★-5★ Eligible' : '<3★ No Comm'})
+                            </span>
+                          </>
+                        ) : null}{' '}
+                        ={' '}
+                        <strong className={isEligibleRating ? 'text-emerald-700 font-mono' : 'text-rose-600 font-mono'}>
+                          {formatCurrency(liveTotalPool)}
+                        </strong>
                         {!hasRatingSelected && !isStatusLocked && (
-                          <span className="ml-1 text-[10px] text-amber-600 font-semibold">(Updates live with star rating)</span>
+                          <span className="ml-1 text-[10px] text-amber-700 font-semibold">(3★-5★: Full Comm • Below 3★: ₹0)</span>
                         )}
                       </span>
                     )}
@@ -1796,14 +1806,15 @@ export default function ServiceExecutionDetailPage({ role = 'admin' }) {
                         })}
                       </div>
 
-                      <div className="flex items-center justify-between text-[11px] px-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] px-1">
                         <span className="text-slate-500">
                           {activeDisplayStar > 0 ? (
-                            <strong className="text-amber-700">
-                              Selected: {activeDisplayStar} Star{activeDisplayStar > 1 ? 's' : ''} ({RATING_LABELS[activeDisplayStar]})
+                            <strong className={activeDisplayStar >= 3 ? 'text-emerald-700' : 'text-rose-600'}>
+                              Selected: {activeDisplayStar} Star{activeDisplayStar > 1 ? 's' : ''} ({RATING_LABELS[activeDisplayStar]}) •{' '}
+                              {activeDisplayStar >= 3 ? 'Full Commission Eligible' : 'Below 3★ (₹0 Commission)'}
                             </strong>
                           ) : (
-                            'Tap a star (1 to 5) based on patient feedback'
+                            '3★, 4★, 5★ = Full Service Commission • Below 3★ = ₹0 Commission'
                           )}
                         </span>
                         {isRatedReady && (
