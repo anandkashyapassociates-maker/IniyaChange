@@ -73,7 +73,6 @@ class AdminManagementController extends Controller
                 'required',
                 'integer',
                 'exists:clinics,id',
-                Rule::unique('admins', 'clinic_id'),
             ],
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:admins,email'],
@@ -90,7 +89,6 @@ class AdminManagementController extends Controller
 
         $validated = $request->validate($rules, [
             'clinic_id.required' => 'Please select a clinic branch for this administrator.',
-            'clinic_id.unique' => 'This clinic branch already has an assigned administrator. Each clinic can only have one admin.',
         ]);
 
         $status = $validated['status'] ?? (isset($validated['is_active']) ? ($validated['is_active'] ? 'active' : 'inactive') : 'active');
@@ -167,7 +165,6 @@ class AdminManagementController extends Controller
                 'required',
                 'integer',
                 'exists:clinics,id',
-                Rule::unique('admins', 'clinic_id')->ignore($admin->id),
             ],
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique('admins')->ignore($admin->id)],
@@ -178,7 +175,6 @@ class AdminManagementController extends Controller
             'is_active' => ['sometimes', 'boolean'],
         ], [
             'clinic_id.required' => 'Please select a clinic branch for this administrator.',
-            'clinic_id.unique' => 'This clinic branch already has an assigned administrator. Each clinic can only have one admin.',
             'password.min' => 'Password must be at least 8 characters long.',
             'password.confirmed' => 'New password and confirm password do not match.',
         ]);

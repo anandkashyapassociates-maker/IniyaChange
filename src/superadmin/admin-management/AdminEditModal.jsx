@@ -75,24 +75,14 @@ export default function AdminEditModal({ admin, isOpen, onClose, onSuccess }) {
     toast.success('Password copied to clipboard!');
   };
 
-  // Load clinic options (only unassigned clinics + current admin's clinic)
+  // Load all active clinic options (supports multiple admins per clinic)
   useEffect(() => {
     let isMounted = true;
     const loadClinics = async () => {
       setIsLoadingClinics(true);
       try {
-        const res = await clinicManagementService.getClinicOptions({
-          unassigned_admin_only: 1,
-          except_admin_id: admin?.id,
-        });
-        const rawList = res?.clinics || (Array.isArray(res) ? res : []);
-        const currentClinicId = admin?.clinic_id || admin?.clinic?.id;
-        const list = rawList.filter(
-          (c) =>
-            !c.admins_count ||
-            Number(c.admins_count) === 0 ||
-            (currentClinicId && String(c.id) === String(currentClinicId))
-        );
+        const res = await clinicManagementService.getClinicOptions();
+        const list = [...(res?.clinics || (Array.isArray(res) ? res : []))];
 
         if (admin?.clinic && !list.some((c) => String(c.id) === String(admin.clinic.id))) {
           list.unshift(admin.clinic);
