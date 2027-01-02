@@ -164,6 +164,7 @@ export default function AppRoutes() {
           <Route path="/superadmin/staff-management/create" element={<StaffCreationPage />} />
           <Route path="/superadmin/staff-management/details" element={<StaffDetailsPage />} />
           <Route path="/superadmin/staff-management/kyc" element={<SuperAdminStaffKycPage />} />
+          <Route path="/superadmin/staff-management/permissions" element={<SuperAdminPermissionsPage />} />
           <Route path="/superadmin/permissions" element={<SuperAdminPermissionsPage />} />
           <Route path="/superadmin/staff-management/biz-commission" element={<SuperAdminStaffBizCommissionPage />} />
           <Route path="/superadmin/staff-management/biz-commission/:id" element={<SuperAdminStaffBizVolumeDetailPage />} />

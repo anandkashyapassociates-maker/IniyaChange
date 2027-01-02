@@ -9,6 +9,7 @@ use App\Models\InventoryProduct;
 use App\Models\ProductSale;
 use App\Models\ProductSaleItem;
 use App\Models\Staff;
+use App\Support\StaffScope;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -124,8 +125,9 @@ class RetailReportController extends Controller
         $toDate = $request->input('to_date');
         $this->applyDateFilter($query, 'sale_date', $preset, $fromDate, $toDate);
 
-        // 7. Staff Commission Filter (JSON array match across SQL dialects)
-        $staffId = $request->input('staff_id');
+        // 7. Staff Commission Filter (JSON array match across SQL dialects — locked to own ID for Staff users)
+        $staffScopeId = StaffScope::staffIdFor($user);
+        $staffId = $staffScopeId ?: $request->input('staff_id');
         if ($staffId) {
             $targetStaffId = (int) $staffId;
             $matchingIds = (clone $query)
@@ -249,6 +251,9 @@ class RetailReportController extends Controller
         $staffQuery = Staff::where('status', 'active');
         if ($clinicId) {
             $staffQuery->where('clinic_id', $clinicId);
+        }
+        if ($staffScopeId = StaffScope::staffIdFor($user)) {
+            $staffQuery->where('id', $staffScopeId);
         }
         $staff = $staffQuery
             ->select('id', 'clinic_id', 'name', 'staff_code', 'department', 'designation')
