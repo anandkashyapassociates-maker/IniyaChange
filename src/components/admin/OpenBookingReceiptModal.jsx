@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { Printer, X, Receipt, Building2, User, CheckCircle2, Users } from 'lucide-react';
+import { Printer, X, Receipt, Building2, User, CheckCircle2 } from 'lucide-react';
 import { printElementInIframe } from '../../utils/printDocument';
 
 function numberToWords(amount) {
@@ -50,7 +50,6 @@ export default function OpenBookingReceiptModal({ isOpen, onClose, openBooking }
 
   const clinic = openBooking.clinic || {};
   const customer = openBooking.customer || {};
-  const partners = Array.isArray(openBooking.sales_partners) ? openBooking.sales_partners : [];
   const isRefunded = openBooking.status === 'refunded';
   const isConverted = openBooking.status === 'converted';
   const convertedPkgNumber = openBooking.converted_master_appointment?.appointment_number || null;
@@ -219,26 +218,6 @@ export default function OpenBookingReceiptModal({ isOpen, onClose, openBooking }
                   </p>
                   <p className="font-bold text-slate-900 mt-0.5">{numberToWords(openBooking.paid_amount)}</p>
                 </div>
-
-                {partners.length > 0 && (
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1 mb-1">
-                      <Users className="w-3 h-3" /> Assigned Staff Commission
-                    </p>
-                    <div className="space-y-1">
-                      {partners.map((sp, i) => (
-                        <div key={i} className="flex items-center justify-between text-[11px]">
-                          <span className="font-semibold text-slate-800">
-                            {sp.name} {sp.code ? `(${sp.code})` : ''}
-                          </span>
-                          <span className="font-mono font-bold text-indigo-700">
-                            {Number(sp.service_percentage || 0)}% ({fmtRs(sp.commission_amount)})
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </div>
 
               <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5 font-mono">
