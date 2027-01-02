@@ -47,10 +47,8 @@ export default function AdminForm({
     const loadClinics = async () => {
       setIsLoadingClinics(true);
       try {
-        const res = await clinicManagementService.getClinicOptions({ unassigned_admin_only: 1 });
-        const rawList = res?.clinics || (Array.isArray(res) ? res : []);
-        // Enforce 1 Admin per Clinic: only show clinics without an assigned admin
-        const list = rawList.filter((c) => !c.admins_count || Number(c.admins_count) === 0);
+        const res = await clinicManagementService.getClinicOptions();
+        const list = res?.clinics || (Array.isArray(res) ? res : []);
         if (isMounted) {
           setClinics(list);
           if (list.length === 1) {
@@ -225,10 +223,10 @@ export default function AdminForm({
               <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
               <div>
                 <p className="font-bold text-amber-900 text-xs sm:text-sm">
-                  All registered clinics already have an assigned administrator
+                  No active clinic branches found
                 </p>
                 <p className="text-amber-800 text-[11px] mt-0.5 leading-relaxed">
-                  Every clinic branch operates under 1 dedicated administrator (1 Clinic = 1 Admin rule). To provision another administrator account, please create a new clinic branch first.
+                  Please register at least one active clinic branch before creating an administrator account.
                 </p>
               </div>
             </div>
@@ -260,7 +258,7 @@ export default function AdminForm({
                 }`}
               >
                 <option value="">
-                  {isLoadingClinics ? 'Loading available clinics...' : '-- Choose Clinic Branch (1 Admin per Clinic) --'}
+                  {isLoadingClinics ? 'Loading available clinics...' : '-- Choose Clinic Branch --'}
                 </option>
                 {clinics.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -280,94 +278,105 @@ export default function AdminForm({
 
         {/* Selected Clinic Details Auto-Preview Card */}
         {selectedClinic ? (
-          <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-blue-50/70 via-indigo-50/40 to-slate-50 border border-blue-200/80 space-y-3.5 animate-scale-up">
-            <div className="flex items-center justify-between flex-wrap gap-2 pb-2.5 border-b border-blue-200/60">
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span className="text-xs font-bold text-blue-900">
+          <div className="p-4 sm:p-5 rounded-2xl bg-slate-50/90 border border-slate-200/90 space-y-4 animate-scale-up">
+            <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-200/80">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                <span className="text-xs font-bold text-slate-900">
                   Assigned Clinic Profile Loaded
                 </span>
+                {selectedClinic.admins_count !== undefined && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200/70">
+                    {Number(selectedClinic.admins_count) || 0} {Number(selectedClinic.admins_count) === 1 ? 'Admin' : 'Admins'} Assigned
+                  </span>
+                )}
               </div>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-white text-blue-700 border border-blue-200 shadow-2xs">
-                <Lock className="w-3 h-3" />
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-white text-blue-700 border border-slate-200 shadow-2xs">
+                <Building2 className="w-3 h-3 text-blue-600" />
                 {selectedClinic.clinic_code}
               </span>
             </div>
 
-            {/* Read-only populated info inputs */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+            {/* Clean text-based clinic metadata grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {/* Clinic Name & Branch */}
-              <div className="min-w-0">
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                  Clinic / Branch Name
-                </label>
-                <input
-                  type="text"
-                  readOnly
-                  disabled
-                  value={`${selectedClinic.name} ${selectedClinic.branch_name ? `(${selectedClinic.branch_name})` : ''}`}
-                  className="w-full px-3 py-2 text-xs bg-white/90 border border-blue-200/80 rounded-xl text-slate-800 font-semibold cursor-not-allowed shadow-2xs"
-                />
+              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-white border border-slate-200/70 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 mt-0.5">
+                  <Building2 className="w-3.5 h-3.5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Clinic / Branch Name
+                  </p>
+                  <p className="text-xs font-bold text-slate-900 mt-0.5 leading-snug break-words">
+                    {selectedClinic.name}
+                    {selectedClinic.branch_name ? (
+                      <span className="font-medium text-slate-500"> ({selectedClinic.branch_name})</span>
+                    ) : null}
+                  </p>
+                </div>
               </div>
 
               {/* Location / Area */}
-              <div className="min-w-0">
-                <label className="block text-[11px] font-bold text-slate-600 mb-1 flex items-center gap-1">
-                  <Compass className="w-3 h-3 text-blue-500" />
-                  <span>Location / Area</span>
-                </label>
-                <input
-                  type="text"
-                  readOnly
-                  disabled
-                  value={selectedClinic.location || '—'}
-                  className="w-full px-3 py-2 text-xs bg-white/90 border border-blue-200/80 rounded-xl text-slate-800 font-medium cursor-not-allowed shadow-2xs"
-                />
+              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-white border border-slate-200/70 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 mt-0.5">
+                  <Compass className="w-3.5 h-3.5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Location / Area
+                  </p>
+                  <p className="text-xs font-semibold text-slate-800 mt-0.5 leading-snug break-words">
+                    {selectedClinic.location || '—'}
+                  </p>
+                </div>
               </div>
 
               {/* City / State */}
-              <div className="min-w-0">
-                <label className="block text-[11px] font-bold text-slate-600 mb-1 flex items-center gap-1">
-                  <Globe className="w-3 h-3 text-blue-500" />
-                  <span>City / State</span>
-                </label>
-                <input
-                  type="text"
-                  readOnly
-                  disabled
-                  value={`${selectedClinic.city || '—'}, ${selectedClinic.state || '—'} ${selectedClinic.postal_code ? `(${selectedClinic.postal_code})` : ''}`}
-                  className="w-full px-3 py-2 text-xs bg-white/90 border border-blue-200/80 rounded-xl text-slate-800 font-medium cursor-not-allowed shadow-2xs"
-                />
+              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-white border border-slate-200/70 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-cyan-50 text-cyan-600 flex items-center justify-center shrink-0 mt-0.5">
+                  <Globe className="w-3.5 h-3.5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    City / State
+                  </p>
+                  <p className="text-xs font-semibold text-slate-800 mt-0.5 leading-snug break-words">
+                    {selectedClinic.city || '—'}
+                    {selectedClinic.state ? `, ${selectedClinic.state}` : ''}
+                    {selectedClinic.postal_code ? ` (${selectedClinic.postal_code})` : ''}
+                  </p>
+                </div>
               </div>
 
               {/* Full Physical Address */}
-              <div className="min-w-0 sm:col-span-2">
-                <label className="block text-[11px] font-bold text-slate-600 mb-1 flex items-center gap-1">
-                  <MapPin className="w-3 h-3 text-blue-500" />
-                  <span>Full Clinic Address</span>
-                </label>
-                <input
-                  type="text"
-                  readOnly
-                  disabled
-                  value={selectedClinic.address || '—'}
-                  className="w-full px-3 py-2 text-xs bg-white/90 border border-blue-200/80 rounded-xl text-slate-800 font-medium cursor-not-allowed shadow-2xs"
-                />
+              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-white border border-slate-200/70 min-w-0 sm:col-span-2">
+                <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
+                  <MapPin className="w-3.5 h-3.5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Full Clinic Address
+                  </p>
+                  <p className="text-xs font-medium text-slate-800 mt-0.5 leading-relaxed break-words">
+                    {selectedClinic.address || '—'}
+                  </p>
+                </div>
               </div>
 
               {/* Clinic Phone */}
-              <div className="min-w-0">
-                <label className="block text-[11px] font-bold text-slate-600 mb-1 flex items-center gap-1">
-                  <Phone className="w-3 h-3 text-blue-500" />
-                  <span>Clinic Contact Phone</span>
-                </label>
-                <input
-                  type="text"
-                  readOnly
-                  disabled
-                  value={selectedClinic.phone || '—'}
-                  className="w-full px-3 py-2 text-xs bg-white/90 border border-blue-200/80 rounded-xl text-slate-800 font-mono cursor-not-allowed shadow-2xs"
-                />
+              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-white border border-slate-200/70 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-violet-50 text-violet-600 flex items-center justify-center shrink-0 mt-0.5">
+                  <Phone className="w-3.5 h-3.5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Clinic Contact Phone
+                  </p>
+                  <p className="text-xs font-mono font-bold text-slate-900 mt-0.5 select-all">
+                    {selectedClinic.phone || '—'}
+                  </p>
+                </div>
               </div>
             </div>
           </div>

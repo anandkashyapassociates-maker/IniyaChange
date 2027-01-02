@@ -234,9 +234,9 @@ class ProductController extends Controller
             ], 403);
         }
 
-        if (! ($admin instanceof Staff) && (int) $product->created_by_admin_id !== (int) $admin->id) {
+        if (! ($admin instanceof Staff) && empty($product->clinic_id) && $product->created_by_admin_id && (int) $product->created_by_admin_id !== (int) $admin->id) {
             return response()->json([
-                'message' => 'Unauthorized. You can only edit products created by you.',
+                'message' => 'Unauthorized. You can only edit products belonging to your clinic.',
             ], 403);
         }
 
@@ -353,9 +353,9 @@ class ProductController extends Controller
             ], 403);
         }
 
-        if (! ($admin instanceof Staff) && (int) $product->created_by_admin_id !== (int) $admin->id) {
+        if (! ($admin instanceof Staff) && empty($product->clinic_id) && $product->created_by_admin_id && (int) $product->created_by_admin_id !== (int) $admin->id) {
             return response()->json([
-                'message' => 'Unauthorized. You can only delete products created by you.',
+                'message' => 'Unauthorized. You can only delete products belonging to your clinic.',
             ], 403);
         }
 

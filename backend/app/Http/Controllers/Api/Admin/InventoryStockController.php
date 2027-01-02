@@ -381,10 +381,10 @@ class InventoryStockController extends Controller
             ], 403);
         }
 
-        // Ownership enforcement (Clinic-permitted Staff allowed within same clinic)
-        if (! ($admin instanceof Staff) && $product->inventory_updated_by && (int) $product->inventory_updated_by !== (int) $admin->id) {
+        // Ownership enforcement within the same clinic (supports multiple admins per clinic)
+        if (! ($admin instanceof Staff) && empty($product->clinic_id) && $product->inventory_updated_by && (int) $product->inventory_updated_by !== (int) $admin->id) {
             return response()->json([
-                'message' => 'Unauthorized. Only the admin who added this inventory can edit it.',
+                'message' => 'Unauthorized. Only admins from this clinic can edit its inventory.',
             ], 403);
         }
 
