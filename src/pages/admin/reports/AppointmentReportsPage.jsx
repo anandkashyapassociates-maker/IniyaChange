@@ -512,7 +512,7 @@ export default function AppointmentReportsPage({
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto px-2 sm:px-4 py-4">
+    <div className="w-full space-y-5">
       {/* ======================================================== */}
       {/* TOP HEADER & TAB BAR                                     */}
       {/* ======================================================== */}

@@ -1289,7 +1289,7 @@ export default function SuperAdminLayout() {
       {/* ======================================================== */}
       <div className="flex-1 flex flex-col min-w-0 min-h-screen">
         {/* Top Header */}
-        <header className="h-18 bg-white border-b border-slate-200 px-3 sm:px-8 flex items-center justify-between sticky top-0 z-30 shadow-xs relative">
+        <header className="h-18 bg-white border-b border-slate-200 px-4 sm:px-7 flex items-center justify-between sticky top-0 z-30 shadow-xs relative">
           {/* Left: Mobile Menu Toggle & Portal Title (Short on mobile, Full on desktop) */}
           <div className="flex items-center gap-1.5 sm:gap-3 shrink-0 z-10">
             <button
@@ -1383,7 +1383,7 @@ export default function SuperAdminLayout() {
       </header>
 
         {/* Page View Body */}
-        <main className="flex-1 px-4 py-4 sm:px-6 sm:py-5 lg:px-7 lg:py-5 pb-3 sm:pb-4 lg:pb-5 max-w-full w-full">
+        <main className="flex-1 px-4 py-4 sm:px-6 sm:py-5 lg:px-7 lg:py-5 max-w-full w-full">
           <Outlet />
         </main>
 

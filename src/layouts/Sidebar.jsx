@@ -383,7 +383,7 @@ export default function Sidebar({
       ? [
           {
             key: 'staff-reports',
-            label: 'Staff Reports',
+            label: 'Self Report',
             icon: Wallet,
             color: 'from-purple-600 to-indigo-600',
             isDropdown: true,

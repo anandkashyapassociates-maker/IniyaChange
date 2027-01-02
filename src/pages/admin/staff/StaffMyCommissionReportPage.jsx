@@ -199,7 +199,7 @@ export default function StaffMyCommissionReportPage() {
         <div className="bg-white rounded-2xl border border-purple-200/80 p-5 shadow-xs min-w-0">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-purple-700">
-              My Staff Commission
+              My Commission
             </span>
             <Award className="w-4 h-4 text-purple-600 shrink-0" />
           </div>
