@@ -113,6 +113,284 @@ class ServiceExecutionController extends Controller
     }
 
     /**
+     * List all service executions across all patients/sessions for the clinic,
+     * with search, status, and date filters plus summary KPIs.
+     */
+    public function allExecutions(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $clinicId = $this->resolveScopedClinicId($request);
+        $isSuperAdmin = empty($user?->clinic_id);
+
+        $search = trim((string) $request->input('search', ''));
+        $status = strtolower(trim((string) $request->input('status', 'all')));
+        $dateFrom = trim((string) $request->input('date_from', ''));
+        $dateTo = trim((string) $request->input('date_to', ''));
+        $perPage = max(5, min(100, (int) $request->input('per_page', 15)));
+
+        $baseQuery = ServiceExecution::query();
+
+        if ($clinicId) {
+            $baseQuery->where('service_executions.clinic_id', $clinicId);
+        }
+
+        if ($dateFrom !== '') {
+            $baseQuery->whereDate('service_executions.execution_date', '>=', $dateFrom);
+        }
+
+        if ($dateTo !== '') {
+            $baseQuery->whereDate('service_executions.execution_date', '<=', $dateTo);
+        }
+
+        if ($search !== '') {
+            $baseQuery->where(function ($q) use ($search) {
+                $q->where('service_executions.id', 'like', "%{$search}%")
+                    ->orWhereHas('customer', function ($cq) use ($search) {
+                        $cq->where('name', 'like', "%{$search}%")
+                            ->orWhere('mobile', 'like', "%{$search}%")
+                            ->orWhere('email', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('service', function ($sq) use ($search) {
+                        $sq->where('name', 'like', "%{$search}%")
+                            ->orWhereHas('category', function ($catQ) use ($search) {
+                                $catQ->where('name', 'like', "%{$search}%");
+                            });
+                    })
+                    ->orWhereHas('masterAppointment', function ($mq) use ($search) {
+                        $mq->where('appointment_number', 'like', "%{$search}%")
+                            ->orWhereHas('salesTeam', function ($stq) use ($search) {
+                                $stq->where('name', 'like', "%{$search}%")
+                                    ->orWhere('sales_code', 'like', "%{$search}%");
+                            });
+                    })
+                    ->orWhereHas('executedBy', function ($eq) use ($search) {
+                        $eq->where('name', 'like', "%{$search}%")
+                            ->orWhere('staff_code', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('staffCommissions.staff', function ($scq) use ($search) {
+                        $scq->where('name', 'like', "%{$search}%")
+                            ->orWhere('staff_code', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        // Summary KPIs across the clinic/date/search scope
+        $summaryRow = (clone $baseQuery)
+            ->selectRaw('
+                COUNT(*) as total_executions,
+                SUM(CASE WHEN LOWER(COALESCE(status, "pending")) = "completed" THEN 1 ELSE 0 END) as completed_count,
+                SUM(CASE WHEN LOWER(COALESCE(status, "pending")) = "in_progress" THEN 1 ELSE 0 END) as in_progress_count,
+                SUM(CASE WHEN LOWER(COALESCE(status, "pending")) = "cancelled" THEN 1 ELSE 0 END) as cancelled_count,
+                SUM(CASE WHEN LOWER(COALESCE(status, "pending")) NOT IN ("completed", "in_progress", "cancelled") THEN 1 ELSE 0 END) as pending_count
+            ')
+            ->first();
+
+        $commissionQuery = StaffCommission::query()
+            ->whereIn('service_execution_id', (clone $baseQuery)->select('id'));
+        $totalCommissionPool = round((float) $commissionQuery->sum('commission_amount'), 2);
+
+        $listQuery = clone $baseQuery;
+        if ($status !== '' && $status !== 'all') {
+            $listQuery->whereRaw('LOWER(COALESCE(service_executions.status, "pending")) = ?', [$status]);
+        }
+
+        $executions = $listQuery
+            ->with([
+                'clinic:id,clinic_code,name,branch_name,city',
+                'customer:id,name,mobile,email,gender,age,image',
+                'service:id,service_category_id,name,price,slots,per_slot_price,execution_commission',
+                'service.category:id,name',
+                'masterAppointment:id,appointment_number,booking_type,appointment_date,sales_team_id,sales_commission,sales_partners,appointment_fees',
+                'masterAppointment.salesTeam:id,sales_code,name,department,mobile',
+                'appointmentSession:id,master_appointment_id,master_appointment_service_id,session_number,slot_number,service_id,status,session_date,quantity_used,slots_used,consultation_fee,staff_id,image',
+                'appointmentSession.staff:id,staff_code,name,designation,department',
+                'appointmentSession.packageService:id,master_appointment_id,service_id,quantity,slots,unit_price,service_fee,per_slot_fee',
+                'appointmentSession.packageService.service:id,slots',
+                'executedBy:id,staff_code,name,designation,department',
+                'staffCommissions.staff:id,staff_code,name,designation,department',
+            ])
+            ->orderByDesc('execution_date')
+            ->orderByDesc('id')
+            ->paginate($perPage);
+
+        // Batch-fetch completed sessions for all package_service_ids in this page
+        $pkgServiceIds = $executions->getCollection()
+            ->map(fn (ServiceExecution $e) => $e->appointmentSession?->master_appointment_service_id)
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $completedSessionsByPkg = empty($pkgServiceIds)
+            ? collect()
+            : AppointmentSession::whereIn('master_appointment_service_id', $pkgServiceIds)
+                ->where('status', AppointmentSession::STATUS_COMPLETED)
+                ->get(['id', 'master_appointment_service_id', 'quantity_used', 'slots_used', 'consultation_fee'])
+                ->groupBy('master_appointment_service_id');
+
+        $rows = $executions->getCollection()->map(function (ServiceExecution $exec) use ($completedSessionsByPkg) {
+            $session = $exec->appointmentSession;
+            $master = $exec->masterAppointment;
+            $pkgService = $session?->packageService;
+            $slotsPerUnit = max(1, (int) ($exec->service?->slots ?? $pkgService?->service?->slots ?? 1));
+
+            if ($pkgService) {
+                $totalQty = $pkgService->resolveQuantity();
+                $totalPool = $totalQty * $slotsPerUnit;
+                $serviceAmount = round(
+                    (float) ($pkgService->service_fee ?? ((float) ($pkgService->unit_price ?? 0) * $totalQty)),
+                    2
+                );
+
+                $completedForPs = $completedSessionsByPkg->get($pkgService->id, collect());
+                $usedQtyRaw = (int) $completedForPs->sum(fn ($s) => max(0, (int) ($s->quantity_used ?? 1)));
+                $usedPool = $slotsPerUnit > 1
+                    ? (int) $completedForPs->sum(fn ($s) => max(1, (int) ($s->slots_used ?? 1)))
+                    : $usedQtyRaw;
+
+                $executedQty = $slotsPerUnit > 1
+                    ? min($totalQty, intdiv($usedPool, $slotsPerUnit))
+                    : min($totalQty, $usedQtyRaw);
+                $balanceQty = $slotsPerUnit > 1
+                    ? max(0, intdiv(max(0, $totalPool - $usedPool), $slotsPerUnit))
+                    : max(0, $totalQty - $executedQty);
+
+                if ($slotsPerUnit > 1 && $totalPool > 0) {
+                    $executedAmount = round(min($serviceAmount, ($serviceAmount * min($usedPool, $totalPool)) / $totalPool), 2);
+                } elseif ($totalQty > 0) {
+                    $executedAmount = round(min($serviceAmount, ($serviceAmount * $executedQty) / $totalQty), 2);
+                } else {
+                    $executedAmount = 0.0;
+                }
+                $balanceAmount = max(0.0, round($serviceAmount - $executedAmount, 2));
+            } else {
+                $totalQty = max(1, (int) ($exec->quantity_used ?: $session?->quantity_used ?: 1));
+                $serviceAmount = round((float) ($session?->consultation_fee ?? $exec->service?->price ?? 0), 2);
+                $isCompleted = strtolower((string) $exec->status) === 'completed'
+                    || strtolower((string) ($session?->status ?? '')) === 'completed';
+                $executedQty = $isCompleted ? $totalQty : 0;
+                $balanceQty = $isCompleted ? 0 : $totalQty;
+                $executedAmount = $isCompleted ? $serviceAmount : 0.0;
+                $balanceAmount = $isCompleted ? 0.0 : $serviceAmount;
+            }
+
+            // Collect Sales Managers for the package (from sales_team relation & sales_partners JSON)
+            $salesManagers = [];
+            $seenSalesKeys = [];
+            if ($master?->salesTeam) {
+                $key = 'sales-' . $master->salesTeam->id;
+                $seenSalesKeys[$key] = true;
+                $salesManagers[] = [
+                    'name' => $master->salesTeam->name,
+                    'code' => $master->salesTeam->sales_code,
+                    'type' => 'sales',
+                ];
+            }
+            if ($master && is_array($master->sales_partners)) {
+                foreach ($master->sales_partners as $sp) {
+                    $spSessionId = $sp['session_id'] ?? null;
+                    if ($spSessionId !== null && (int) $spSessionId !== (int) $exec->appointment_session_id) {
+                        continue;
+                    }
+                    $spName = trim((string) ($sp['name'] ?? ''));
+                    if ($spName === '') {
+                        continue;
+                    }
+                    $key = ($sp['partner_type'] ?? 'partner') . '-' . ($sp['partner_id'] ?? $spName);
+                    if (isset($seenSalesKeys[$key])) {
+                        continue;
+                    }
+                    $seenSalesKeys[$key] = true;
+                    $salesManagers[] = [
+                        'name' => $spName,
+                        'code' => $sp['code'] ?? null,
+                        'type' => $sp['partner_type'] ?? 'staff',
+                        'percentage' => $sp['percentage'] ?? null,
+                    ];
+                }
+            }
+
+            // Collect Executors & Incentives for this execution
+            $executors = [];
+            $totalIncentive = round((float) $exec->staffCommissions->sum('commission_amount'), 2);
+            if ($exec->staffCommissions->isNotEmpty()) {
+                foreach ($exec->staffCommissions as $sc) {
+                    $executors[] = [
+                        'id' => $sc->staff_id,
+                        'name' => $sc->staff?->name ?: ('Staff #' . $sc->staff_id),
+                        'code' => $sc->staff?->staff_code,
+                        'commission_amount' => round((float) $sc->commission_amount, 2),
+                        'source' => 'commission',
+                    ];
+                }
+            } elseif ($exec->executedBy) {
+                $executors[] = [
+                    'id' => $exec->executedBy->id,
+                    'name' => $exec->executedBy->name,
+                    'code' => $exec->executedBy->staff_code,
+                    'commission_amount' => 0.0,
+                    'source' => 'executed_by',
+                ];
+            } elseif ($session?->staff) {
+                $executors[] = [
+                    'id' => $session->staff->id,
+                    'name' => $session->staff->name,
+                    'code' => $session->staff->staff_code,
+                    'commission_amount' => 0.0,
+                    'source' => 'assigned',
+                ];
+            }
+
+            $item = $exec->toArray();
+            $item['execution_code'] = 'EXEC-' . str_pad((string) $exec->id, 5, '0', STR_PAD_LEFT);
+            $item['report_metrics'] = [
+                'service_quantity' => $totalQty,
+                'service_amount' => $serviceAmount,
+                'executed_quantity' => $executedQty,
+                'executed_amount' => $executedAmount,
+                'balance_quantity' => $balanceQty,
+                'balance_amount' => $balanceAmount,
+                'total_incentive' => $totalIncentive,
+                'booking_date' => $master?->appointment_date?->format('Y-m-d') ?? ($master?->appointment_date ? (string) $master->appointment_date : null),
+                'execution_date' => $exec->execution_date?->format('Y-m-d') ?? ($exec->created_at?->format('Y-m-d')),
+                'sales_managers' => $salesManagers,
+                'executors' => $executors,
+            ];
+
+            return $item;
+        })->values();
+
+        $payload = [
+            'success' => true,
+            'data' => $rows,
+            'meta' => [
+                'current_page' => $executions->currentPage(),
+                'last_page' => $executions->lastPage(),
+                'per_page' => $executions->perPage(),
+                'total' => $executions->total(),
+                'from' => $executions->firstItem(),
+                'to' => $executions->lastItem(),
+            ],
+            'summary' => [
+                'total_executions' => (int) ($summaryRow->total_executions ?? 0),
+                'completed_count' => (int) ($summaryRow->completed_count ?? 0),
+                'in_progress_count' => (int) ($summaryRow->in_progress_count ?? 0),
+                'pending_count' => (int) ($summaryRow->pending_count ?? 0),
+                'cancelled_count' => (int) ($summaryRow->cancelled_count ?? 0),
+                'total_commission_pool' => $totalCommissionPool,
+            ],
+        ];
+
+        if ($isSuperAdmin) {
+            $payload['clinics'] = Clinic::select(['id', 'clinic_code', 'name', 'branch_name', 'city'])
+                ->orderBy('name')
+                ->get();
+        }
+
+        return response()->json($payload);
+    }
+
+    /**
      * Return a selected client/patient along with ALL their attached services & sessions
      * so each service can be executed individually on its own dedicated execution page.
      */
@@ -1178,8 +1456,45 @@ class ServiceExecutionController extends Controller
 
     private function validateTreatyOutWithinIn(mixed $inTreaty, mixed $outTreaty): ?JsonResponse
     {
-        $inTotal = round(collect((array) $inTreaty)->sum(fn ($r) => max(0, (float) ($r['qty'] ?? 0))), 3);
-        $outTotal = round(collect((array) $outTreaty)->sum(fn ($r) => max(0, (float) ($r['qty'] ?? 0))), 3);
+        $inRows = array_values((array) $inTreaty);
+        $outRows = array_values((array) $outTreaty);
+
+        $inTotal = round(collect($inRows)->sum(fn ($r) => max(0, (float) ($r['qty'] ?? 0))), 3);
+        $outTotal = round(collect($outRows)->sum(fn ($r) => max(0, (float) ($r['qty'] ?? 0))), 3);
+
+        // Enforce per-item OUT qty <= matching IN qty
+        $inByDetail = [];
+        foreach ($inRows as $row) {
+            $key = strtolower(trim((string) ($row['detail'] ?? '')));
+            if ($key !== '') {
+                $inByDetail[$key] = ($inByDetail[$key] ?? 0.0) + max(0, (float) ($row['qty'] ?? 0));
+            }
+        }
+
+        foreach ($outRows as $idx => $outRow) {
+            $outDetail = trim((string) ($outRow['detail'] ?? ''));
+            $outQty = max(0, (float) ($outRow['qty'] ?? 0));
+            $key = strtolower($outDetail);
+
+            $allowedMax = null;
+            if (
+                isset($inRows[$idx]) &&
+                strtolower(trim((string) ($inRows[$idx]['detail'] ?? ''))) === $key
+            ) {
+                $allowedMax = max(0, (float) ($inRows[$idx]['qty'] ?? 0));
+            } elseif ($key !== '' && array_key_exists($key, $inByDetail)) {
+                $allowedMax = $inByDetail[$key];
+            } elseif ($outQty > 0) {
+                $allowedMax = 0.0;
+            }
+
+            if ($allowedMax !== null && $outQty > $allowedMax + 0.0001) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "OUT Qty ({$outQty}) for \"{$outDetail}\" cannot exceed IN Qty ({$allowedMax}).",
+                ], 422);
+            }
+        }
 
         if ($outTotal > $inTotal + 0.0001) {
             return response()->json([

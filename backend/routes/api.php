@@ -258,6 +258,7 @@ Route::prefix('superadmin')
         // Service Execution Oversight (Read-Only across all Clinics)
         Route::prefix('service-execution')->group(function () {
             Route::get('/customers', [ServiceExecutionController::class, 'customers']);
+            Route::get('/executions', [ServiceExecutionController::class, 'allExecutions']);
             Route::get('/patient/{customerId}/services', [ServiceExecutionController::class, 'patientServices']);
             Route::get('/sessions/{sessionId}/executions', [ServiceExecutionController::class, 'executionsList']);
             Route::get('/sessions/{sessionId}/executions/{executionId}', [ServiceExecutionController::class, 'showExecution']);
@@ -548,6 +549,7 @@ Route::prefix('admin')
         Route::prefix('service-execution')->group(function () {
             Route::middleware('auth.permission:service_execution.view,service_execution.execute')->group(function () {
                 Route::get('/customers', [ServiceExecutionController::class, 'customers']);
+                Route::get('/executions', [ServiceExecutionController::class, 'allExecutions']);
                 Route::get('/patient/{customerId}/services', [ServiceExecutionController::class, 'patientServices']);
                 Route::get('/sessions/{sessionId}/executions', [ServiceExecutionController::class, 'executionsList']);
                 Route::get('/sessions/{sessionId}/executions/{executionId}', [ServiceExecutionController::class, 'showExecution']);

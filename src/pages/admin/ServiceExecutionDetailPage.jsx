@@ -127,10 +127,53 @@ export default function ServiceExecutionDetailPage({ role = 'admin' }) {
   const [outResult, setOutResult] = useState('');
   const [totalOutMeasurement, setTotalOutMeasurement] = useState('');
   const [outTreaty, setOutTreaty] = useState([]);
-  const [outTreatyDetail, setOutTreatyDetail] = useState('');
-  const [outTreatyQty, setOutTreatyQty] = useState('');
 
   const [savingSide, setSavingSide] = useState(null); // 'in' | 'out' | null
+
+  // Align OUT Treaty rows 1-to-1 with IN Treaty items so OUT never has separate Add items
+  const alignOutTreatyWithIn = useCallback((inList, outList, defaultEmpty = false) => {
+    const safeIn = Array.isArray(inList) ? inList : [];
+    const safeOut = Array.isArray(outList) ? outList : [];
+    const usedOutIndices = new Set();
+
+    return safeIn.map((inItem, idx) => {
+      const targetDetail = String(inItem?.detail || '').trim().toLowerCase();
+      let matchedIdx = -1;
+
+      if (
+        safeOut[idx] &&
+        !usedOutIndices.has(idx) &&
+        String(safeOut[idx]?.detail || '').trim().toLowerCase() === targetDetail
+      ) {
+        matchedIdx = idx;
+      } else {
+        matchedIdx = safeOut.findIndex(
+          (o, oIdx) =>
+            !usedOutIndices.has(oIdx) &&
+            String(o?.detail || '').trim().toLowerCase() === targetDetail
+        );
+      }
+
+      if (matchedIdx !== -1) {
+        usedOutIndices.add(matchedIdx);
+        const existingQty = safeOut[matchedIdx]?.qty;
+        return {
+          detail: inItem.detail,
+          qty:
+            existingQty === '' || existingQty === null || existingQty === undefined
+              ? defaultEmpty
+                ? ''
+                : 0
+              : existingQty,
+        };
+      }
+
+      return {
+        detail: inItem.detail,
+        qty: defaultEmpty ? '' : 0,
+      };
+    });
+  }, []);
 
   const syncCreatedExecutionIfNew = useCallback(
     (res) => {
@@ -265,16 +308,20 @@ export default function ServiceExecutionDetailPage({ role = 'admin' }) {
 
         setPatientRating(Number(exec?.patient_rating || 0));
         setPatientFeedback(exec?.patient_feedback || '');
+        const loadedInTreaty = Array.isArray(exec?.in_treaty) ? exec.in_treaty : [];
+        const loadedOutTreaty = Array.isArray(exec?.out_treaty) ? exec.out_treaty : [];
         setInResult(exec?.in_result || '');
         setTotalInMeasurement(exec?.total_in_measurement || '');
-        setInTreaty(Array.isArray(exec?.in_treaty) ? exec.in_treaty : []);
+        setInTreaty(loadedInTreaty);
         setOutResult(exec?.out_result || '');
         setTotalOutMeasurement(exec?.total_out_measurement || '');
-        setOutTreaty(Array.isArray(exec?.out_treaty) ? exec.out_treaty : []);
+        setOutTreaty(
+          loadedOutTreaty.length > 0
+            ? alignOutTreatyWithIn(loadedInTreaty, loadedOutTreaty, false)
+            : alignOutTreatyWithIn(loadedInTreaty, [], true)
+        );
         setInTreatyDetail('');
         setInTreatyQty('');
-        setOutTreatyDetail('');
-        setOutTreatyQty('');
         setDigitalSignature('');
         setResignMode(false);
         setFeedbackErrorHighlight(false);
@@ -284,7 +331,7 @@ export default function ServiceExecutionDetailPage({ role = 'admin' }) {
     } finally {
       setIsLoading(false);
     }
-  }, [sessionId, paramExecutionId, toast]);
+  }, [sessionId, paramExecutionId, role, alignOutTreatyWithIn, toast]);
 
   useEffect(() => {
     const incomingExecId = paramExecutionId || 'new';
@@ -363,12 +410,29 @@ export default function ServiceExecutionDetailPage({ role = 'admin' }) {
       return;
     }
 
-    const totalInQtyCheck = Math.round(
-      (Array.isArray(inTreaty) ? inTreaty : []).reduce((s, r) => s + (Number(r?.qty) || 0), 0) * 1000
-    ) / 1000;
-    const totalOutQtyCheck = Math.round(
-      (Array.isArray(outTreaty) ? outTreaty : []).reduce((s, r) => s + (Number(r?.qty) || 0), 0) * 1000
-    ) / 1000;
+    const safeInList = Array.isArray(inTreaty) ? inTreaty : [];
+    const syncedOutRows = alignOutTreatyWithIn(safeInList, outTreaty, false).map((r) => ({
+      detail: r.detail,
+      qty: r.qty === '' || r.qty === null || r.qty === undefined ? 0 : Number(r.qty),
+    }));
+
+    for (let i = 0; i < safeInList.length; i += 1) {
+      const inVal = Number(safeInList[i]?.qty || 0);
+      const outVal = Number(syncedOutRows[i]?.qty || 0);
+      if (Number.isNaN(outVal) || outVal < 0) {
+        toast.error(`Please enter a valid non-negative OUT Qty for "${safeInList[i]?.detail || 'Item'}".`);
+        return;
+      }
+      if (outVal > inVal + 0.0001) {
+        toast.error(
+          `OUT Qty (${outVal}) for "${safeInList[i]?.detail || 'Item'}" cannot exceed IN Qty (${inVal}).`
+        );
+        return;
+      }
+    }
+
+    const totalInQtyCheck = Math.round(safeInList.reduce((s, r) => s + (Number(r?.qty) || 0), 0) * 1000) / 1000;
+    const totalOutQtyCheck = Math.round(syncedOutRows.reduce((s, r) => s + (Number(r?.qty) || 0), 0) * 1000) / 1000;
     if (totalOutQtyCheck > totalInQtyCheck + 0.0001) {
       toast.error(
         `OUT Used Qty (${totalOutQtyCheck}) cannot exceed Total IN Qty (${totalInQtyCheck}). Please reduce OUT Used Qty.`
@@ -403,10 +467,10 @@ export default function ServiceExecutionDetailPage({ role = 'admin' }) {
       payload.patient_feedback = patientFeedback ? patientFeedback.trim() : '';
       payload.in_result = inResult ? inResult.trim() : '';
       payload.total_in_measurement = totalInMeasurement ? totalInMeasurement.trim() : '';
-      payload.in_treaty = inTreaty;
+      payload.in_treaty = safeInList;
       payload.out_result = outResult ? outResult.trim() : '';
       payload.total_out_measurement = totalOutMeasurement ? totalOutMeasurement.trim() : '';
-      payload.out_treaty = outTreaty;
+      payload.out_treaty = syncedOutRows;
       if (digitalSignature) {
         payload.digital_signature = digitalSignature;
         if (user?.name) {
@@ -421,10 +485,7 @@ export default function ServiceExecutionDetailPage({ role = 'admin' }) {
       );
       if (res && res.success) {
         toast.success('Service execution saved successfully!');
-        const custId = appointmentData?.customer?.id || appointmentData?.customer_id || queryCustomerId;
-        navigate(
-          `/admin/service-execution/session/${sessionData.id}${custId ? `?customer_id=${custId}` : ''}`
-        );
+        navigate(`${baseRoute}/details`);
       }
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to save service execution.');
@@ -472,10 +533,12 @@ export default function ServiceExecutionDetailPage({ role = 'admin' }) {
   if (queryClinicId) backParams.set('clinic_id', queryClinicId);
   if (backTargetCustomerId) backParams.set('customer_id', backTargetCustomerId);
   const backQuery = backParams.toString();
-  const backUrl = `${baseRoute}/session/${session.id}${backQuery ? `?${backQuery}` : ''}`;
   const activeExecStatus = executionData?.status || 'pending';
   const activeExecNumber = executionData?.execution_number || nextExecutionNumber;
   const isStatusLocked = activeExecStatus === 'completed' || activeExecStatus === 'cancelled';
+  const backUrl = isStatusLocked
+    ? `${baseRoute}/details${queryClinicId ? `?clinic_id=${queryClinicId}` : ''}`
+    : `${baseRoute}${backQuery ? `?${backQuery}` : ''}`;
   const isCounselling =
     master.booking_type === 'counselling' ||
     String(master.appointment_number || '').startsWith('CNS-') ||
@@ -732,14 +795,41 @@ export default function ServiceExecutionDetailPage({ role = 'admin' }) {
         const canEditInOut = canExecute && activeExecStatus !== 'cancelled';
         const sumTreatyQty = (list) =>
           Math.round((Array.isArray(list) ? list : []).reduce((s, r) => s + (Number(r?.qty) || 0), 0) * 1000) / 1000;
-        const totalInTreatyQty = sumTreatyQty(inTreaty);
-        const totalOutTreatyQty = sumTreatyQty(outTreaty);
+        const safeInList = Array.isArray(inTreaty) ? inTreaty : [];
+        const syncedOutList = alignOutTreatyWithIn(safeInList, outTreaty, true);
+        const toNumericOutRows = (rows) =>
+          rows.map((r) => ({
+            detail: r.detail,
+            qty: r.qty === '' || r.qty === null || r.qty === undefined ? 0 : Math.max(0, Number(r.qty)),
+          }));
+
+        const totalInTreatyQty = sumTreatyQty(safeInList);
+        const totalOutTreatyQty = sumTreatyQty(syncedOutList);
         const remainingTreatyQty = Math.max(0, Math.round((totalInTreatyQty - totalOutTreatyQty) * 1000) / 1000);
 
         const persistInOut = async (side, overrides = {}) => {
           if (!canEditInOut || !session?.id) return false;
-          const effIn = sumTreatyQty(overrides.in_treaty ?? inTreaty);
-          const effOut = sumTreatyQty(overrides.out_treaty ?? outTreaty);
+          const effInList = overrides.in_treaty ?? safeInList;
+          const effOutRaw = overrides.out_treaty ?? syncedOutList;
+          const effOutList = toNumericOutRows(effOutRaw);
+
+          for (let i = 0; i < effInList.length; i += 1) {
+            const inMax = Number(effInList[i]?.qty || 0);
+            const outVal = Number(effOutList[i]?.qty || 0);
+            if (Number.isNaN(outVal) || outVal < 0) {
+              toast.error(`Please enter a valid non-negative OUT Qty for "${effInList[i]?.detail || 'Item'}".`);
+              return false;
+            }
+            if (outVal > inMax + 0.0001) {
+              toast.error(
+                `OUT Qty (${outVal}) for "${effInList[i]?.detail || 'Item'}" cannot exceed IN Qty (${inMax}).`
+              );
+              return false;
+            }
+          }
+
+          const effIn = sumTreatyQty(effInList);
+          const effOut = sumTreatyQty(effOutList);
           if (effOut > effIn + 0.0001) {
             toast.error(`OUT Used Qty (${effOut}) cannot exceed Total IN Qty (${effIn}).`);
             return false;
@@ -751,12 +841,13 @@ export default function ServiceExecutionDetailPage({ role = 'admin' }) {
                 ? {
                     in_result: overrides.in_result ?? inResult,
                     total_in_measurement: overrides.total_in_measurement ?? totalInMeasurement,
-                    in_treaty: overrides.in_treaty ?? inTreaty,
+                    in_treaty: effInList,
+                    ...(overrides.out_treaty ? { out_treaty: effOutList } : {}),
                   }
                 : {
                     out_result: overrides.out_result ?? outResult,
                     total_out_measurement: overrides.total_out_measurement ?? totalOutMeasurement,
-                    out_treaty: overrides.out_treaty ?? outTreaty,
+                    out_treaty: effOutList,
                   };
             const res = await serviceExecutionService.saveInOutResultsForRun(
               session.id,
@@ -778,6 +869,29 @@ export default function ServiceExecutionDetailPage({ role = 'admin' }) {
           return false;
         };
 
+        const handleOutRowQtyChange = (idx, rawVal) => {
+          const inItem = safeInList[idx];
+          const maxQty = Number(inItem?.qty || 0);
+          let nextVal = rawVal;
+
+          if (rawVal !== '') {
+            const parsed = Number(rawVal);
+            if (Number.isNaN(parsed) || parsed < 0) {
+              toast.error('Quantity cannot be negative.');
+              return;
+            }
+            if (parsed > maxQty) {
+              toast.error(`OUT Qty for "${inItem?.detail || 'Item'}" cannot exceed IN Qty (${maxQty}).`);
+              nextVal = String(maxQty);
+            }
+          }
+
+          const updatedOut = syncedOutList.map((row, rIdx) =>
+            rIdx === idx ? { detail: inItem?.detail || row.detail, qty: nextVal } : row
+          );
+          setOutTreaty(updatedOut);
+        };
+
         const cardsConfig = [
           {
             side: 'in',
@@ -797,7 +911,7 @@ export default function ServiceExecutionDetailPage({ role = 'admin' }) {
             onMeasurementChange: setTotalInMeasurement,
             treatyLabel: 'IN Treaty',
             treatySummary: `Total IN Qty: ${totalInTreatyQty}`,
-            treatyList: inTreaty,
+            treatyList: safeInList,
             treatyDetailValue: inTreatyDetail,
             onTreatyDetailChange: setInTreatyDetail,
             treatyQtyValue: inTreatyQty,
@@ -805,6 +919,7 @@ export default function ServiceExecutionDetailPage({ role = 'admin' }) {
             treatyDetailPlaceholder: 'Detail / Product / Qty item',
             treatyQtyPlaceholder: 'Qty',
             qtyBadgePrefix: 'Qty',
+            allowAdd: true,
             onAddTreaty: async () => {
               const detail = inTreatyDetail.trim();
               if (!detail) {
@@ -816,30 +931,35 @@ export default function ServiceExecutionDetailPage({ role = 'admin' }) {
                 toast.error('Please enter a valid non-negative IN Qty.');
                 return;
               }
-              const nextList = [...inTreaty, { detail, qty: qtyVal }];
-              setInTreaty(nextList);
+              const nextInList = [...safeInList, { detail, qty: qtyVal }];
+              const nextOutList = [...syncedOutList, { detail, qty: '' }];
+              setInTreaty(nextInList);
+              setOutTreaty(nextOutList);
               setInTreatyDetail('');
               setInTreatyQty('');
-              await persistInOut('in', { in_treaty: nextList, silent: true });
-              toast.success('Added to IN Treaty.');
+              await persistInOut('in', {
+                in_treaty: nextInList,
+                out_treaty: nextOutList,
+                silent: true,
+              });
+              toast.success('Added to IN Treaty and synced to OUT Treaty.');
             },
             onRemoveTreaty: async (idx) => {
-              const nextList = inTreaty.filter((_, i) => i !== idx);
-              const nextInQty = sumTreatyQty(nextList);
-              if (nextInQty + 0.0001 < totalOutTreatyQty) {
-                toast.error(
-                  `Cannot remove: OUT Used Qty (${totalOutTreatyQty}) cannot exceed Total IN Qty (${nextInQty}). Remove or reduce OUT items first.`
-                );
-                return;
-              }
-              setInTreaty(nextList);
-              await persistInOut('in', { in_treaty: nextList, silent: true });
+              const nextInList = safeInList.filter((_, i) => i !== idx);
+              const nextOutList = syncedOutList.filter((_, i) => i !== idx);
+              setInTreaty(nextInList);
+              setOutTreaty(nextOutList);
+              await persistInOut('in', {
+                in_treaty: nextInList,
+                out_treaty: nextOutList,
+                silent: true,
+              });
             },
           },
           {
             side: 'out',
             title: 'OUT Result',
-            subtitle: 'Post-execution measurement & used quantity details',
+            subtitle: 'Post-execution measurement & final OUT quantity (max = IN Qty)',
             icon: ArrowUpFromLine,
             iconBg: 'bg-emerald-50 text-emerald-600 border-emerald-200',
             badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -853,48 +973,10 @@ export default function ServiceExecutionDetailPage({ role = 'admin' }) {
             measurementValue: totalOutMeasurement,
             onMeasurementChange: setTotalOutMeasurement,
             treatyLabel: 'OUT Treaty',
-            treatySummary: `Used: ${totalOutTreatyQty} / IN: ${totalInTreatyQty} (Bal: ${remainingTreatyQty})`,
-            maxOutQty: remainingTreatyQty,
-            treatyList: outTreaty,
-            treatyDetailValue: outTreatyDetail,
-            onTreatyDetailChange: setOutTreatyDetail,
-            treatyQtyValue: outTreatyQty,
-            onTreatyQtyChange: setOutTreatyQty,
-            treatyDetailPlaceholder: 'Used item / Treaty detail',
-            treatyQtyPlaceholder: `Max ${remainingTreatyQty}`,
-            qtyBadgePrefix: 'Used Qty',
-            onAddTreaty: async () => {
-              const detail = outTreatyDetail.trim();
-              if (!detail) {
-                toast.error('Please enter OUT Treaty detail.');
-                return;
-              }
-              const qtyVal = outTreatyQty !== '' ? Number(outTreatyQty) : 0;
-              if (Number.isNaN(qtyVal) || qtyVal < 0) {
-                toast.error('Please enter a valid non-negative Used Qty.');
-                return;
-              }
-              const nextOutTotal = Math.round((totalOutTreatyQty + qtyVal) * 1000) / 1000;
-              if (nextOutTotal > totalInTreatyQty + 0.0001) {
-                toast.error(
-                  totalInTreatyQty <= 0
-                    ? 'Please add IN Treaty quantity first. OUT Used Qty cannot exceed IN Qty.'
-                    : `OUT Used Qty (${qtyVal}) exceeds remaining IN Qty! (IN: ${totalInTreatyQty}, Already Used: ${totalOutTreatyQty}, Remaining: ${remainingTreatyQty}).`
-                );
-                return;
-              }
-              const nextList = [...outTreaty, { detail, qty: qtyVal }];
-              setOutTreaty(nextList);
-              setOutTreatyDetail('');
-              setOutTreatyQty('');
-              await persistInOut('out', { out_treaty: nextList, silent: true });
-              toast.success('Added to OUT Treaty.');
-            },
-            onRemoveTreaty: async (idx) => {
-              const nextList = outTreaty.filter((_, i) => i !== idx);
-              setOutTreaty(nextList);
-              await persistInOut('out', { out_treaty: nextList, silent: true });
-            },
+            treatySummary: `OUT: ${totalOutTreatyQty} / IN: ${totalInTreatyQty} (Diff: ${remainingTreatyQty})`,
+            treatyList: syncedOutList,
+            allowAdd: false,
+            onOutQtyChange: handleOutRowQtyChange,
           },
         ];
 
@@ -967,7 +1049,7 @@ export default function ServiceExecutionDetailPage({ role = 'admin' }) {
                       />
                     </div>
 
-                    {/* Field 3: IN Treaty / OUT Treaty (Detail + Qty + ADD) */}
+                    {/* Field 3: IN Treaty (Add + List) / OUT Treaty (Auto-Synced Qty Input Only) */}
                     <div className="space-y-2.5 pt-1 border-t border-slate-100">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <label className="text-[11px] font-bold text-slate-700">
@@ -978,12 +1060,12 @@ export default function ServiceExecutionDetailPage({ role = 'admin' }) {
                             {card.treatySummary}
                           </span>
                           <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${card.badgeClass}`}>
-                            {card.treatyList.length} Added
+                            {card.treatyList.length} {card.allowAdd ? 'Added' : 'Items'}
                           </span>
                         </div>
                       </div>
 
-                      {canEditInOut && (
+                      {canEditInOut && card.allowAdd && (
                         <div className="grid grid-cols-12 gap-2 items-center">
                           <input
                             type="text"
@@ -1001,7 +1083,6 @@ export default function ServiceExecutionDetailPage({ role = 'admin' }) {
                           <input
                             type="number"
                             min="0"
-                            max={card.maxOutQty}
                             step="any"
                             value={card.treatyQtyValue}
                             onChange={(e) => card.onTreatyQtyChange(e.target.value)}
@@ -1027,35 +1108,70 @@ export default function ServiceExecutionDetailPage({ role = 'admin' }) {
                       )}
 
                       {card.treatyList.length > 0 ? (
-                        <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
-                          {card.treatyList.map((item, idx) => (
-                            <div
-                              key={idx}
-                              className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-xs"
-                            >
-                              <span className="font-semibold text-slate-800 truncate">{item.detail}</span>
-                              <div className="flex items-center gap-2 shrink-0">
-                                <span className={`px-2 py-0.5 rounded-md font-mono font-bold text-[11px] border ${card.badgeClass}`}>
-                                  {card.qtyBadgePrefix}: {item.qty ?? 0}
-                                </span>
-                                {canEditInOut && (
-                                  <button
-                                    type="button"
-                                    disabled={isSaving}
-                                    onClick={() => card.onRemoveTreaty(idx)}
-                                    className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-40"
-                                    title="Remove"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
+                        <div className="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">
+                          {card.treatyList.map((item, idx) => {
+                            if (!card.allowAdd) {
+                              const matchingInQty = Number(safeInList[idx]?.qty || 0);
+                              return (
+                                <div
+                                  key={idx}
+                                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-xs"
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <p className="font-semibold text-slate-800 truncate">{item.detail}</p>
+                                    <p className="text-[10px] font-mono text-slate-500">
+                                      Starting IN Qty: <strong className="text-blue-700">{matchingInQty}</strong>
+                                    </p>
+                                  </div>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <span className="text-[10px] font-bold text-slate-500">OUT Qty:</span>
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      max={matchingInQty}
+                                      step="any"
+                                      disabled={!canEditInOut || isSaving}
+                                      value={item.qty ?? ''}
+                                      onChange={(e) => card.onOutQtyChange(idx, e.target.value)}
+                                      placeholder={`0-${matchingInQty}`}
+                                      className="w-24 px-2.5 py-1.5 text-xs font-mono font-bold bg-white border border-emerald-300 rounded-lg text-emerald-800 text-center focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 disabled:opacity-60"
+                                    />
+                                  </div>
+                                </div>
+                              );
+                            }
+
+                            return (
+                              <div
+                                key={idx}
+                                className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-xs"
+                              >
+                                <span className="font-semibold text-slate-800 truncate">{item.detail}</span>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <span className={`px-2 py-0.5 rounded-md font-mono font-bold text-[11px] border ${card.badgeClass}`}>
+                                    {card.qtyBadgePrefix}: {item.qty ?? 0}
+                                  </span>
+                                  {canEditInOut && (
+                                    <button
+                                      type="button"
+                                      disabled={isSaving}
+                                      onClick={() => card.onRemoveTreaty(idx)}
+                                      className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-40"
+                                      title="Remove"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
                               </div>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       ) : (
                         <p className="text-[11px] text-slate-400 italic bg-slate-50/70 px-3 py-2 rounded-xl border border-dashed border-slate-200">
-                          No {card.treatyLabel} items added yet.
+                          {card.allowAdd
+                            ? `No ${card.treatyLabel} items added yet.`
+                            : 'Add items in IN Treaty — they will appear here automatically with quantity input.'}
                         </p>
                       )}
                     </div>

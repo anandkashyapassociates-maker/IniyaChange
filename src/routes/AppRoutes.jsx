@@ -74,7 +74,7 @@ import AdminAppointmentCollectionPage from '../pages/admin/AdminAppointmentColle
 import AdminAppointmentCalendarPage from '../pages/admin/AdminAppointmentCalendarPage';
 import AdminCalendarAddServicePage from '../pages/admin/AdminCalendarAddServicePage';
 import ServiceExecutionListPage from '../pages/admin/ServiceExecutionListPage';
-import ServiceExecutionHistoryPage from '../pages/admin/ServiceExecutionHistoryPage';
+import ServiceExecutionDetailsAllPage from '../pages/admin/ServiceExecutionDetailsAllPage';
 import ServiceExecutionDetailPage from '../pages/admin/ServiceExecutionDetailPage';
 import AdminServicesManagementPage from '../pages/admin/AdminServicesManagementPage';
 
@@ -244,7 +244,7 @@ export default function AppRoutes() {
 
           {/* Super Admin Service Execution Oversight (Read-Only) */}
           <Route path="/superadmin/service-execution" element={<ServiceExecutionListPage role="superadmin" />} />
-          <Route path="/superadmin/service-execution/session/:sessionId" element={<ServiceExecutionHistoryPage role="superadmin" />} />
+          <Route path="/superadmin/service-execution/details" element={<ServiceExecutionDetailsAllPage role="superadmin" />} />
           <Route path="/superadmin/service-execution/session/:sessionId/execution/:executionId" element={<ServiceExecutionDetailPage role="superadmin" />} />
         </Route>
       </Route>
@@ -323,10 +323,10 @@ export default function AppRoutes() {
             <Route path="/admin/appointments/calendar/add-service" element={<AdminCalendarAddServicePage />} />
           </Route>
 
-          {/* Service Execution System (3-Level: Patient Services -> Service Executions List -> Single Execution Page) */}
+          {/* Service Execution System (Patient Services -> Execute Service -> All Execution Details / Single Execution View) */}
           <Route element={<PermissionRoute anyOf={['service_execution.view', 'service_execution.execute']} />}>
             <Route path="/admin/service-execution" element={<ServiceExecutionListPage />} />
-            <Route path="/admin/service-execution/session/:sessionId" element={<ServiceExecutionHistoryPage />} />
+            <Route path="/admin/service-execution/details" element={<ServiceExecutionDetailsAllPage />} />
             <Route path="/admin/service-execution/session/:sessionId/execution/:executionId" element={<ServiceExecutionDetailPage />} />
             <Route path="/admin/service-execution/:id" element={<ServiceExecutionDetailPage />} />
           </Route>

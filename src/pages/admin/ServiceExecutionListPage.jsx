@@ -220,13 +220,25 @@ export default function ServiceExecutionListPage({ role = 'admin' }) {
 
   const handleExecuteRow = async (row) => {
     const custQuery = buildSessionQuery();
-    if (row.session_id) {
-      navigate(`${baseRoute}/session/${row.session_id}${custQuery}`);
+    if (isSuperAdmin) {
+      if (row.session_id && row.latest_execution?.id) {
+        navigate(`${baseRoute}/session/${row.session_id}/execution/${row.latest_execution.id}${custQuery}`);
+      } else if (row.session_id) {
+        navigate(`${baseRoute}/details${selectedClinicId ? `?clinic_id=${selectedClinicId}` : ''}`);
+      } else {
+        toast.info('No executions recorded for this service yet. Create executions from the Clinic Admin panel.');
+      }
       return;
     }
 
-    if (isSuperAdmin) {
-      toast.info('No executions recorded for this service yet. Create executions from the Clinic Admin panel.');
+    if (row.session_id) {
+      const openExecId =
+        row.latest_execution?.id &&
+        row.latest_execution.status !== 'completed' &&
+        row.latest_execution.status !== 'cancelled'
+          ? row.latest_execution.id
+          : 'new';
+      navigate(`${baseRoute}/session/${row.session_id}/execution/${openExecId}${custQuery}`);
       return;
     }
 
@@ -241,7 +253,7 @@ export default function ServiceExecutionListPage({ role = 'admin' }) {
           master_appointment_service_id: row.master_appointment_service_id,
         });
         if (res?.session_id) {
-          navigate(`${baseRoute}/session/${res.session_id}${custQuery}`);
+          navigate(`${baseRoute}/session/${res.session_id}/execution/new${custQuery}`);
         } else {
           toast.error('Could not prepare execution session.');
         }

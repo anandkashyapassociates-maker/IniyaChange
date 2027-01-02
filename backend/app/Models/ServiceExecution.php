@@ -84,6 +84,11 @@ class ServiceExecution extends Model
         return asset('storage/' . ltrim($this->digital_signature, '/'));
     }
 
+    public function clinic(): BelongsTo
+    {
+        return $this->belongsTo(Clinic::class, 'clinic_id');
+    }
+
     public function appointmentSession(): BelongsTo
     {
         return $this->belongsTo(AppointmentSession::class, 'appointment_session_id');

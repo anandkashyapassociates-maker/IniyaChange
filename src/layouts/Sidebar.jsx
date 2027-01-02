@@ -63,6 +63,9 @@ export default function Sidebar({
   const isAppointmentsActive = location.pathname.startsWith('/admin/appointments') || location.pathname.startsWith('/admin/package');
   const [appointmentsOpen, setAppointmentsOpen] = useState(isAppointmentsActive);
 
+  const isServiceExecutionActive = location.pathname.startsWith('/admin/service-execution');
+  const [serviceExecutionOpen, setServiceExecutionOpen] = useState(isServiceExecutionActive);
+
   const isOpenBookingsActive = location.pathname.startsWith('/admin/open-bookings');
   const [openBookingsOpen, setOpenBookingsOpen] = useState(isOpenBookingsActive);
 
@@ -82,6 +85,7 @@ export default function Sidebar({
       setClinicManagementOpen(false);
       setOpenBookingsOpen(false);
       setAppointmentsOpen(false);
+      setServiceExecutionOpen(false);
       setCounsellingOpen(false);
       setInventoryOpen(false);
       setSellingOpen(false);
@@ -90,6 +94,7 @@ export default function Sidebar({
       setProfileOpen(false);
       setClinicManagementOpen(true);
       setAppointmentsOpen(false);
+      setServiceExecutionOpen(false);
       setOpenBookingsOpen(false);
       setCounsellingOpen(false);
       setInventoryOpen(false);
@@ -99,6 +104,7 @@ export default function Sidebar({
       setProfileOpen(false);
       setOpenBookingsOpen(true);
       setAppointmentsOpen(false);
+      setServiceExecutionOpen(false);
       setCounsellingOpen(false);
       setClinicManagementOpen(false);
       setInventoryOpen(false);
@@ -107,6 +113,17 @@ export default function Sidebar({
     } else if (isAppointmentsActive) {
       setProfileOpen(false);
       setAppointmentsOpen(true);
+      setServiceExecutionOpen(false);
+      setOpenBookingsOpen(false);
+      setCounsellingOpen(false);
+      setClinicManagementOpen(false);
+      setInventoryOpen(false);
+      setSellingOpen(false);
+      setReportsOpen(false);
+    } else if (isServiceExecutionActive) {
+      setProfileOpen(false);
+      setServiceExecutionOpen(true);
+      setAppointmentsOpen(false);
       setOpenBookingsOpen(false);
       setCounsellingOpen(false);
       setClinicManagementOpen(false);
@@ -118,6 +135,7 @@ export default function Sidebar({
       setCounsellingOpen(true);
       setOpenBookingsOpen(false);
       setAppointmentsOpen(false);
+      setServiceExecutionOpen(false);
       setClinicManagementOpen(false);
       setInventoryOpen(false);
       setSellingOpen(false);
@@ -129,6 +147,7 @@ export default function Sidebar({
       setInventoryOpen(false);
       setSellingOpen(false);
       setAppointmentsOpen(false);
+      setServiceExecutionOpen(false);
       setCounsellingOpen(false);
       setClinicManagementOpen(false);
     } else if (isInSelling) {
@@ -138,6 +157,7 @@ export default function Sidebar({
       setInventoryOpen(false);
       setReportsOpen(false);
       setAppointmentsOpen(false);
+      setServiceExecutionOpen(false);
       setCounsellingOpen(false);
       setClinicManagementOpen(false);
     } else if (isInInventory) {
@@ -147,10 +167,11 @@ export default function Sidebar({
       setSellingOpen(false);
       setReportsOpen(false);
       setAppointmentsOpen(false);
+      setServiceExecutionOpen(false);
       setCounsellingOpen(false);
       setClinicManagementOpen(false);
     }
-  }, [isInProfile, isInClinicManagement, isOpenBookingsActive, isAppointmentsActive, isCounsellingActive, isInReports, isInSelling, isInInventory]);
+  }, [isInProfile, isInClinicManagement, isOpenBookingsActive, isAppointmentsActive, isServiceExecutionActive, isCounsellingActive, isInReports, isInSelling, isInInventory]);
 
   const superAdminNavItems = [
     {
@@ -248,6 +269,21 @@ export default function Sidebar({
     },
   ].filter(Boolean);
 
+  const serviceExecutionChildren = [
+    canAnyPerm(['service_execution.execute', 'service_execution.view']) && {
+      to: '/admin/service-execution',
+      label: 'Service Execution',
+      icon: ClipboardCheck,
+      end: true,
+    },
+    canAnyPerm(['service_execution.view', 'service_execution.execute']) && {
+      to: '/admin/service-execution/details',
+      label: 'Execution Details',
+      icon: History,
+      end: true,
+    },
+  ].filter(Boolean);
+
   const adminNavItems = [
     {
       to: '/admin/dashboard',
@@ -334,6 +370,22 @@ export default function Sidebar({
           },
         ]
       : []),
+    // Open Booking: Admin always; Staff when open booking permissions granted
+    ...(openBookingChildren.length > 0
+      ? [
+          {
+            key: 'open_bookings',
+            label: 'Open Booking',
+            icon: BookmarkCheck,
+            color: 'from-indigo-500 to-cyan-600',
+            isDropdown: true,
+            isOpen: openBookingsOpen,
+            onToggle: () => setOpenBookingsOpen((prev) => !prev),
+            basePath: '/admin/open-bookings',
+            children: openBookingChildren,
+          },
+        ]
+      : []),
     // Packages: Admin always; Staff when any package sub-permission granted
     ...(packageChildren.length > 0
       ? [
@@ -351,29 +403,19 @@ export default function Sidebar({
         ]
       : []),
     // Service Execution: Admin always; Staff when service_execution permission granted
-    ...(canAnyPerm(['service_execution.view', 'service_execution.execute'])
+    ...(serviceExecutionChildren.length > 0
       ? [
           {
-            to: '/admin/service-execution',
+            key: 'service_execution',
             label: 'Service Execution',
             icon: ClipboardCheck,
             color: 'from-emerald-500 to-teal-600',
-          },
-        ]
-      : []),
-    // Open Booking: Admin always; Staff when open booking permissions granted
-    ...(openBookingChildren.length > 0
-      ? [
-          {
-            key: 'open_bookings',
-            label: 'Open Booking',
-            icon: BookmarkCheck,
-            color: 'from-indigo-500 to-cyan-600',
             isDropdown: true,
-            isOpen: openBookingsOpen,
-            onToggle: () => setOpenBookingsOpen((prev) => !prev),
-            basePath: '/admin/open-bookings',
-            children: openBookingChildren,
+            isOpen: serviceExecutionOpen,
+            onToggle: () => setServiceExecutionOpen((prev) => !prev),
+            basePath: '/admin/service-execution',
+            activePaths: ['/admin/service-execution'],
+            children: serviceExecutionChildren,
           },
         ]
       : []),
