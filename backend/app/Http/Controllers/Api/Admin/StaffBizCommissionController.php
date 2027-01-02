@@ -12,6 +12,7 @@ use App\Models\ProductSale;
 use App\Models\Refund;
 use App\Models\Staff;
 use App\Models\StaffCommission;
+use App\Support\StaffScope;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -643,6 +644,9 @@ class StaffBizCommissionController extends Controller
         if ($clinicId) {
             $staffQuery->where('clinic_id', $clinicId);
         }
+        if ($staffScopeId = StaffScope::staffIdFor($user)) {
+            $staffQuery->where('id', $staffScopeId);
+        }
 
         if ($search = trim((string) $request->input('search', ''))) {
             $staffQuery->where(function ($q) use ($search) {
@@ -1206,6 +1210,13 @@ class StaffBizCommissionController extends Controller
             }
         }
         [$startDate, $endDate] = $this->resolveDateRange($request);
+
+        $staffScopeId = StaffScope::staffIdFor($user);
+        if ($staffScopeId && (int) $id !== $staffScopeId) {
+            return response()->json([
+                'message' => 'Unauthorized: You can only view your own staff report & payout details.',
+            ], 403);
+        }
 
         $staff = Staff::with('clinic:id,clinic_code,name,branch_name,location')->findOrFail($id);
         if ($clinicId && (int) $staff->clinic_id !== $clinicId) {

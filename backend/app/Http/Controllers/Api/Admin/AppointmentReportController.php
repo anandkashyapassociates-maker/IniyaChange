@@ -12,6 +12,7 @@ use App\Models\SalesMember;
 use App\Models\Service;
 use App\Models\ServiceCategory;
 use App\Models\Staff;
+use App\Support\StaffScope;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -55,12 +56,20 @@ class AppointmentReportController extends Controller
         }
 
         // Enforce clinic scoping strictly for logged-in admin, or clinic filter for superadmin
+        $scopedClinicId = null;
         if ($user && ! empty($user->clinic_id)) {
-            $query->where('clinic_id', $user->clinic_id);
+            $scopedClinicId = (int) $user->clinic_id;
+            $query->where('clinic_id', $scopedClinicId);
         } elseif ($clinicId = $request->input('clinic_id')) {
             if ($clinicId !== 'all' && ! empty($clinicId)) {
-                $query->where('clinic_id', $clinicId);
+                $scopedClinicId = (int) $clinicId;
+                $query->where('clinic_id', $scopedClinicId);
             }
+        }
+
+        if ($staffScopeId = StaffScope::staffIdFor($user)) {
+            $allowedMasterIds = StaffScope::matchingMasterAppointmentIds($staffScopeId, $scopedClinicId);
+            $query->whereIn('master_appointments.id', ! empty($allowedMasterIds) ? $allowedMasterIds : [0]);
         }
 
         // 1. Text Search Filter
@@ -335,16 +344,24 @@ class AppointmentReportController extends Controller
         ]);
 
         // Enforce clinic scoping strictly for logged-in admin, or clinic filter for superadmin
+        $scopedClinicId = null;
         if ($user && ! empty($user->clinic_id)) {
-            $query->whereHas('masterAppointment', function ($mq) use ($user) {
-                $mq->where('clinic_id', $user->clinic_id);
+            $scopedClinicId = (int) $user->clinic_id;
+            $query->whereHas('masterAppointment', function ($mq) use ($scopedClinicId) {
+                $mq->where('clinic_id', $scopedClinicId);
             });
         } elseif ($clinicId = $request->input('clinic_id')) {
             if ($clinicId !== 'all' && ! empty($clinicId)) {
-                $query->whereHas('masterAppointment', function ($mq) use ($clinicId) {
-                    $mq->where('clinic_id', $clinicId);
+                $scopedClinicId = (int) $clinicId;
+                $query->whereHas('masterAppointment', function ($mq) use ($scopedClinicId) {
+                    $mq->where('clinic_id', $scopedClinicId);
                 });
             }
+        }
+
+        if ($staffScopeId = StaffScope::staffIdFor($user)) {
+            $allowedSessionIds = StaffScope::matchingSessionIds($staffScopeId, $scopedClinicId);
+            $query->whereIn('appointment_sessions.id', ! empty($allowedSessionIds) ? $allowedSessionIds : [0]);
         }
 
         // Optional booking_type filter ('appointment' | 'counselling')
@@ -573,6 +590,9 @@ class AppointmentReportController extends Controller
         if ($clinicId) {
             $staffQuery->where('clinic_id', $clinicId);
         }
+        if ($staffScopeId = StaffScope::staffIdFor($user)) {
+            $staffQuery->where('id', $staffScopeId);
+        }
         $staff = $staffQuery
             ->select('id', 'clinic_id', 'name', 'staff_code', 'department', 'designation')
             ->orderBy('name')
@@ -654,12 +674,20 @@ class AppointmentReportController extends Controller
         });
 
         // Clinic scoping
+        $scopedClinicId = null;
         if ($user && ! empty($user->clinic_id)) {
-            $filterQuery->where('clinic_id', $user->clinic_id);
+            $scopedClinicId = (int) $user->clinic_id;
+            $filterQuery->where('clinic_id', $scopedClinicId);
         } elseif ($clinicId = $request->input('clinic_id')) {
             if ($clinicId !== 'all') {
-                $filterQuery->where('clinic_id', (int) $clinicId);
+                $scopedClinicId = (int) $clinicId;
+                $filterQuery->where('clinic_id', $scopedClinicId);
             }
+        }
+
+        if ($staffScopeId = StaffScope::staffIdFor($user)) {
+            $allowedMasterIds = StaffScope::matchingMasterAppointmentIds($staffScopeId, $scopedClinicId);
+            $filterQuery->whereIn('master_appointments.id', ! empty($allowedMasterIds) ? $allowedMasterIds : [0]);
         }
 
         // Date filter on appointment_date
@@ -1004,6 +1032,15 @@ class AppointmentReportController extends Controller
             ], 403);
         }
 
+        if ($staffScopeId = StaffScope::staffIdFor($user)) {
+            $allowedMasterIds = StaffScope::matchingMasterAppointmentIds($staffScopeId, $user->clinic_id ? (int) $user->clinic_id : null);
+            if (! in_array((int) $master->id, $allowedMasterIds, true)) {
+                return response()->json([
+                    'message' => 'Unauthorized: You can only view receipts for your own packages or services.',
+                ], 403);
+            }
+        }
+
         if ($master->packageServices->isNotEmpty() || $master->sessions->isNotEmpty() || $master->products->isNotEmpty()) {
             $master->recalculateFees();
         }
@@ -1124,12 +1161,20 @@ class AppointmentReportController extends Controller
             ->whereDate('appointment_date', '<=', $monthEnd);
 
         // Clinic scoping
+        $scopedClinicId = null;
         if ($user && ! empty($user->clinic_id)) {
-            $query->where('clinic_id', $user->clinic_id);
+            $scopedClinicId = (int) $user->clinic_id;
+            $query->where('clinic_id', $scopedClinicId);
         } elseif ($clinicId = $request->input('clinic_id')) {
             if ($clinicId !== 'all') {
-                $query->where('clinic_id', (int) $clinicId);
+                $scopedClinicId = (int) $clinicId;
+                $query->where('clinic_id', $scopedClinicId);
             }
+        }
+
+        if ($staffScopeId = StaffScope::staffIdFor($user)) {
+            $allowedMasterIds = StaffScope::matchingMasterAppointmentIds($staffScopeId, $scopedClinicId);
+            $query->whereIn('master_appointments.id', ! empty($allowedMasterIds) ? $allowedMasterIds : [0]);
         }
 
         $masters = $query->get();

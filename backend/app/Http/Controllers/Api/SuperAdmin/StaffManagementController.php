@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\SuperAdmin;
 use App\Http\Controllers\Controller;
 use App\Models\AdminActivityLog;
 use App\Models\Staff;
+use App\Support\StaffScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -43,6 +44,9 @@ class StaffManagementController extends Controller
             if ($clinicId !== '' && $clinicId !== 'all') {
                 $query->where('clinic_id', $clinicId);
             }
+        }
+        if ($staffScopeId = StaffScope::staffIdFor($user)) {
+            $query->where('id', $staffScopeId);
         }
 
         // Filter by department
@@ -279,6 +283,12 @@ class StaffManagementController extends Controller
         ]);
 
         $user = $request->user();
+        $staffScopeId = StaffScope::staffIdFor($user);
+        if ($staffScopeId && (int) $id !== $staffScopeId) {
+            return response()->json([
+                'message' => 'Unauthorized: You can only view your own staff profile.',
+            ], 403);
+        }
         if ($user && ! empty($user->clinic_id)) {
             $query->where('clinic_id', $user->clinic_id);
         }

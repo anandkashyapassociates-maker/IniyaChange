@@ -12,6 +12,7 @@ use App\Models\ProductSale;
 use App\Models\Refund;
 use App\Models\Staff;
 use App\Models\StaffCommission;
+use App\Support\StaffScope;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,7 +27,15 @@ class RefundController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
+        if ($user instanceof Staff && ! $user->hasPermission('reports.refunds.view')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Staff members are not authorized to view refund reports.',
+            ], 403);
+        }
+
         $clinicId = $user?->clinic_id ?: $request->input('clinic_id');
+        $scopedClinicId = ($clinicId && $clinicId !== 'all') ? (int) $clinicId : null;
 
         $query = Refund::with([
             'clinic:id,clinic_code,name,branch_name',
@@ -36,8 +45,13 @@ class RefundController extends Controller
             'productSale:id,sale_number,receipt_number,total_amount,paid_amount',
         ]);
 
-        if ($clinicId && $clinicId !== 'all') {
-            $query->where('clinic_id', (int) $clinicId);
+        if ($scopedClinicId) {
+            $query->where('clinic_id', $scopedClinicId);
+        }
+
+        if ($staffScopeId = StaffScope::staffIdFor($user)) {
+            $allowedRefundIds = StaffScope::matchingRefundIds($staffScopeId, $scopedClinicId);
+            $query->whereIn('refunds.id', ! empty($allowedRefundIds) ? $allowedRefundIds : [0]);
         }
 
         if ($type = $request->input('refund_type')) {
@@ -121,6 +135,13 @@ class RefundController extends Controller
         $user = $request->user();
         if ($user && ! empty($user->clinic_id) && (int) $refund->clinic_id !== (int) $user->clinic_id) {
             return response()->json(['message' => 'Unauthorized clinic access.'], 403);
+        }
+
+        if ($staffScopeId = StaffScope::staffIdFor($user)) {
+            $allowedRefundIds = StaffScope::matchingRefundIds($staffScopeId, $user->clinic_id ? (int) $user->clinic_id : null);
+            if (! in_array((int) $refund->id, $allowedRefundIds, true)) {
+                return response()->json(['message' => 'Unauthorized: You can only view refunds related to your own work.'], 403);
+            }
         }
 
         return response()->json([
