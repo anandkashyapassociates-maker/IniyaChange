@@ -241,6 +241,11 @@ export default function AppRoutes() {
           <Route path="/superadmin/customers" element={<AdminCustomersPage role="superadmin" />} />
           <Route path="/superadmin/customers/:id" element={<AdminCustomerDetailsPage role="superadmin" />} />
           <Route path="/superadmin/clients" element={<Navigate to="/superadmin/customers" replace />} />
+
+          {/* Super Admin Service Execution Oversight (Read-Only) */}
+          <Route path="/superadmin/service-execution" element={<ServiceExecutionListPage role="superadmin" />} />
+          <Route path="/superadmin/service-execution/session/:sessionId" element={<ServiceExecutionHistoryPage role="superadmin" />} />
+          <Route path="/superadmin/service-execution/session/:sessionId/execution/:executionId" element={<ServiceExecutionDetailPage role="superadmin" />} />
         </Route>
       </Route>
 

@@ -34,6 +34,7 @@ import {
   Percent,
   ShieldCheck,
   RotateCcw,
+  ClipboardCheck,
 } from 'lucide-react';
 import { useSuperAdminAuth } from '../auth/SuperAdminAuthContext';
 import ToastNotifications from '../../components/ToastNotifications';
@@ -351,6 +352,24 @@ export default function SuperAdminLayout() {
                 <Users className="w-4 h-4 drop-shadow-sm" />
               </div>
               <span className="truncate group-hover:translate-x-0.5 transition-transform">Client Management</span>
+            </NavLink>
+
+            {/* Service Execution Oversight (Read-Only across all Clinics) */}
+            <NavLink
+              to="/superadmin/service-execution"
+              onClick={() => setMobileMenuOpen(false)}
+              className={({ isActive }) =>
+                `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all group ${
+                  isActive
+                    ? 'bg-gradient-to-r from-emerald-600/30 to-teal-600/20 text-white border-l-4 border-emerald-500 shadow-sm'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-900/80'
+                }`
+              }
+            >
+              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-500 via-teal-500 to-cyan-500 text-white flex items-center justify-center shrink-0 icon-3d shadow-md group-hover:scale-110 group-hover:-translate-y-0.5 transition-all duration-300">
+                <ClipboardCheck className="w-4 h-4 drop-shadow-sm" />
+              </div>
+              <span className="truncate group-hover:translate-x-0.5 transition-transform">Service Execution</span>
             </NavLink>
 
             {/* ======================================================== */}

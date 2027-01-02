@@ -1,13 +1,17 @@
-import { adminApi } from './apiClient';
+import { adminApi, superAdminApi } from './apiClient';
+
+const getClient = (role = 'admin') => (role === 'superadmin' ? superAdminApi : adminApi);
+const getPrefix = (role = 'admin') =>
+  role === 'superadmin' ? '/superadmin/service-execution' : '/admin/service-execution';
 
 export const serviceExecutionService = {
-  async getCustomers(params = {}) {
-    const response = await adminApi.get('/admin/service-execution/customers', { params });
+  async getCustomers(params = {}, role = 'admin') {
+    const response = await getClient(role).get(`${getPrefix(role)}/customers`, { params });
     return response.data;
   },
 
-  async getPatientServices(customerId) {
-    const response = await adminApi.get(`/admin/service-execution/patient/${customerId}/services`);
+  async getPatientServices(customerId, params = {}, role = 'admin') {
+    const response = await getClient(role).get(`${getPrefix(role)}/patient/${customerId}/services`, { params });
     return response.data;
   },
 
@@ -16,13 +20,15 @@ export const serviceExecutionService = {
     return response.data;
   },
 
-  async getSessionExecutions(sessionId) {
-    const response = await adminApi.get(`/admin/service-execution/sessions/${sessionId}/executions`);
+  async getSessionExecutions(sessionId, role = 'admin') {
+    const response = await getClient(role).get(`${getPrefix(role)}/sessions/${sessionId}/executions`);
     return response.data;
   },
 
-  async getExecution(sessionId, executionId = 'new') {
-    const response = await adminApi.get(`/admin/service-execution/sessions/${sessionId}/executions/${executionId}`);
+  async getExecution(sessionId, executionId = 'new', role = 'admin') {
+    const response = await getClient(role).get(
+      `${getPrefix(role)}/sessions/${sessionId}/executions/${executionId}`
+    );
     return response.data;
   },
 

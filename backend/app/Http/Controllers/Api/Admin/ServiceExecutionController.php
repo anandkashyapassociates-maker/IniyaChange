@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Admin;
 use App\Models\AppointmentSession;
+use App\Models\Clinic;
 use App\Models\Customer;
 use App\Models\MasterAppointment;
 use App\Models\MasterAppointmentService;
@@ -28,7 +29,8 @@ class ServiceExecutionController extends Controller
     public function customers(Request $request): JsonResponse
     {
         $user = $request->user();
-        $clinicId = ! empty($user?->clinic_id) ? (int) $user->clinic_id : null;
+        $clinicId = $this->resolveScopedClinicId($request);
+        $isSuperAdmin = empty($user?->clinic_id);
         $search = trim((string) $request->input('search', ''));
 
         $query = Customer::query()
@@ -40,6 +42,12 @@ class ServiceExecutionController extends Controller
                     }
                 },
             ]);
+
+        if ($isSuperAdmin && $clinicId) {
+            $query->whereHas('masterAppointments', function ($q) use ($clinicId) {
+                $q->where('clinic_id', $clinicId);
+            });
+        }
 
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
@@ -90,10 +98,18 @@ class ServiceExecutionController extends Controller
             return $c;
         });
 
-        return response()->json([
+        $payload = [
             'success' => true,
             'data' => $customers,
-        ]);
+        ];
+
+        if ($isSuperAdmin) {
+            $payload['clinics'] = Clinic::select(['id', 'clinic_code', 'name', 'branch_name', 'city'])
+                ->orderBy('name')
+                ->get();
+        }
+
+        return response()->json($payload);
     }
 
     /**
@@ -102,8 +118,7 @@ class ServiceExecutionController extends Controller
      */
     public function patientServices(Request $request, int $customerId): JsonResponse
     {
-        $user = $request->user();
-        $clinicId = ! empty($user?->clinic_id) ? (int) $user->clinic_id : null;
+        $clinicId = $this->resolveScopedClinicId($request);
 
         $customer = Customer::select(['id', 'name', 'mobile', 'email', 'gender', 'age', 'address', 'image', 'is_active'])
             ->findOrFail($customerId);
@@ -573,12 +588,26 @@ class ServiceExecutionController extends Controller
     }
 
     /**
-     * Load parent session scoped to user's clinic.
+     * Load parent session scoped to user's clinic (or SuperAdmin selected clinic).
      */
-    private function loadSessionForExecution(Request $request, string|int $sessionId): ?AppointmentSession
+    private function resolveScopedClinicId(Request $request): ?int
     {
         $user = $request->user();
-        $clinicId = ! empty($user?->clinic_id) ? (int) $user->clinic_id : null;
+        if (! empty($user?->clinic_id)) {
+            return (int) $user->clinic_id;
+        }
+
+        $requested = $request->input('clinic_id');
+        if ($requested !== null && $requested !== '' && $requested !== 'all') {
+            return (int) $requested;
+        }
+
+        return null;
+    }
+
+    private function loadSessionForExecution(Request $request, string|int $sessionId): ?AppointmentSession
+    {
+        $clinicId = $this->resolveScopedClinicId($request);
 
         $session = AppointmentSession::with([
             'masterAppointment' => function ($q) {

@@ -54,7 +54,7 @@ const RATING_LABELS = {
   5: 'Excellent',
 };
 
-export default function ServiceExecutionDetailPage() {
+export default function ServiceExecutionDetailPage({ role = 'admin' }) {
   const { sessionId: paramSessionId, executionId: paramExecutionId, id: legacySessionId } = useParams();
   const sessionId = paramSessionId || legacySessionId;
   const navigate = useNavigate();
@@ -62,8 +62,11 @@ export default function ServiceExecutionDetailPage() {
   const { user, hasPermission } = useAdminAuth();
   const toast = useToast();
 
-  const canExecute = hasPermission('service_execution.execute');
+  const isSuperAdmin = role === 'superadmin';
+  const baseRoute = isSuperAdmin ? '/superadmin/service-execution' : '/admin/service-execution';
+  const canExecute = !isSuperAdmin && hasPermission('service_execution.execute');
   const queryCustomerId = searchParams.get('customer_id') || '';
+  const queryClinicId = isSuperAdmin ? searchParams.get('clinic_id') || '' : '';
 
   const [activeExecutionId, setActiveExecutionId] = useState(paramExecutionId || 'new');
   const justCreatedIdRef = useRef(null);
@@ -239,7 +242,7 @@ export default function ServiceExecutionDetailPage() {
     setIsLoading(true);
     setSlotNumber('');
     try {
-      const res = await serviceExecutionService.getExecution(sessionId, targetExecId);
+      const res = await serviceExecutionService.getExecution(sessionId, targetExecId, role);
       if (res) {
         const exec = res.execution || null;
         setSessionData(res.session || null);
@@ -451,7 +454,7 @@ export default function ServiceExecutionDetailPage() {
         <h2 className="text-xl font-bold text-slate-900">Service Execution Record Not Found</h2>
         <p className="text-sm text-slate-500">This service session could not be loaded or belongs to another branch.</p>
         <button
-          onClick={() => navigate('/admin/service-execution')}
+          onClick={() => navigate(baseRoute)}
           className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-xl text-sm font-semibold hover:bg-emerald-700 cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" /> Back to Service Execution
@@ -465,9 +468,11 @@ export default function ServiceExecutionDetailPage() {
   const customer = master.customer || {};
   const masterImage = getImageUrl(master.image_url || master.image);
   const backTargetCustomerId = customer.id || master.customer_id || queryCustomerId;
-  const backUrl = `/admin/service-execution/session/${session.id}${
-    backTargetCustomerId ? `?customer_id=${backTargetCustomerId}` : ''
-  }`;
+  const backParams = new URLSearchParams();
+  if (queryClinicId) backParams.set('clinic_id', queryClinicId);
+  if (backTargetCustomerId) backParams.set('customer_id', backTargetCustomerId);
+  const backQuery = backParams.toString();
+  const backUrl = `${baseRoute}/session/${session.id}${backQuery ? `?${backQuery}` : ''}`;
   const activeExecStatus = executionData?.status || 'pending';
   const activeExecNumber = executionData?.execution_number || nextExecutionNumber;
   const isStatusLocked = activeExecStatus === 'completed' || activeExecStatus === 'cancelled';
@@ -532,7 +537,7 @@ export default function ServiceExecutionDetailPage() {
             </div>
           )}
 
-          {master?.id && (
+          {!isSuperAdmin && master?.id && (
             <button
               type="button"
               disabled={isLoadingReceipt}
@@ -1833,7 +1838,11 @@ export default function ServiceExecutionDetailPage() {
             <span>{isUpdatingStatus ? 'Saving...' : 'Save Execution'}</span>
           </button>
         ) : (
-          <span className="text-xs text-slate-400 italic">View-only access (Execute permission required)</span>
+          <span className="text-xs text-slate-400 italic">
+            {isSuperAdmin
+              ? 'SuperAdmin View-Only (Executions are created/updated from Clinic Admin Panel)'
+              : 'View-only access (Execute permission required)'}
+          </span>
         )}
       </div>
 

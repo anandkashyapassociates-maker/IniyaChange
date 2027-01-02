@@ -254,6 +254,14 @@ Route::prefix('superadmin')
             Route::get('/', [RetailReportController::class, 'index']);
             Route::get('/filter-options', [RetailReportController::class, 'filterOptions']);
         });
+
+        // Service Execution Oversight (Read-Only across all Clinics)
+        Route::prefix('service-execution')->group(function () {
+            Route::get('/customers', [ServiceExecutionController::class, 'customers']);
+            Route::get('/patient/{customerId}/services', [ServiceExecutionController::class, 'patientServices']);
+            Route::get('/sessions/{sessionId}/executions', [ServiceExecutionController::class, 'executionsList']);
+            Route::get('/sessions/{sessionId}/executions/{executionId}', [ServiceExecutionController::class, 'showExecution']);
+        });
         Route::get('/reports/sales', [SalesAndTaxReportController::class, 'salesReport']);
         Route::get('/reports/tax', [SalesAndTaxReportController::class, 'taxReport']);
         Route::get('/reports/refunds', [RefundController::class, 'index']);
