@@ -3,11 +3,10 @@ import {
   RotateCcw,
   Search,
   RefreshCw,
-  IndianRupee,
-  Calendar,
   Printer,
   X,
   FileText,
+  Building2,
 } from 'lucide-react';
 import refundService from '../../../services/refundService';
 import { useToast } from '../../../context/ToastContext';
@@ -29,8 +28,10 @@ const TYPE_BADGE_CLASSES = {
 
 export default function RefundReportsPage({ role = 'admin' }) {
   const toast = useToast();
+  const isSuperAdmin = role === 'superadmin';
   const [loading, setLoading] = useState(true);
   const [rows, setRows] = useState([]);
+  const [clinics, setClinics] = useState([]);
   const [summary, setSummary] = useState({
     total_refunds: 0,
     total_refund_amount: 0,
@@ -42,6 +43,7 @@ export default function RefundReportsPage({ role = 'admin' }) {
   const [search, setSearch] = useState('');
   const [refundType, setRefundType] = useState('');
   const [refundMode, setRefundMode] = useState('all');
+  const [selectedClinicId, setSelectedClinicId] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [page, setPage] = useState(1);
@@ -58,6 +60,7 @@ export default function RefundReportsPage({ role = 'admin' }) {
           search: search.trim() || undefined,
           refund_type: refundType || undefined,
           refund_mode: refundMode !== 'all' ? refundMode : undefined,
+          clinic_id: selectedClinicId || undefined,
           start_date: startDate || undefined,
           end_date: endDate || undefined,
         },
@@ -72,6 +75,7 @@ export default function RefundReportsPage({ role = 'admin' }) {
           total: paginated.total || 0,
         });
         if (res.summary) setSummary(res.summary);
+        if (Array.isArray(res.clinics)) setClinics(res.clinics);
       }
     } catch (err) {
       console.error(err);
@@ -79,7 +83,7 @@ export default function RefundReportsPage({ role = 'admin' }) {
     } finally {
       setLoading(false);
     }
-  }, [page, search, refundType, refundMode, startDate, endDate, role, toast]);
+  }, [page, search, refundType, refundMode, selectedClinicId, startDate, endDate, role, toast]);
 
   useEffect(() => {
     fetchRefunds();
@@ -139,6 +143,10 @@ export default function RefundReportsPage({ role = 'admin' }) {
             {formatCurrency((summary.by_type?.package || 0) + (summary.by_type?.open_booking || 0))}
           </div>
           <span className="text-[11px] text-slate-500 mt-1 block">
+            Pkg: <strong className="text-indigo-700">{formatCurrency(summary.by_type?.package || 0)}</strong> &bull; Open:{' '}
+            <strong className="text-teal-700">{formatCurrency(summary.by_type?.open_booking || 0)}</strong>
+          </span>
+          <span className="text-[11px] text-slate-500 mt-0.5 block">
             Counselling: <strong className="text-purple-700">{formatCurrency(summary.by_type?.counselling || 0)}</strong>
           </span>
         </div>
@@ -153,7 +161,7 @@ export default function RefundReportsPage({ role = 'admin' }) {
       </div>
 
       {/* Filters */}
-      <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-2xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+      <div className={`bg-white rounded-2xl p-4 border border-slate-200/90 shadow-2xs grid grid-cols-1 sm:grid-cols-2 ${isSuperAdmin || clinics.length > 1 ? 'lg:grid-cols-6' : 'lg:grid-cols-5'} gap-3`}>
         <div className="relative lg:col-span-2">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -163,10 +171,28 @@ export default function RefundReportsPage({ role = 'admin' }) {
               setPage(1);
               setSearch(e.target.value);
             }}
-            placeholder="Search REF #, patient, MAPT/RCP #, reason..."
+            placeholder="Search REF #, patient, MAPT/OBK/RCP #, reason..."
             className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-hidden"
           />
         </div>
+
+        {(isSuperAdmin || clinics.length > 1) && (
+          <select
+            value={selectedClinicId}
+            onChange={(e) => {
+              setPage(1);
+              setSelectedClinicId(e.target.value);
+            }}
+            className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700"
+          >
+            <option value="">All Centers</option>
+            {clinics.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.branch_name || c.name} ({c.clinic_code})
+              </option>
+            ))}
+          </select>
+        )}
 
         <select
           value={refundType}
@@ -234,6 +260,7 @@ export default function RefundReportsPage({ role = 'admin' }) {
               <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                 <th className="py-3 px-4">Refund # &amp; Date</th>
                 <th className="py-3 px-4">Type</th>
+                {(isSuperAdmin || clinics.length > 1) && <th className="py-3 px-4">Center</th>}
                 <th className="py-3 px-4">Source Reference</th>
                 <th className="py-3 px-4">Patient</th>
                 <th className="py-3 px-4">Mode &amp; Reason</th>
@@ -245,8 +272,11 @@ export default function RefundReportsPage({ role = 'admin' }) {
               {rows.map((r) => {
                 const refNum =
                   r.master_appointment?.appointment_number ||
+                  r.open_booking?.open_booking_number ||
+                  r.open_booking?.receipt_number ||
                   r.product_sale?.receipt_number ||
                   r.product_sale?.sale_number ||
+                  (r.notes && r.notes.match(/OBK-[\d-]+/)?.[0]) ||
                   '—';
                 const totalRevBiz = (r.reversed_staff_biz || []).reduce(
                   (s, x) => s + Number(x.reversed_amount || 0),
@@ -272,6 +302,14 @@ export default function RefundReportsPage({ role = 'admin' }) {
                         </span>
                       )}
                     </td>
+                    {(isSuperAdmin || clinics.length > 1) && (
+                      <td className="py-3 px-4 whitespace-nowrap text-slate-700 font-medium">
+                        <span className="inline-flex items-center gap-1">
+                          <Building2 className="w-3 h-3 text-slate-400" />
+                          <span>{r.clinic?.branch_name || r.clinic?.name || 'Clinic'}</span>
+                        </span>
+                      </td>
+                    )}
                     <td className="py-3 px-4 font-mono font-semibold text-slate-800">{refNum}</td>
                     <td className="py-3 px-4">
                       <div className="font-semibold text-slate-900">{r.customer?.name || 'Walk-in'}</div>

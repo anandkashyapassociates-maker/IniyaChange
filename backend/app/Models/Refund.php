@@ -24,6 +24,7 @@ class Refund extends Model
         'refund_type',
         'master_appointment_id',
         'product_sale_id',
+        'open_booking_id',
         'clinic_id',
         'customer_id',
         'admin_id',
@@ -87,6 +88,11 @@ class Refund extends Model
     public function productSale(): BelongsTo
     {
         return $this->belongsTo(ProductSale::class, 'product_sale_id');
+    }
+
+    public function openBooking(): BelongsTo
+    {
+        return $this->belongsTo(OpenBooking::class, 'open_booking_id');
     }
 
     public function clinic(): BelongsTo

@@ -1099,42 +1099,51 @@ class StaffBizCommissionController extends Controller
             $records = $records->where('record_type', 'commission')->values();
         }
 
-        // 4. Refund Biz Volume Deductions (for Staff transparency)
-        $staffRefundsQuery = Refund::with(['customer:id,name,mobile', 'masterAppointment:id,appointment_number', 'productSale:id,receipt_number,sale_number'])
-            ->whereNotNull('reversed_staff_biz');
-        if ($clinicId) {
-            $staffRefundsQuery->where('clinic_id', $clinicId);
-        }
-        if ($startDate) {
-            $staffRefundsQuery->whereDate('refund_date', '>=', $startDate);
-        }
-        if ($endDate) {
-            $staffRefundsQuery->whereDate('refund_date', '<=', $endDate);
-        }
-        foreach ($staffRefundsQuery->get() as $rf) {
-            $revList = is_array($rf->reversed_staff_biz) ? $rf->reversed_staff_biz : [];
-            foreach ($revList as $rev) {
-                if ((int) ($rev['staff_id'] ?? 0) !== $staffId) {
+        // 4. Refund Biz Volume Deductions (for Staff transparency on package/retail volume)
+        if ($typeFilter !== 'commission') {
+            $staffRefundsQuery = Refund::with(['customer:id,name,mobile', 'masterAppointment:id,appointment_number', 'productSale:id,receipt_number,sale_number'])
+                ->whereNotNull('reversed_staff_biz');
+            if ($clinicId) {
+                $staffRefundsQuery->where('clinic_id', $clinicId);
+            }
+            if ($startDate) {
+                $staffRefundsQuery->whereDate('refund_date', '>=', $startDate);
+            }
+            if ($endDate) {
+                $staffRefundsQuery->whereDate('refund_date', '<=', $endDate);
+            }
+            foreach ($staffRefundsQuery->get() as $rf) {
+                $isRetailRefund = $rf->refund_type === Refund::TYPE_RETAIL_PRODUCT;
+                if ($typeFilter === 'retail' && ! $isRetailRefund) {
                     continue;
                 }
-                $revAmt = round((float) ($rev['reversed_amount'] ?? 0), 2);
-                if ($revAmt <= 0) {
+                if (in_array($typeFilter, ['service', 'package'], true) && $isRetailRefund) {
                     continue;
                 }
-                $refLabel = $rf->masterAppointment?->appointment_number
-                    ?? $rf->productSale?->receipt_number
-                    ?? $rf->refund_number;
-                $records->push([
-                    'id' => "refund-{$rf->id}",
-                    'record_type' => 'refund',
-                    'reference_number' => $rf->refund_number,
-                    'title' => "Refund Deduction ({$refLabel})",
-                    'subtitle' => "Mode: {$rf->refund_mode} • Reason: {$rf->reason}",
-                    'patient_name' => $rf->customer?->name ?: 'Patient',
-                    'patient_mobile' => $rf->customer?->mobile,
-                    'record_date' => $rf->refund_date ? substr((string) $rf->refund_date, 0, 10) : null,
-                    'biz_volume' => -$revAmt,
-                ]);
+                $revList = is_array($rf->reversed_staff_biz) ? $rf->reversed_staff_biz : [];
+                foreach ($revList as $rev) {
+                    if ((int) ($rev['staff_id'] ?? 0) !== $staffId) {
+                        continue;
+                    }
+                    $revAmt = round((float) ($rev['reversed_amount'] ?? 0), 2);
+                    if ($revAmt <= 0) {
+                        continue;
+                    }
+                    $refLabel = $rf->masterAppointment?->appointment_number
+                        ?? $rf->productSale?->receipt_number
+                        ?? $rf->refund_number;
+                    $records->push([
+                        'id' => "refund-{$rf->id}",
+                        'record_type' => 'refund',
+                        'reference_number' => $rf->refund_number,
+                        'title' => "Refund Deduction ({$refLabel})",
+                        'subtitle' => "Mode: {$rf->refund_mode} • Reason: {$rf->reason}",
+                        'patient_name' => $rf->customer?->name ?: 'Patient',
+                        'patient_mobile' => $rf->customer?->mobile,
+                        'record_date' => $rf->refund_date ? substr((string) $rf->refund_date, 0, 10) : null,
+                        'biz_volume' => -$revAmt,
+                    ]);
+                }
             }
         }
 
@@ -1190,10 +1199,34 @@ class StaffBizCommissionController extends Controller
             ['path' => $request->url(), 'query' => $request->query()]
         );
 
+        $payoutQuery = Payout::where('payout_type', Payout::TYPE_STAFF)
+            ->where('staff_id', $user->id)
+            ->orderByDesc('payout_date')
+            ->orderByDesc('id');
+        if ($startDate) {
+            $payoutQuery->whereDate('payout_date', '>=', $startDate);
+        }
+        if ($endDate) {
+            $payoutQuery->whereDate('payout_date', '<=', $endDate);
+        }
+        $payouts = $payoutQuery->take(20)->get([
+            'id',
+            'payout_number',
+            'total_amount',
+            'paid_amount',
+            'balance_amount',
+            'amount',
+            'payout_date',
+            'account_type',
+            'status',
+            'note',
+        ]);
+
         return response()->json([
             'success' => true,
             'staff' => array_merge($user->toArray(), $metrics),
             'records' => $paginated,
+            'payouts' => $payouts,
         ]);
     }
 

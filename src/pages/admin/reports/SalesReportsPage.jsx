@@ -63,6 +63,8 @@ export default function SalesReportsPage({ role = 'admin' }) {
     today_date: '',
     total_sales: 0,
     package_sales: 0,
+    open_booking_sales: 0,
+    open_booking_bills: 0,
     counselling_sales: 0,
     retail_sales: 0,
     total_bills: 0,
@@ -230,7 +232,7 @@ export default function SalesReportsPage({ role = 'admin' }) {
           <div className="flex flex-wrap items-center gap-2 mb-2">
             <div className="inline-flex items-center space-x-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
               <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Unified Package &amp; Retail Revenue</span>
+              <span>Unified Package, Open Booking, Counselling &amp; Retail Revenue</span>
             </div>
             {user?.clinic && !isSuperAdmin && (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-full bg-teal-50 text-teal-700 border border-teal-200">
@@ -245,7 +247,7 @@ export default function SalesReportsPage({ role = 'admin' }) {
             Sales Report
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Track today&apos;s live sales and analyze period-wise revenue across Packages and Retail Products.
+            Track today&apos;s live sales and analyze period-wise revenue across Packages, Open Bookings, Counselling, and Retail Products.
           </p>
         </div>
 
@@ -287,7 +289,7 @@ export default function SalesReportsPage({ role = 'admin' }) {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full lg:w-auto">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 w-full lg:w-auto">
           <div className="bg-white/10 backdrop-blur-xs rounded-2xl px-3.5 py-2.5 border border-white/10">
             <p className="text-[10px] font-bold uppercase tracking-wider text-purple-200">Today Package</p>
             <p className="text-sm sm:text-base font-extrabold text-white mt-0.5">
@@ -296,11 +298,11 @@ export default function SalesReportsPage({ role = 'admin' }) {
             <p className="text-[10px] text-slate-300">{todaySummary.package_bills} bills</p>
           </div>
           <div className="bg-white/10 backdrop-blur-xs rounded-2xl px-3.5 py-2.5 border border-white/10">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-amber-200">Today Retail</p>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-200">Today Open Booking</p>
             <p className="text-sm sm:text-base font-extrabold text-white mt-0.5">
-              {formatCurrency(todaySummary.retail_sales)}
+              {formatCurrency(todaySummary.open_booking_sales)}
             </p>
-            <p className="text-[10px] text-slate-300">{todaySummary.retail_bills} bills</p>
+            <p className="text-[10px] text-slate-300">{todaySummary.open_booking_bills || 0} bills</p>
           </div>
           <div className="bg-white/10 backdrop-blur-xs rounded-2xl px-3.5 py-2.5 border border-white/10">
             <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-200">Today Counselling</p>
@@ -308,7 +310,14 @@ export default function SalesReportsPage({ role = 'admin' }) {
               {formatCurrency(todaySummary.counselling_sales)}
             </p>
           </div>
-          <div className="bg-emerald-500/20 backdrop-blur-xs rounded-2xl px-3.5 py-2.5 border border-emerald-400/30">
+          <div className="bg-white/10 backdrop-blur-xs rounded-2xl px-3.5 py-2.5 border border-white/10">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-amber-200">Today Retail</p>
+            <p className="text-sm sm:text-base font-extrabold text-white mt-0.5">
+              {formatCurrency(todaySummary.retail_sales)}
+            </p>
+            <p className="text-[10px] text-slate-300">{todaySummary.retail_bills} bills</p>
+          </div>
+          <div className="bg-emerald-500/20 backdrop-blur-xs rounded-2xl px-3.5 py-2.5 border border-emerald-400/30 col-span-2 sm:col-span-1">
             <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-200">Collected Today</p>
             <p className="text-sm sm:text-base font-extrabold text-emerald-300 mt-0.5">
               {formatCurrency(todaySummary.total_collected_today)}

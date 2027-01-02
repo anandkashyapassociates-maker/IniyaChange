@@ -36,6 +36,7 @@ import {
   RotateCcw,
   ClipboardCheck,
   History,
+  Activity,
 } from 'lucide-react';
 import { useSuperAdminAuth } from '../auth/SuperAdminAuthContext';
 import ToastNotifications from '../../components/ToastNotifications';
@@ -1222,6 +1223,24 @@ export default function SuperAdminLayout() {
                 </div>
               )}
             </div>
+
+            {/* Activity & Audit Logs */}
+            <NavLink
+              to="/superadmin/activity-logs"
+              onClick={() => setMobileMenuOpen(false)}
+              className={({ isActive }) =>
+                `flex items-center gap-3 px-3.5 py-2.5 mt-2 rounded-xl text-xs font-semibold transition-all group ${
+                  isActive
+                    ? 'bg-gradient-to-r from-indigo-600/30 to-blue-600/20 text-white border-l-4 border-indigo-500 shadow-sm'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-900/80'
+                }`
+              }
+            >
+              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-500 via-blue-600 to-cyan-500 text-white flex items-center justify-center shrink-0 icon-3d shadow-md group-hover:scale-110 group-hover:-translate-y-0.5 transition-all duration-300">
+                <Activity className="w-4 h-4 drop-shadow-sm" />
+              </div>
+              <span className="truncate group-hover:translate-x-0.5 transition-transform">Activity Logs</span>
+            </NavLink>
           </div>
         </div>
 

@@ -284,6 +284,8 @@ class StaffScope
     {
         $masterIds = self::matchingMasterAppointmentIds($staffId, $clinicId);
         $saleIds = self::matchingProductSaleIds($staffId, $clinicId);
+        $openBookingIds = self::matchingOpenBookingIds($staffId, $clinicId);
+        $hasObCol = \Illuminate\Support\Facades\Schema::hasColumn('refunds', 'open_booking_id');
 
         $query = DB::table('refunds');
         if ($clinicId) {
@@ -291,12 +293,20 @@ class StaffScope
         }
 
         $ids = [];
-        foreach ($query->get(['id', 'master_appointment_id', 'product_sale_id', 'reversed_staff_biz']) as $rf) {
+        $selectCols = ['id', 'master_appointment_id', 'product_sale_id', 'reversed_staff_biz'];
+        if ($hasObCol) {
+            $selectCols[] = 'open_booking_id';
+        }
+        foreach ($query->get($selectCols) as $rf) {
             if ($rf->master_appointment_id && in_array((int) $rf->master_appointment_id, $masterIds, true)) {
                 $ids[] = (int) $rf->id;
                 continue;
             }
             if ($rf->product_sale_id && in_array((int) $rf->product_sale_id, $saleIds, true)) {
+                $ids[] = (int) $rf->id;
+                continue;
+            }
+            if ($hasObCol && ! empty($rf->open_booking_id) && in_array((int) $rf->open_booking_id, $openBookingIds, true)) {
                 $ids[] = (int) $rf->id;
                 continue;
             }

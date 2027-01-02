@@ -103,7 +103,9 @@ import StaffMyAppointmentsPage from '../pages/admin/staff/StaffMyAppointmentsPag
 import StaffAppointmentDetailsPage from '../pages/admin/staff/StaffAppointmentDetailsPage';
 import StaffPaymentsReportPage from '../pages/admin/staff/StaffPaymentsReportPage';
 import StaffMyBizCommissionPage from '../pages/admin/staff/StaffMyBizCommissionPage';
+import StaffMyCommissionReportPage from '../pages/admin/staff/StaffMyCommissionReportPage';
 import StaffKycPage from '../pages/admin/staff/StaffKycPage';
+import ActivityLogsPage from '../pages/admin/ActivityLogsPage';
 
 // Admin Clinic Management Module (Branch Scoped Staff & Sales Team)
 import AdminClinicStaffPage from '../pages/admin/clinic/AdminClinicStaffPage';
@@ -232,6 +234,7 @@ export default function AppRoutes() {
           {/* <Route path="/superadmin/payouts/ledger" element={<PayoutsLedgerPage />} /> */}
 
           <Route path="/superadmin/profile" element={<SuperAdminProfilePage />} />
+          <Route path="/superadmin/activity-logs" element={<ActivityLogsPage role="superadmin" />} />
           <Route path="/superadmin/services" element={<AdminServicesManagementPage />} />
           <Route path="/superadmin/services/details" element={<SuperAdminServiceDetailsPage />} />
           <Route path="/superadmin/service-details" element={<Navigate to="/superadmin/services/details" replace />} />
@@ -276,11 +279,14 @@ export default function AppRoutes() {
           {/* Staff Personal Portal: Accessible only to Staff */}
           <Route element={<StaffOnlyRoute />}>
             <Route path="/admin/kyc" element={<StaffKycPage />} />
+            <Route path="/admin/my-biz-commission" element={<StaffMyBizCommissionPage />} />
+            <Route path="/admin/my-biz-volume" element={<StaffMyBizCommissionPage />} />
+            <Route path="/admin/my-commissions" element={<StaffMyCommissionReportPage />} />
+            <Route element={<PermissionRoute anyOf={['packages.my_appointments.view']} />}>
+              <Route path="/admin/my-appointments" element={<StaffMyAppointmentsPage />} />
+              <Route path="/admin/my-appointments/:id" element={<StaffAppointmentDetailsPage />} />
+            </Route>
           </Route>
-          <Route path="/admin/my-appointments" element={<StaffMyAppointmentsPage />} />
-          <Route path="/admin/my-appointments/:id" element={<StaffAppointmentDetailsPage />} />
-          <Route path="/admin/my-biz-commission" element={<StaffMyBizCommissionPage />} />
-          <Route path="/admin/my-biz-volume" element={<StaffMyBizCommissionPage />} />
           {/* <Route path="/admin/my-payments" element={<StaffPaymentsReportPage />} />
           <Route path="/admin/staff/payments-report" element={<Navigate to="/admin/my-payments" replace />} />
           <Route path="/admin/payments-report" element={<Navigate to="/admin/my-payments" replace />} /> */}
@@ -449,6 +455,7 @@ export default function AppRoutes() {
             <Route path="/admin/selling-products/stocks/:id" element={<SellingProductStockDetailsPage />} />
 
             <Route path="/admin/reports" element={<Navigate to="/admin/reports/appointments" replace />} />
+            <Route path="/admin/activity-logs" element={<ActivityLogsPage role="admin" />} />
           </Route>
         </Route>
       </Route>

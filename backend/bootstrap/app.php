@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AuditMajorActionsMiddleware;
 use App\Http\Middleware\EnsureAdmin;
 use App\Http\Middleware\EnsureAdminOnly;
 use App\Http\Middleware\EnsureStaffPermission;
@@ -42,6 +43,8 @@ return Application::configure(basePath: dirname(__DIR__))
 
             return '/admin/dashboard';
         });
+
+        $middleware->appendToGroup('api', AuditMajorActionsMiddleware::class);
 
         $middleware->alias([
             'auth.superadmin' => EnsureSuperAdmin::class,

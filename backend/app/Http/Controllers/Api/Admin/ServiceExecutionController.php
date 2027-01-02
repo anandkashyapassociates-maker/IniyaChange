@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Admin;
+use App\Models\AdminActivityLog;
 use App\Models\AppointmentSession;
 use App\Models\Clinic;
 use App\Models\Customer;
@@ -1452,6 +1453,20 @@ class ServiceExecutionController extends Controller
             $sessionUpdate['status'] = AppointmentSession::STATUS_IN_PROGRESS;
         }
         $session->update($sessionUpdate);
+
+        if ($user) {
+            $serviceTitle = $session->service?->name ?: 'Service';
+            $patientTitle = $session->masterAppointment?->customer?->name ?: 'Patient';
+            $apptNum = $session->masterAppointment?->appointment_number ?: "SES-#{$session->id}";
+            AdminActivityLog::record(
+                StaffPermissionCatalog::actorType($user),
+                (int) $user->id,
+                'service_execution_' . strtolower((string) $validated['status']),
+                "'{$user->name}' marked Execution #{$execution->execution_number} ({$serviceTitle} for {$patientTitle} • {$apptNum}) as '{$validated['status']}' (Rating: {$effectiveRating}★).",
+                $request,
+                $execution->clinic_id
+            );
+        }
 
         return response()->json([
             'success' => true,

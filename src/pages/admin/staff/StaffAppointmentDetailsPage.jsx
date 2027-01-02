@@ -58,7 +58,6 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
     Boolean(user?.staff_code);
 
   const canManageClinicSession = !isStaff || hasPermission('packages.appointments_list.manage_status');
-  const canOpenServiceExecution = !isStaff || hasPermission('service_execution.view') || hasPermission('service_execution.execute');
   const shouldRedirectAdmin = Boolean(user && !isStaff && !hideTopStatusButton);
 
   const [sessionData, setSessionData] = useState(null);
@@ -1081,21 +1080,6 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
                 <span>Update Status</span>
               </button>
             ) : null}
-
-            {!isStatusLocked && canOpenServiceExecution && (
-              <button
-                type="button"
-                onClick={() =>
-                  navigate(
-                    `/admin/service-execution/session/${session.id}/execution/new${customer?.id ? `?customer_id=${customer.id}` : ''}`
-                  )
-                }
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 rounded-xl transition-all shadow-sm cursor-pointer whitespace-nowrap"
-              >
-                <PlayCircle className="w-4 h-4 shrink-0" />
-                <span>Open in Service Execution</span>
-              </button>
-            )}
           </div>
         </div>
 

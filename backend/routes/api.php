@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\Admin\ActivityLogController;
 use App\Http\Controllers\Api\Admin\AdminAuthController;
 use App\Http\Controllers\Api\Admin\AdminDashboardController;
 use App\Http\Controllers\Api\Admin\AdminProfileController;
@@ -268,6 +269,14 @@ Route::prefix('superadmin')
         Route::get('/reports/refunds', [RefundController::class, 'index']);
         Route::get('/reports/refunds/{id}', [RefundController::class, 'show']);
 
+        // System Audit & Activity Logs (Multi-Admin, Staff & SuperAdmin + Daily Log File + Retention)
+        Route::prefix('activity-logs')->group(function () {
+            Route::get('/', [ActivityLogController::class, 'index']);
+            Route::post('/retention', [ActivityLogController::class, 'updateRetention']);
+            Route::post('/cleanup', [ActivityLogController::class, 'cleanup']);
+            Route::get('/files/{filename}/download', [ActivityLogController::class, 'downloadFile']);
+        });
+
         // Client Management / Patient Directory (SuperAdmin Oversight)
         Route::get('/customers/stats', [CustomerManagementController::class, 'stats']);
         Route::get('/customers', [CustomerManagementController::class, 'index']);
@@ -338,15 +347,17 @@ Route::prefix('admin')
         // STAFF PERSONAL PORTAL: MY APPOINTMENTS & PAYMENTS
         // ==========================================
         Route::prefix('my-appointments')->group(function () {
-            Route::get('/', [StaffAppointmentController::class, 'index']);
-            Route::get('/consumable-products', [StaffAppointmentController::class, 'consumableProducts']);
             Route::get('/{id}/receipt', [StaffAppointmentController::class, 'receipt']);
-            Route::get('/{id}', [StaffAppointmentController::class, 'show']);
-            Route::post('/{id}/used-products', [StaffAppointmentController::class, 'addUsedProduct']);
-            Route::delete('/{id}/used-products/{index}', [StaffAppointmentController::class, 'removeUsedProduct']);
-            Route::patch('/{id}/status', [StaffAppointmentController::class, 'updateStatus']);
-            Route::post('/{id}/execution-staff', [StaffAppointmentController::class, 'syncExecutionStaff']);
-            Route::post('/{id}/image', [StaffAppointmentController::class, 'uploadImage']);
+            Route::middleware('auth.permission:packages.my_appointments.view')->group(function () {
+                Route::get('/', [StaffAppointmentController::class, 'index']);
+                Route::get('/consumable-products', [StaffAppointmentController::class, 'consumableProducts']);
+                Route::get('/{id}', [StaffAppointmentController::class, 'show']);
+                Route::post('/{id}/used-products', [StaffAppointmentController::class, 'addUsedProduct']);
+                Route::delete('/{id}/used-products/{index}', [StaffAppointmentController::class, 'removeUsedProduct']);
+                Route::patch('/{id}/status', [StaffAppointmentController::class, 'updateStatus']);
+                Route::post('/{id}/execution-staff', [StaffAppointmentController::class, 'syncExecutionStaff']);
+                Route::post('/{id}/image', [StaffAppointmentController::class, 'uploadImage']);
+            });
         });
 
         Route::prefix('my-payments')->group(function () {
@@ -687,5 +698,11 @@ Route::prefix('admin')
             Route::get('/vendor-options', [PayoutController::class, 'vendorOptions']);
             Route::get('/sales-options', [PayoutController::class, 'salesOptions']);
             Route::get('/{id}', [PayoutController::class, 'show']);
+        });
+
+        // Branch Audit & Activity Logs (Clinic Admin Only)
+        Route::prefix('activity-logs')->middleware('auth.admin_only')->group(function () {
+            Route::get('/', [ActivityLogController::class, 'index']);
+            Route::get('/files/{filename}/download', [ActivityLogController::class, 'downloadFile']);
         });
     });

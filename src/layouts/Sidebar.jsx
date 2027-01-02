@@ -39,6 +39,8 @@ import {
   ShieldCheck,
   ClipboardCheck,
   RotateCcw,
+  Award,
+  Activity,
 } from 'lucide-react';
 
 import { getImageUrl } from '../utils/imageUrl';
@@ -60,8 +62,17 @@ export default function Sidebar({
   const isInClinicManagement = location.pathname.startsWith('/admin/clinic-management') && !location.pathname.startsWith('/admin/clinic-management/staff-biz-commission');
   const [clinicManagementOpen, setClinicManagementOpen] = useState(isInClinicManagement);
 
-  const isAppointmentsActive = location.pathname.startsWith('/admin/appointments') || location.pathname.startsWith('/admin/package');
+  const isAppointmentsActive =
+    location.pathname.startsWith('/admin/appointments') ||
+    location.pathname.startsWith('/admin/package') ||
+    location.pathname.startsWith('/admin/my-appointments');
   const [appointmentsOpen, setAppointmentsOpen] = useState(isAppointmentsActive);
+
+  const isStaffReportsActive =
+    location.pathname.startsWith('/admin/my-biz-volume') ||
+    location.pathname.startsWith('/admin/my-biz-commission') ||
+    location.pathname.startsWith('/admin/my-commissions');
+  const [staffReportsOpen, setStaffReportsOpen] = useState(isStaffReportsActive);
 
   const isServiceExecutionActive = location.pathname.startsWith('/admin/service-execution');
   const [serviceExecutionOpen, setServiceExecutionOpen] = useState(isServiceExecutionActive);
@@ -83,6 +94,7 @@ export default function Sidebar({
     if (isInProfile) {
       setProfileOpen(true);
       setClinicManagementOpen(false);
+      setStaffReportsOpen(false);
       setOpenBookingsOpen(false);
       setAppointmentsOpen(false);
       setServiceExecutionOpen(false);
@@ -93,6 +105,18 @@ export default function Sidebar({
     } else if (isInClinicManagement) {
       setProfileOpen(false);
       setClinicManagementOpen(true);
+      setStaffReportsOpen(false);
+      setAppointmentsOpen(false);
+      setServiceExecutionOpen(false);
+      setOpenBookingsOpen(false);
+      setCounsellingOpen(false);
+      setInventoryOpen(false);
+      setSellingOpen(false);
+      setReportsOpen(false);
+    } else if (isStaffReportsActive) {
+      setProfileOpen(false);
+      setStaffReportsOpen(true);
+      setClinicManagementOpen(false);
       setAppointmentsOpen(false);
       setServiceExecutionOpen(false);
       setOpenBookingsOpen(false);
@@ -102,6 +126,7 @@ export default function Sidebar({
       setReportsOpen(false);
     } else if (isOpenBookingsActive) {
       setProfileOpen(false);
+      setStaffReportsOpen(false);
       setOpenBookingsOpen(true);
       setAppointmentsOpen(false);
       setServiceExecutionOpen(false);
@@ -112,6 +137,7 @@ export default function Sidebar({
       setReportsOpen(false);
     } else if (isAppointmentsActive) {
       setProfileOpen(false);
+      setStaffReportsOpen(false);
       setAppointmentsOpen(true);
       setServiceExecutionOpen(false);
       setOpenBookingsOpen(false);
@@ -122,6 +148,7 @@ export default function Sidebar({
       setReportsOpen(false);
     } else if (isServiceExecutionActive) {
       setProfileOpen(false);
+      setStaffReportsOpen(false);
       setServiceExecutionOpen(true);
       setAppointmentsOpen(false);
       setOpenBookingsOpen(false);
@@ -132,6 +159,7 @@ export default function Sidebar({
       setReportsOpen(false);
     } else if (isCounsellingActive) {
       setProfileOpen(false);
+      setStaffReportsOpen(false);
       setCounsellingOpen(true);
       setOpenBookingsOpen(false);
       setAppointmentsOpen(false);
@@ -142,6 +170,7 @@ export default function Sidebar({
       setReportsOpen(false);
     } else if (isInReports) {
       setProfileOpen(false);
+      setStaffReportsOpen(false);
       setReportsOpen(true);
       setOpenBookingsOpen(false);
       setInventoryOpen(false);
@@ -152,6 +181,7 @@ export default function Sidebar({
       setClinicManagementOpen(false);
     } else if (isInSelling) {
       setProfileOpen(false);
+      setStaffReportsOpen(false);
       setSellingOpen(true);
       setOpenBookingsOpen(false);
       setInventoryOpen(false);
@@ -162,6 +192,7 @@ export default function Sidebar({
       setClinicManagementOpen(false);
     } else if (isInInventory) {
       setProfileOpen(false);
+      setStaffReportsOpen(false);
       setInventoryOpen(true);
       setOpenBookingsOpen(false);
       setSellingOpen(false);
@@ -171,7 +202,7 @@ export default function Sidebar({
       setCounsellingOpen(false);
       setClinicManagementOpen(false);
     }
-  }, [isInProfile, isInClinicManagement, isOpenBookingsActive, isAppointmentsActive, isServiceExecutionActive, isCounsellingActive, isInReports, isInSelling, isInInventory]);
+  }, [isInProfile, isInClinicManagement, isStaffReportsActive, isOpenBookingsActive, isAppointmentsActive, isServiceExecutionActive, isCounsellingActive, isInReports, isInSelling, isInInventory]);
 
   const superAdminNavItems = [
     {
@@ -238,6 +269,11 @@ export default function Sidebar({
       to: '/admin/appointments/calendar',
       label: 'Service Calendar',
       icon: CalendarDays,
+    },
+    isStaff && canPerm('packages.my_appointments.view') && {
+      to: '/admin/my-appointments',
+      label: 'My Appointments',
+      icon: CalendarCheck,
     },
   ].filter(Boolean);
 
@@ -342,20 +378,33 @@ export default function Sidebar({
           },
         ]
       : []),
-    // My Appointments & Staff Personal Reports: Always visible to logged-in Staff members
+    // Staff Personal Reports: Default visible to logged-in Staff members (Business Volume + Commission)
     ...(isStaff
       ? [
           {
-            to: '/admin/my-appointments',
-            label: 'My Appointments',
-            icon: CalendarCheck,
-            color: 'from-emerald-600 to-teal-600',
-          },
-          {
-            to: '/admin/my-biz-volume',
+            key: 'staff-reports',
             label: 'Staff Reports',
             icon: Wallet,
             color: 'from-purple-600 to-indigo-600',
+            isDropdown: true,
+            isOpen: staffReportsOpen,
+            onToggle: () => setStaffReportsOpen((prev) => !prev),
+            basePath: '/admin/my-biz-volume',
+            activePaths: ['/admin/my-biz-volume', '/admin/my-biz-commission', '/admin/my-commissions'],
+            children: [
+              {
+                to: '/admin/my-biz-volume',
+                label: 'Business Volume',
+                icon: TrendingUp,
+                end: true,
+              },
+              {
+                to: '/admin/my-commissions',
+                label: 'Commission Report',
+                icon: Award,
+                end: true,
+              },
+            ],
           },
         ]
       : []),
@@ -535,6 +584,12 @@ export default function Sidebar({
       to: '/admin/reports/staff-biz-volume',
       label: 'Staff Reports',
       icon: Wallet,
+    },
+    !isStaff && {
+      to: '/admin/activity-logs',
+      label: 'Activity Logs',
+      icon: Activity,
+      end: true,
     },
   ].filter(Boolean);
 

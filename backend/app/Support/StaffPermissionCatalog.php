@@ -88,6 +88,13 @@ class StaffPermissionCatalog
                             ['key' => 'packages.calendar.book', 'label' => 'Add Service / Book Slot / Block Time', 'type' => 'create'],
                         ],
                     ],
+                    [
+                        'key' => 'my_appointments',
+                        'label' => 'My Appointments',
+                        'permissions' => [
+                            ['key' => 'packages.my_appointments.view', 'label' => 'View Assigned Staff Appointments & Sessions', 'type' => 'view'],
+                        ],
+                    ],
                 ],
             ],
             [
@@ -267,7 +274,7 @@ class StaffPermissionCatalog
         return [
             'basic_staff' => [
                 'label' => 'Basic Staff (Personal Only)',
-                'description' => 'Default staff portal only (My Appointments, Staff Reports, KYC, Profile).',
+                'description' => 'Default staff portal only (Staff Reports: Business Volume & Commission, KYC, Profile).',
                 'permissions' => [],
             ],
             'front_desk' => [
@@ -276,7 +283,7 @@ class StaffPermissionCatalog
                 'permissions' => [
                     'patients.view', 'patients.create', 'patients.edit', 'patients.account_view',
                     'packages.book.create', 'packages.directory.view', 'packages.directory.edit', 'packages.directory.collect_payment',
-                    'packages.appointments_list.view', 'packages.appointments_list.manage_status',
+                    'packages.appointments_list.view', 'packages.appointments_list.manage_status', 'packages.my_appointments.view',
                     'service_execution.view', 'service_execution.execute',
                     'packages.calendar.view', 'packages.calendar.book',
                     'open_bookings.create', 'open_bookings.view', 'open_bookings.convert',
