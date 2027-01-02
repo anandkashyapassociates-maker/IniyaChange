@@ -406,14 +406,16 @@ class ServiceExecutionController extends Controller
             'packageServices' => function ($q) {
                 $q->with([
                     'service:id,service_category_id,name,price,slots,per_slot_price,execution_commission',
-                    'service.category:id,name',
+                    'service.category:id,parent_id,name',
+                    'service.category.parent:id,name',
                     'staff:id,staff_code,name,designation,department',
                 ])->orderBy('id');
             },
             'sessions' => function ($q) {
                 $q->with([
                     'service:id,service_category_id,name,price,slots,per_slot_price,execution_commission',
-                    'service.category:id,name',
+                    'service.category:id,parent_id,name',
+                    'service.category.parent:id,name',
                     'packageService:id,master_appointment_id,service_id,quantity,slots,service_fee,per_slot_fee',
                     'staff:id,staff_code,name,designation,department',
                     'executedBy:id,staff_code,name,designation,department',
@@ -497,6 +499,22 @@ class ServiceExecutionController extends Controller
                     ? ($pkgStatsMap[$ses->master_appointment_service_id] ?? null)
                     : null;
 
+                $catObj = $ses->service?->category;
+                $catName = $catObj?->parent?->name ?: ($catObj?->name ?: ($master->booking_type === 'counselling' ? 'Counselling' : null));
+                $subCatName = $catObj?->parent ? $catObj->name : null;
+
+                $slotsPerUnit = max(1, (int) ($ses->service?->slots ?? $ses->packageService?->service?->slots ?? 1));
+                $fallbackProgress = $pkgStats ?? [
+                    'total_qty' => 1,
+                    'used_qty' => $st === 'completed' ? max(1, (int) ($ses->quantity_used ?? 1)) : 0,
+                    'balance_qty' => $st === 'completed' ? 0 : 1,
+                    'slots_per_unit' => $slotsPerUnit,
+                    'total_slots_pool' => $slotsPerUnit,
+                    'used_slots_pool' => $st === 'completed' ? max(1, (int) ($ses->slots_used ?? $slotsPerUnit)) : 0,
+                    'balance_slots_pool' => $st === 'completed' ? 0 : $slotsPerUnit,
+                    'has_open_session' => in_array($st, ['pending', 'in_progress'], true),
+                ];
+
                 $executions = $ses->serviceExecutions;
                 $execCount = $executions->count();
                 $completedExecCount = $executions->where('status', AppointmentSession::STATUS_COMPLETED)->count();
@@ -518,7 +536,8 @@ class ServiceExecutionController extends Controller
                     'slot_number' => $ses->slot_number,
                     'service_id' => $ses->service_id,
                     'service_name' => $ses->service?->name ?: ($ses->treatment_details ?: 'Clinical Service'),
-                    'category_name' => $ses->service?->category?->name,
+                    'category_name' => $catName,
+                    'sub_category_name' => $subCatName,
                     'treatment_details' => $ses->treatment_details,
                     'session_date' => $ses->session_date?->format('Y-m-d') ?? $ses->session_date,
                     'session_time' => $ses->session_time,
@@ -551,7 +570,7 @@ class ServiceExecutionController extends Controller
                         'commission_amount' => (float) $sc->commission_amount,
                         'share_percentage' => (float) $sc->share_percentage,
                     ])->values(),
-                    'package_progress' => $pkgStats,
+                    'package_progress' => $fallbackProgress,
                 ];
             }
 
@@ -563,6 +582,10 @@ class ServiceExecutionController extends Controller
                 }
 
                 $unscheduledCount++;
+                $psCatObj = $ps->service?->category;
+                $psCatName = $psCatObj?->parent?->name ?: $psCatObj?->name;
+                $psSubCatName = $psCatObj?->parent ? $psCatObj->name : null;
+
                 $rows[] = [
                     'row_key' => 'pkg-svc-'.$ps->id,
                     'row_type' => 'unscheduled_package_service',
@@ -577,7 +600,8 @@ class ServiceExecutionController extends Controller
                     'slot_number' => null,
                     'service_id' => $ps->service_id,
                     'service_name' => $ps->service?->name ?: ($ps->treatment_details ?: 'Package Service'),
-                    'category_name' => $ps->service?->category?->name,
+                    'category_name' => $psCatName,
+                    'sub_category_name' => $psSubCatName,
                     'treatment_details' => $ps->treatment_details ?: $ps->service?->name,
                     'session_date' => null,
                     'session_time' => null,
