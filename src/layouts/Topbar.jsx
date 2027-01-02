@@ -26,7 +26,7 @@ export default function Topbar({
   }, []);
 
   return (
-    <header className="h-16 bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 px-3 sm:px-6 relative flex items-center justify-between">
+    <header className="h-16 bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 px-4 sm:px-7 relative flex items-center justify-between">
       {/* Left zone: Mobile Sidebar Toggle & Operational Status Pill */}
       <div className="flex items-center gap-2 sm:gap-3 z-10 shrink-0">
         <button

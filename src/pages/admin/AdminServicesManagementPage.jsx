@@ -379,7 +379,7 @@ export default function AdminServicesManagementPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-5 pb-16 animate-in fade-in duration-300">
+    <div className="w-full space-y-5 pb-12 animate-in fade-in duration-300">
       {/* Top Header with Crisp ERP Styling */}
       <div className="bg-white rounded-lg p-5 sm:p-6 shadow-xs border border-slate-200 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div className="flex items-center gap-3.5">

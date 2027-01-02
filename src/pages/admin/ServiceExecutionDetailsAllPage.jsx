@@ -293,7 +293,7 @@ export default function ServiceExecutionDetailsAllPage({ role = 'admin' }) {
   };
 
   return (
-    <div className="max-w-full mx-auto px-3 sm:px-6 py-4 space-y-6 pb-12">
+    <div className="w-full space-y-5 pb-10">
       {/* Header Banner */}
       <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>

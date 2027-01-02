@@ -496,7 +496,7 @@ export default function ServiceExecutionDetailPage({ role = 'admin' }) {
 
   if (isLoading) {
     return (
-      <div className="max-w-7xl mx-auto p-6 space-y-6 animate-pulse">
+      <div className="w-full py-2 space-y-5 animate-pulse">
         <div className="h-16 bg-slate-200 rounded-2xl w-full" />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="h-48 bg-slate-200 rounded-2xl" />
@@ -546,7 +546,7 @@ export default function ServiceExecutionDetailPage({ role = 'admin' }) {
     String(session.treatment_details || '').trim().toLowerCase() === 'counselling consultation';
 
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 space-y-6 pb-12">
+    <div className="w-full space-y-5 pb-10">
       {/* Top Bar */}
       <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="flex items-center gap-3">

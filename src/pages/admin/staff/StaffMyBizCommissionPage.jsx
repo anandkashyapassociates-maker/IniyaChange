@@ -222,7 +222,7 @@ export function StaffBizVolumeDetailView({
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-                {isSelfView ? 'My Staff Report' : 'Staff Report Breakdown'}
+                {isSelfView ? 'My Reports' : 'Staff Report Breakdown'}
               </h1>
               {displayStaff.staff_code && (
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200 font-mono">
@@ -298,7 +298,7 @@ export function StaffBizVolumeDetailView({
         <div className="bg-white rounded-2xl border border-purple-200/80 p-5 shadow-xs min-w-0">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-purple-700">
-              {isSelfView ? 'My Staff Commission' : 'Staff Commission'}
+              {isSelfView ? 'My Commission' : 'Staff Commission'}
             </span>
             <Award className="w-4 h-4 text-purple-600 shrink-0" />
           </div>
@@ -357,7 +357,7 @@ export function StaffBizVolumeDetailView({
               <thead>
                 <tr className="bg-slate-50/80 border-b border-slate-200 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
                   <th className="py-3 px-4">Staff Details</th>
-                  <th className="py-3 px-4 text-right">Staff Commission</th>
+                  <th className="py-3 px-4 text-right">My Commission</th>
                   <th className="py-3 px-4 text-right">Total Biz Volume</th>
                   <th className="py-3 px-4 text-right">Retail Product Volume</th>
                 </tr>
@@ -476,7 +476,7 @@ export function StaffBizVolumeDetailView({
               className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 font-medium"
             >
               <option value="all">All Types</option>
-              <option value="commission">Staff Commission (Execution)</option>
+              <option value="commission">{isSelfView ? 'My Commission (Execution)' : 'Staff Commission (Execution)'}</option>
               <option value="package">Package Payments</option>
               <option value="retail">Retail Products</option>
             </select>
@@ -568,7 +568,7 @@ export function StaffBizVolumeDetailView({
                 <th className="py-3.5 px-4">Package / Retail Product</th>
                 <th className="py-3.5 px-4">Patient</th>
                 <th className="py-3.5 px-4">Date</th>
-                <th className="py-3.5 px-4 text-right">Staff Commission / Biz Vol</th>
+                <th className="py-3.5 px-4 text-right">{isSelfView ? 'My Commission / Biz Vol' : 'Staff Commission / Biz Vol'}</th>
                 <th className="py-3.5 px-4 text-center">Invoice</th>
               </tr>
             </thead>
@@ -620,7 +620,7 @@ export function StaffBizVolumeDetailView({
                           )}
                           <span>
                             {isExecCommission
-                              ? 'Staff Commission'
+                              ? (isSelfView ? 'My Commission' : 'Staff Commission')
                               : isRetail
                                 ? 'Retail Product'
                                 : isCounsellingRow

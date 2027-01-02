@@ -278,7 +278,7 @@ export default function ServiceExecutionListPage({ role = 'admin' }) {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 space-y-6">
+    <div className="w-full space-y-5">
       {/* Header */}
       <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="flex items-start gap-3.5">

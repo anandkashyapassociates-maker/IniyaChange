@@ -414,7 +414,7 @@ export default function StaffAppointmentDetailsPage({ hideTopStatusButton = fals
     String(session.service?.name || '').trim().toLowerCase() === 'counselling consultation';
 
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 space-y-6">
+    <div className="w-full space-y-5">
       {/* Top Navigation & Header Bar */}
       <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="flex items-center gap-3">
