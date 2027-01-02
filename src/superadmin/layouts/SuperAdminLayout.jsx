@@ -87,7 +87,8 @@ export default function SuperAdminLayout() {
 
   const isInReports =
     location.pathname.startsWith('/superadmin/inventory/reports') ||
-    location.pathname.startsWith('/superadmin/reports');
+    location.pathname.startsWith('/superadmin/reports') ||
+    location.pathname.startsWith('/superadmin/service-execution');
 
   const isInInventory = location.pathname.startsWith('/superadmin/inventory') && !isInReports;
 
@@ -353,24 +354,6 @@ export default function SuperAdminLayout() {
                 <Users className="w-4 h-4 drop-shadow-sm" />
               </div>
               <span className="truncate group-hover:translate-x-0.5 transition-transform">Client Management</span>
-            </NavLink>
-
-            {/* Service Execution Oversight (Read-Only across all Clinics) */}
-            <NavLink
-              to="/superadmin/service-execution"
-              onClick={() => setMobileMenuOpen(false)}
-              className={({ isActive }) =>
-                `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all group ${
-                  isActive
-                    ? 'bg-gradient-to-r from-emerald-600/30 to-teal-600/20 text-white border-l-4 border-emerald-500 shadow-sm'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-900/80'
-                }`
-              }
-            >
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-500 via-teal-500 to-cyan-500 text-white flex items-center justify-center shrink-0 icon-3d shadow-md group-hover:scale-110 group-hover:-translate-y-0.5 transition-all duration-300">
-                <ClipboardCheck className="w-4 h-4 drop-shadow-sm" />
-              </div>
-              <span className="truncate group-hover:translate-x-0.5 transition-transform">Service Execution</span>
             </NavLink>
 
             {/* ======================================================== */}
@@ -956,6 +939,21 @@ export default function SuperAdminLayout() {
                   >
                     <Clock className="w-3.5 h-3.5 shrink-0" />
                     <span>Service Reports</span>
+                  </NavLink>
+
+                  <NavLink
+                    to="/superadmin/service-execution"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={({ isActive }) =>
+                      `flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
+                        isActive || location.pathname.startsWith('/superadmin/service-execution')
+                          ? 'bg-emerald-600/20 text-emerald-300 font-medium border border-emerald-500/30'
+                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/50'
+                      }`
+                    }
+                  >
+                    <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+                    <span>Service Execution</span>
                   </NavLink>
 
                   <NavLink
