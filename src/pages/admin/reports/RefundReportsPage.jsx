@@ -9,6 +9,7 @@ import {
   Building2,
 } from 'lucide-react';
 import refundService from '../../../services/refundService';
+import ReportExportMenu from '../../../components/ReportExportMenu';
 import { useToast } from '../../../context/ToastContext';
 import TableLoader from '../../../components/TableLoader';
 
@@ -92,6 +93,55 @@ export default function RefundReportsPage({ role = 'admin' }) {
   const formatCurrency = (val) =>
     `₹${Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+  const getExportPayload = () => {
+    const headers = [
+      'Refund #',
+      'Refund Date',
+      'Type',
+      'Center',
+      'Source Reference',
+      'Patient Name',
+      'Patient Mobile',
+      'Refund Mode',
+      'Refund Amount (INR)',
+      'Reason',
+    ];
+    const exportRows = rows.map((r) => {
+      const refNum =
+        r.master_appointment?.appointment_number ||
+        r.open_booking?.open_booking_number ||
+        r.open_booking?.receipt_number ||
+        r.product_sale?.receipt_number ||
+        r.product_sale?.sale_number ||
+        (r.notes && r.notes.match(/OBK-[\d-]+/)?.[0]) ||
+        '—';
+      return [
+        r.refund_number || '',
+        r.refund_date || '',
+        TYPE_LABELS[r.refund_type] || r.refund_type || '',
+        r.clinic?.branch_name || r.clinic?.name || 'Clinic',
+        refNum,
+        r.customer?.name || 'Walk-in',
+        r.customer?.mobile || '',
+        r.refund_mode || '',
+        Number(r.refund_amount || 0).toFixed(2),
+        r.reason || '',
+      ];
+    });
+    return {
+      title: 'Refund Reports',
+      subtitle: `Total Refunds: ${summary.total_refunds} | Total Refunded: ${formatCurrency(summary.total_refund_amount)}`,
+      filename: `refund_reports_${new Date().toISOString().slice(0, 10)}`,
+      headers,
+      rows: exportRows,
+      kpis: [
+        { label: 'Total Refunds', value: summary.total_refunds },
+        { label: 'Total Refunded', value: formatCurrency(summary.total_refund_amount) },
+        { label: 'Today Refunded', value: formatCurrency(summary.today_refund_amount) },
+      ],
+    };
+  };
+
   return (
     <div className="w-full space-y-6">
       {/* Header */}
@@ -109,14 +159,20 @@ export default function RefundReportsPage({ role = 'admin' }) {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={fetchRefunds}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold shadow-2xs cursor-pointer self-start"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          <span>Refresh</span>
-        </button>
+        <div className="flex items-center gap-2.5 self-start flex-wrap">
+          <ReportExportMenu
+            getExportPayload={getExportPayload}
+            disabled={loading || rows.length === 0}
+          />
+          <button
+            type="button"
+            onClick={fetchRefunds}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold shadow-2xs cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Refresh</span>
+          </button>
+        </div>
       </div>
 
       {/* KPI Cards */}

@@ -41,6 +41,7 @@ import StatCard from '../../components/StatCard';
 import DashboardSkeleton from '../../components/DashboardSkeleton';
 import StaffRatingBadge from '../../components/StaffRatingBadge';
 import { TableFetchOverlay } from '../../components/TableLoader';
+import TablePagination, { paginateRows } from '../../components/TablePagination';
 import adminService from '../../services/adminService';
 import adminMasterAppointmentService from '../../services/adminMasterAppointmentService';
 import adminInventoryService from '../../services/adminInventoryService';
@@ -69,6 +70,8 @@ export default function AdminDashboardPage() {
   // Live Queue Tab Filter: 'all' | 'in_progress' | 'pending' | 'completed'
   const [queueTab, setQueueTab] = useState('all');
   const [queueScope, setQueueScope] = useState('mine');
+  const [queuePage, setQueuePage] = useState(1);
+  const [queuePerPage, setQueuePerPage] = useState(10);
 
   // Collapsible Dropdown for System Audit & Activity Feed
   const [activityFeedOpen, setActivityFeedOpen] = useState(false);
@@ -207,8 +210,9 @@ export default function AdminDashboardPage() {
     ? (queueTab === 'all'
         ? activeScheduleSource
         : activeScheduleSource.filter((s) => s.status === queueTab)
-      ).slice(0, 8)
+      )
     : [];
+  const { rows: paginatedSessions } = paginateRows(filteredSessions, queuePage, queuePerPage);
 
   // Financial metrics
   const todayRevenue = stats?.today_revenue ?? 0;
@@ -1495,7 +1499,7 @@ export default function AdminDashboardPage() {
                   <div className="flex items-center gap-1 bg-indigo-50 p-1 rounded-xl border border-indigo-200/70">
                     <button
                       type="button"
-                      onClick={() => setQueueScope('mine')}
+                      onClick={() => { setQueueScope('mine'); setQueuePage(1); }}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all ${
                         queueScope === 'mine' ? 'bg-indigo-600 text-white shadow-2xs' : 'text-indigo-700 hover:bg-white/70'
                       }`}
@@ -1504,7 +1508,7 @@ export default function AdminDashboardPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setQueueScope('clinic')}
+                      onClick={() => { setQueueScope('clinic'); setQueuePage(1); }}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all ${
                         queueScope === 'clinic' ? 'bg-indigo-600 text-white shadow-2xs' : 'text-indigo-700 hover:bg-white/70'
                       }`}
@@ -1526,7 +1530,7 @@ export default function AdminDashboardPage() {
                     <button
                       key={tab.key}
                       type="button"
-                      onClick={() => setQueueTab(tab.key)}
+                      onClick={() => { setQueueTab(tab.key); setQueuePage(1); }}
                       className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all duration-200 cursor-pointer flex items-center gap-1.5 ${isActive
                         ? 'bg-white text-blue-700 shadow-xs border border-slate-200/50 scale-[1.02]'
                         : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
@@ -1588,7 +1592,7 @@ export default function AdminDashboardPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100/70">
-                    {filteredSessions.map((ses) => {
+                    {paginatedSessions.map((ses) => {
                       const isComplete = ses.status === 'completed';
                       const isInProg = ses.status === 'in_progress';
                       const isPend = ses.status === 'pending';
@@ -1727,6 +1731,16 @@ export default function AdminDashboardPage() {
                     })}
                   </tbody>
                 </table>
+                <TablePagination
+                  totalItems={filteredSessions.length}
+                  page={queuePage}
+                  perPage={queuePerPage}
+                  onPageChange={setQueuePage}
+                  onPerPageChange={setQueuePerPage}
+                  perPageOptions={[5, 10, 20, 50]}
+                  itemLabel="services"
+                  className="mt-2 rounded-xl border border-slate-100"
+                />
               </div>
             )}
           </div>

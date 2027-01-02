@@ -33,6 +33,7 @@ import AppointmentReceiptModal from '../../components/admin/AppointmentReceiptMo
 import PaymentModeSelector from '../../components/admin/PaymentModeSelector';
 import LoadingState from '../../components/LoadingState';
 import TableLoader, { TableFetchOverlay } from '../../components/TableLoader';
+import TablePagination, { paginateRows } from '../../components/TablePagination';
 import { useToast } from '../../context/ToastContext';
 
 export default function AdminAppointmentCollectionPage() {
@@ -60,6 +61,8 @@ export default function AdminAppointmentCollectionPage() {
 
   const [paymentsHistory, setPaymentsHistory] = useState([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyPerPage, setHistoryPerPage] = useState(10);
 
   // Card 2: Sales Partner + Service Commission rows
   const [partnerOptions, setPartnerOptions] = useState([]);
@@ -1145,7 +1148,8 @@ export default function AdminAppointmentCollectionPage() {
             No payment transactions recorded yet. Use the New Payment Transaction card above to record collection.
           </p>
         ) : (
-          <div className="relative border border-slate-200 rounded-2xl overflow-x-auto shadow-2xs">
+          <div className="border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
+          <div className="relative overflow-x-auto">
             <TableFetchOverlay isLoading={isLoadingHistory} message="Updating transaction history..." accent="blue" compact />
             <table className="w-full text-left border-collapse min-w-[680px]">
               <thead>
@@ -1162,7 +1166,7 @@ export default function AdminAppointmentCollectionPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
-                {paymentsHistory.map((p) => {
+                {paginateRows(paymentsHistory, historyPage, historyPerPage).rows.map((p) => {
                   const comms = (Array.isArray(p.sales_partner_commissions) ? p.sales_partner_commissions : []).filter(
                     (c) => Number(c.service_commission_amount ?? c.commission_amount ?? 0) > 0
                   );
@@ -1244,6 +1248,15 @@ export default function AdminAppointmentCollectionPage() {
                 })}
               </tbody>
             </table>
+          </div>
+          <TablePagination
+            totalItems={paymentsHistory.length}
+            page={historyPage}
+            perPage={historyPerPage}
+            onPageChange={setHistoryPage}
+            onPerPageChange={setHistoryPerPage}
+            itemLabel="transactions"
+          />
           </div>
         )}
       </div>

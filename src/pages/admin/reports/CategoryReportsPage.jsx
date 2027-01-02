@@ -16,6 +16,8 @@ import {
   Loader2,
 } from 'lucide-react';
 import appointmentReportService from '../../../services/appointmentReportService';
+import TablePagination, { paginateRows } from '../../../components/TablePagination';
+import ReportExportMenu from '../../../components/ReportExportMenu';
 import { useToast } from '../../../context/ToastContext';
 
 function getCurrentMonthStr() {
@@ -40,6 +42,8 @@ export default function CategoryReportsPage({ role = 'admin' }) {
   const [clinicId, setClinicId] = useState('all');
   const [clinics, setClinics] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(10);
 
   const [loading, setLoading] = useState(true);
   const [reportData, setReportData] = useState({
@@ -137,6 +141,15 @@ export default function CategoryReportsPage({ role = 'admin' }) {
     });
   }, [reportData?.categories, searchTerm]);
 
+  useEffect(() => {
+    setPage(1);
+  }, [searchTerm, selectedMonth, clinicId]);
+
+  const { rows: paginatedCategories } = useMemo(
+    () => paginateRows(filteredCategories, page, perPage),
+    [filteredCategories, page, perPage]
+  );
+
   const kpis = reportData?.kpis || {
     total_categories: 0,
     total_sales_volume: 0,
@@ -150,6 +163,55 @@ export default function CategoryReportsPage({ role = 'admin' }) {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     });
+
+  const getExportPayload = () => {
+    const headers = [
+      'Service Category',
+      'Sub-Categories',
+      'Bookings',
+      'Services',
+      'Sales Volume (Qty)',
+      'Total Business (INR)',
+      'Received (INR)',
+      'Pending (INR)',
+      'Share (%)',
+    ];
+    const rows = filteredCategories.map((cat) => [
+      cat.category_name || '',
+      cat.sub_categories_count ?? 0,
+      cat.bookings_count ?? 0,
+      cat.services_count ?? 0,
+      cat.sales_volume ?? 0,
+      Number(cat.total_business || 0).toFixed(2),
+      Number(cat.received_amount || 0).toFixed(2),
+      Number(cat.pending_amount || 0).toFixed(2),
+      Number(cat.share_percentage || 0).toFixed(1),
+    ]);
+    return {
+      title: 'Category Reports',
+      subtitle: `Month: ${reportData?.month_label || selectedMonth}`,
+      filename: `category_reports_${selectedMonth}`,
+      headers,
+      rows,
+      footerRow: [
+        `Monthly Total (${reportData?.month_label || selectedMonth})`,
+        '',
+        '',
+        '',
+        Number(kpis.total_sales_volume || 0),
+        Number(kpis.total_business || 0).toFixed(2),
+        Number(kpis.total_received || 0).toFixed(2),
+        Number(kpis.total_pending || 0).toFixed(2),
+        kpis.total_business > 0 ? '100.0' : '0.0',
+      ],
+      kpis: [
+        { label: 'Total Business', value: `₹${formatINR(kpis.total_business)}` },
+        { label: 'Received', value: `₹${formatINR(kpis.total_received)}` },
+        { label: 'Pending', value: `₹${formatINR(kpis.total_pending)}` },
+        { label: 'Sales Volume', value: `${Number(kpis.total_sales_volume || 0)} Qty` },
+      ],
+    };
+  };
 
   return (
     <div className="space-y-6 pb-12">
@@ -219,6 +281,11 @@ export default function CategoryReportsPage({ role = 'admin' }) {
               Current Month
             </button>
           )}
+
+          <ReportExportMenu
+            getExportPayload={getExportPayload}
+            disabled={loading || filteredCategories.length === 0}
+          />
 
           <button
             type="button"
@@ -347,6 +414,7 @@ export default function CategoryReportsPage({ role = 'admin' }) {
             No service categories found.
           </div>
         ) : (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs min-w-[880px]">
               <thead>
@@ -362,7 +430,7 @@ export default function CategoryReportsPage({ role = 'admin' }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredCategories.map((cat) => {
+                {paginatedCategories.map((cat) => {
                   const isExpanded = Boolean(expandedCategories[cat.category_id]);
                   const servicesList = Array.isArray(cat.services) ? cat.services : [];
 
@@ -492,6 +560,15 @@ export default function CategoryReportsPage({ role = 'admin' }) {
               </tfoot>
             </table>
           </div>
+          <TablePagination
+            totalItems={filteredCategories.length}
+            page={page}
+            perPage={perPage}
+            onPageChange={setPage}
+            onPerPageChange={setPerPage}
+            itemLabel="categories"
+          />
+          </>
         )}
       </div>
     </div>

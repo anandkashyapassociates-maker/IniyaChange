@@ -1056,7 +1056,8 @@ class StaffBizCommissionController extends Controller
         if (in_array($typeFilter, ['all', 'commission'], true)) {
             $execCommQuery = StaffCommission::with([
                 'service:id,name',
-                'session:id,session_date,session_number,treatment_details',
+                'session:id,session_date,session_number,treatment_details,patient_rating',
+                'execution:id,patient_rating',
                 'masterAppointment:id,appointment_number,customer_id',
                 'masterAppointment.customer:id,name,mobile',
             ])
@@ -1075,14 +1076,19 @@ class StaffBizCommissionController extends Controller
                     continue;
                 }
 
-                $ratingMult = max(1, (int) ($ec->rating_multiplier ?? 1));
+                $actualRating = $ec->execution?->patient_rating ?? $ec->session?->patient_rating;
+                $ratingText = ($actualRating !== null && (int) $actualRating > 0)
+                    ? ((int) $actualRating >= 3
+                        ? "Rating: {$actualRating}★ (Full Comm)"
+                        : "Rating: {$actualRating}★ (<3★ No Comm)")
+                    : 'Rating: Pending';
                 $records->push([
                     'id' => "execcomm-{$ec->id}",
                     'master_appointment_id' => $ec->master_appointment_id,
                     'record_type' => 'commission',
                     'reference_number' => $ec->masterAppointment?->appointment_number ?: "SES-#{$ec->appointment_session_id}",
                     'title' => $ec->service?->name ?: ($ec->session?->treatment_details ?: 'Service Execution Commission'),
-                    'subtitle' => "Qty: {$ec->quantity_used} • Rating: {$ratingMult}★ • 1★ Base: ₹" . number_format((float) $ec->base_commission, 2) . " • Share: {$ec->share_percentage}%",
+                    'subtitle' => "Qty: {$ec->quantity_used} • {$ratingText} • Service Comm: ₹" . number_format((float) $ec->base_commission, 2) . " • Share: {$ec->share_percentage}%",
                     'patient_name' => $ec->masterAppointment?->customer?->name ?: 'Patient',
                     'patient_mobile' => $ec->masterAppointment?->customer?->mobile,
                     'record_date' => $effDate,

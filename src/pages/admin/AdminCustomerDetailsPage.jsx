@@ -29,6 +29,7 @@ import { useToast } from '../../context/ToastContext';
 import { useAdminAuth } from '../../features/auth/AdminAuthContext';
 import { getImageUrl } from '../../utils/imageUrl';
 import PatientOpdCardModal from '../../components/admin/PatientOpdCardModal';
+import TablePagination, { paginateRows } from '../../components/TablePagination';
 
 const formatCurrency = (val) =>
   `₹${Number(val || 0).toLocaleString('en-IN', {
@@ -155,6 +156,8 @@ export default function AdminCustomerDetailsPage({ role = 'admin' }) {
   const [activeTab, setActiveTab] = useState(() => (canViewAccount ? 'payments' : 'personal')); // 'payments' | 'packages' | 'personal'
   const [paymentFilter, setPaymentFilter] = useState('all'); // 'all' | 'appointment' | 'product_sale'
   const [paymentSearch, setPaymentSearch] = useState('');
+  const [paymentPage, setPaymentPage] = useState(1);
+  const [paymentPerPage, setPaymentPerPage] = useState(10);
   const [packageFilter, setPackageFilter] = useState('all'); // 'all' | 'appointment' | 'counselling' | 'retail'
   const [showOpdCard, setShowOpdCard] = useState(false);
 
@@ -207,6 +210,15 @@ export default function AdminCustomerDetailsPage({ role = 'admin' }) {
       );
     });
   }, [payments, paymentFilter, paymentSearch]);
+
+  useEffect(() => {
+    setPaymentPage(1);
+  }, [paymentFilter, paymentSearch]);
+
+  const { rows: paginatedPayments } = useMemo(
+    () => paginateRows(filteredPayments, paymentPage, paymentPerPage),
+    [filteredPayments, paymentPage, paymentPerPage]
+  );
 
   const filteredPaymentTotals = useMemo(() => {
     return filteredPayments.reduce(
@@ -588,7 +600,8 @@ export default function AdminCustomerDetailsPage({ role = 'admin' }) {
                 No payment records found for this client.
               </div>
             ) : (
-              <div className="overflow-x-auto rounded-2xl border border-slate-200">
+              <div className="rounded-2xl border border-slate-200 overflow-hidden">
+                <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -603,7 +616,7 @@ export default function AdminCustomerDetailsPage({ role = 'admin' }) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">
-                    {filteredPayments.map((p) => {
+                    {paginatedPayments.map((p) => {
                       const detailUrl =
                         !canOpenBookingDetail(p.clinic?.id) || p.source_type === 'product_sale'
                           ? null
@@ -688,6 +701,15 @@ export default function AdminCustomerDetailsPage({ role = 'admin' }) {
                     })}
                   </tbody>
                 </table>
+                </div>
+                <TablePagination
+                  totalItems={filteredPayments.length}
+                  page={paymentPage}
+                  perPage={paymentPerPage}
+                  onPageChange={setPaymentPage}
+                  onPerPageChange={setPaymentPerPage}
+                  itemLabel="payments"
+                />
               </div>
             )}
           </div>

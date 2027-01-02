@@ -23,12 +23,17 @@ import StatCard from '../../components/StatCard';
 import superAdminInventoryService from '../services/superAdminInventoryService';
 import LoadingState from '../../components/LoadingState';
 import { TableFetchOverlay } from '../../components/TableLoader';
+import TablePagination, { paginateRows } from '../../components/TablePagination';
 import { useToast } from '../../context/ToastContext';
 
 export default function SuperAdminInventoryOverviewPage() {
   const toast = useToast();
   const [data, setData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [adminPage, setAdminPage] = useState(1);
+  const [adminPerPage, setAdminPerPage] = useState(10);
+  const [recentPage, setRecentPage] = useState(1);
+  const [recentPerPage, setRecentPerPage] = useState(10);
 
   const fetchOverview = useCallback(async () => {
     setIsLoading(true);
@@ -63,6 +68,17 @@ export default function SuperAdminInventoryOverviewPage() {
   const productsByCategory = data?.products_by_category || [];
   const productsByBrand = data?.products_by_brand || [];
   const adminProductReport = data?.admin_product_report || [];
+
+  const { rows: paginatedAdmins, startIndex: adminStartIndex } = paginateRows(
+    adminProductReport,
+    adminPage,
+    adminPerPage
+  );
+  const { rows: paginatedRecentProducts, startIndex: recentStartIndex } = paginateRows(
+    recentProducts,
+    recentPage,
+    recentPerPage
+  );
 
   return (
     <div className="w-full space-y-7 animate-in fade-in duration-300">
@@ -314,7 +330,7 @@ export default function SuperAdminInventoryOverviewPage() {
                   </td>
                 </tr>
               ) : (
-                adminProductReport.map((adm, idx) => {
+                paginatedAdmins.map((adm, idx) => {
                   const percent = summary.total_products > 0
                     ? Math.round((adm.count / summary.total_products) * 100)
                     : 0;
@@ -322,7 +338,7 @@ export default function SuperAdminInventoryOverviewPage() {
                     <tr key={adm.id} className="hover:bg-slate-50/80 transition-colors">
                       <td className="py-3.5 px-3 text-center">
                         <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-100 text-slate-600 font-mono text-[11px] font-semibold tabular-numbers">
-                          {idx + 1}
+                          {adminStartIndex + idx + 1}
                         </span>
                       </td>
                       <td className="py-3.5 px-3">
@@ -366,6 +382,15 @@ export default function SuperAdminInventoryOverviewPage() {
             </tbody>
           </table>
         </div>
+        <TablePagination
+          totalItems={adminProductReport.length}
+          page={adminPage}
+          perPage={adminPerPage}
+          onPageChange={setAdminPage}
+          onPerPageChange={setAdminPerPage}
+          itemLabel="admins"
+          className="rounded-b-2xl"
+        />
       </div>
 
       {/* Recently Added Products Table */}
@@ -416,11 +441,11 @@ export default function SuperAdminInventoryOverviewPage() {
                   </td>
                 </tr>
               ) : (
-                recentProducts.map((p, idx) => (
+                paginatedRecentProducts.map((p, idx) => (
                   <tr key={p.id} className="hover:bg-slate-50/80 transition-colors">
                     <td className="py-3.5 px-3 text-center">
                       <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-100 text-slate-600 font-mono text-[11px] font-semibold tabular-numbers">
-                        {idx + 1}
+                        {recentStartIndex + idx + 1}
                       </span>
                     </td>
                     <td className="py-3.5 px-3">
@@ -487,6 +512,15 @@ export default function SuperAdminInventoryOverviewPage() {
             </tbody>
           </table>
         </div>
+        <TablePagination
+          totalItems={recentProducts.length}
+          page={recentPage}
+          perPage={recentPerPage}
+          onPageChange={setRecentPage}
+          onPerPageChange={setRecentPerPage}
+          itemLabel="products"
+          className="rounded-b-2xl"
+        />
       </div>
     </div>
   );

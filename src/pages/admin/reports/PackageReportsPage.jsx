@@ -8,7 +8,6 @@ import {
   Clock,
   Search,
   RefreshCw,
-  Download,
   Eye,
   Calendar,
   AlertCircle,
@@ -20,6 +19,7 @@ import {
 import appointmentReportService from '../../../services/appointmentReportService';
 import AppointmentReceiptModal from '../../../components/admin/AppointmentReceiptModal';
 import { TableLoadingRows, TableFetchOverlay } from '../../../components/TableLoader';
+import ReportExportMenu from '../../../components/ReportExportMenu';
 import { useToast } from '../../../context/ToastContext';
 
 const DATE_PRESETS = [
@@ -153,8 +153,7 @@ export default function PackageReportsPage({ role = 'admin', reportMode = 'packa
     setPage(1);
   };
 
-  const handleExportCSV = () => {
-    if (rows.length === 0) return;
+  const getExportPayload = () => {
     const headers = [
       `${entityLabel} #`,
       ...(!isCounselling ? ['Package Name'] : []),
@@ -170,7 +169,7 @@ export default function PackageReportsPage({ role = 'admin', reportMode = 'packa
       'Payment Status',
       `${entityLabel} Status`,
     ];
-    const csvRows = rows.map((r) => [
+    const exportRows = rows.map((r) => [
       r.appointment_number || '',
       ...(!isCounselling ? [r.package_name || r.notes || ''] : []),
       r.appointment_date || '',
@@ -185,16 +184,20 @@ export default function PackageReportsPage({ role = 'admin', reportMode = 'packa
       (r.payment_status || '').toUpperCase(),
       (r.package_status || '').replace(/_/g, ' ').toUpperCase(),
     ]);
-    const csv = [headers, ...csvRows]
-      .map((line) => line.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(','))
-      .join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `package-reports-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+
+    return {
+      title: `${entityLabel} Reports`,
+      subtitle: `Period: ${datePreset.replace(/_/g, ' ')} | ${entityPlural}: ${summary.total_packages}`,
+      filename: `${isCounselling ? 'counselling' : 'package'}-reports-${new Date().toISOString().slice(0, 10)}`,
+      headers,
+      rows: exportRows,
+      kpis: [
+        { label: `Total ${entityPlural}`, value: summary.total_packages },
+        { label: 'Total Amount', value: formatCurrency(summary.total_package_amount) },
+        { label: 'Received', value: formatCurrency(summary.total_received_amount) },
+        { label: 'Pending Dues', value: formatCurrency(summary.total_pending_amount) },
+      ],
+    };
   };
 
   return (
@@ -218,20 +221,15 @@ export default function PackageReportsPage({ role = 'admin', reportMode = 'packa
         </div>
 
         <div className="flex items-center gap-2.5 self-start md:self-auto flex-wrap">
-          <button
-            type="button"
-            onClick={handleExportCSV}
+          <ReportExportMenu
+            getExportPayload={getExportPayload}
             disabled={isLoading || rows.length === 0}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200/90 rounded-2xl transition-all shadow-2xs disabled:opacity-50 cursor-pointer"
-          >
-            <Download className="w-4 h-4 text-slate-500" />
-            <span>Export CSV</span>
-          </button>
+          />
           <button
             type="button"
             onClick={fetchReport}
             disabled={isLoading}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 rounded-2xl transition-all shadow-xs cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 rounded-xl transition-all shadow-xs cursor-pointer"
           >
             <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>

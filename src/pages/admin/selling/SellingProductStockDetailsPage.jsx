@@ -19,6 +19,7 @@ import {
   Receipt,
 } from 'lucide-react';
 import sellingProductService from '../../../services/sellingProductService';
+import TablePagination, { paginateRows } from '../../../components/TablePagination';
 import { useToast } from '../../../context/ToastContext';
 
 export default function SellingProductStockDetailsPage() {
@@ -29,6 +30,8 @@ export default function SellingProductStockDetailsPage() {
   const [logs, setLogs] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(10);
 
   const fetchDetails = useCallback(async (isRefresh = false) => {
     if (isRefresh) setIsRefreshing(true);
@@ -119,6 +122,7 @@ export default function SellingProductStockDetailsPage() {
   const totalAdded = enrichedLogs.reduce((acc, l) => acc + l.credit, 0);
   const totalSold = enrichedLogs.reduce((acc, l) => acc + l.debit, 0);
   const displayLogs = [...enrichedLogs].reverse();
+  const { rows: paginatedLogs, safePage, totalPages, startIndex } = paginateRows(displayLogs, page, perPage);
 
   return (
     <div className="w-full space-y-6 pb-16 animate-in fade-in duration-300">
@@ -371,7 +375,8 @@ export default function SellingProductStockDetailsPage() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-2xl border border-slate-200/90 shadow-2xs">
+          <div className="rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+          <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[920px]">
               <thead>
                 <tr className="border-b border-slate-200/90 bg-slate-50/70 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
@@ -391,7 +396,7 @@ export default function SellingProductStockDetailsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
-                {displayLogs.map((log, index) => {
+                {paginatedLogs.map((log, index) => {
                   const isDebit = log.isDebit;
                   const adminName = log.admin?.name || 'Administrator';
                   const adminEmail = log.admin?.email || '';
@@ -403,7 +408,7 @@ export default function SellingProductStockDetailsPage() {
                     ? (log.vendor?.vendor_name || (log.vendor?.company_name ? `${log.vendor.vendor_name} (${log.vendor.company_name})` : null))
                     : null;
                   const receiptNo = log.product_sale?.receipt_number || log.productSale?.receipt_number || null;
-                  const srNo = index + 1;
+                  const srNo = startIndex + index + 1;
 
                   return (
                     <tr key={log.id} className="transition-colors hover:bg-slate-50/70">
@@ -534,7 +539,7 @@ export default function SellingProductStockDetailsPage() {
                   );
                 })}
 
-                {initialOpeningBalance > 0 && (
+                {initialOpeningBalance > 0 && safePage === totalPages && (
                   <tr className="bg-slate-50/50 transition-colors">
                     <td className="py-3.5 px-3 text-center">
                       <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-100 text-slate-600 font-mono text-[11px] font-bold tabular-nums">
@@ -565,6 +570,15 @@ export default function SellingProductStockDetailsPage() {
                 )}
               </tbody>
             </table>
+          </div>
+          <TablePagination
+            totalItems={displayLogs.length}
+            page={page}
+            perPage={perPage}
+            onPageChange={setPage}
+            onPerPageChange={setPerPage}
+            itemLabel="transactions"
+          />
           </div>
         )}
       </div>

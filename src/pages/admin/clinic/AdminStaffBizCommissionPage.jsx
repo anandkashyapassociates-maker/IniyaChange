@@ -20,6 +20,7 @@ import { useAdminAuth } from '../../../features/auth/AdminAuthContext';
 import StaffAvatar from '../../../components/StaffAvatar';
 import StaffRatingBadge, { RATING_FILTER_OPTIONS } from '../../../components/StaffRatingBadge';
 import { TableLoadingRows, TableFetchOverlay } from '../../../components/TableLoader';
+import ReportExportMenu from '../../../components/ReportExportMenu';
 import { useToast } from '../../../context/ToastContext';
 import { StaffBizVolumeDetailView } from '../staff/StaffMyBizCommissionPage';
 
@@ -158,6 +159,47 @@ export function StaffBizCommissionView({
     return `${resolvedDetailBase}/${staffId}?${query.toString()}`;
   };
 
+  const getExportPayload = () => {
+    const headers = [
+      'Sr.',
+      'Staff Code',
+      'Staff Name',
+      'Department / Designation',
+      ...(isSuperAdmin ? ['Clinic'] : []),
+      'Avg Rating',
+      'Rating Count',
+      'Paid Packages',
+      'Staff Commission (INR)',
+      'Total Biz Volume (INR)',
+      'Retail Product Volume (INR)',
+    ];
+    const rows = staffRows.map((st, idx) => [
+      (pagination.current_page - 1) * pagination.per_page + idx + 1,
+      st.staff_code || '',
+      st.name || '',
+      [st.department, st.designation].filter(Boolean).join(' • ') || '',
+      ...(isSuperAdmin ? [st.clinic?.branch_name || st.clinic?.name || ''] : []),
+      Number(st.avg_rating || 0).toFixed(1),
+      st.rating_count ?? 0,
+      st.paid_packages_count ?? 0,
+      Number(st.execution_commission || 0).toFixed(2),
+      Number(st.total_biz_volume || 0).toFixed(2),
+      Number(st.retail_product_volume || 0).toFixed(2),
+    ]);
+    return {
+      title: 'Staff Reports',
+      subtitle: `Period: ${datePreset.replace(/_/g, ' ')} | Staff: ${summary.total_staff}`,
+      filename: `staff_reports_${datePreset}`,
+      headers,
+      rows,
+      kpis: [
+        { label: 'Total Staff Commission', value: formatCurrency(summary.total_execution_commission) },
+        { label: 'Total Biz Volume', value: formatCurrency(summary.total_biz_volume) },
+        { label: 'Retail Volume', value: formatCurrency(summary.total_retail_volume) },
+      ],
+    };
+  };
+
   return (
     <div className="space-y-6">
       {/* Header Card */}
@@ -190,15 +232,21 @@ export function StaffBizCommissionView({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => loadData()}
-          disabled={isLoading}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl shadow-xs transition-all cursor-pointer self-start sm:self-auto"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-          <span>Refresh</span>
-        </button>
+        <div className="flex items-center gap-2.5 flex-wrap self-start sm:self-auto">
+          <ReportExportMenu
+            getExportPayload={getExportPayload}
+            disabled={isLoading || staffRows.length === 0}
+          />
+          <button
+            type="button"
+            onClick={() => loadData()}
+            disabled={isLoading}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl shadow-xs transition-all cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+            <span>Refresh</span>
+          </button>
+        </div>
       </div>
 
       {/* 4-Card KPI Summary Grid */}
