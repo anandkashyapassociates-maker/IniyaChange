@@ -13,12 +13,10 @@ import {
   AlertCircle,
   PlayCircle,
   XCircle,
-  Star,
-  PenTool,
   Users,
   ArrowRight,
+  ArrowLeft,
   Eye,
-  MessageSquare,
   Sparkles,
   Package,
   Building2,
@@ -80,6 +78,8 @@ export default function ServiceExecutionListPage({ role = 'admin' }) {
 
   const [serviceSearch, setServiceSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [perPage, setPerPage] = useState(10);
 
   const fetchCustomers = useCallback(async () => {
     setIsLoadingCustomers(true);
@@ -200,6 +200,7 @@ export default function ServiceExecutionListPage({ role = 'admin' }) {
         row.service_name,
         row.treatment_details,
         row.category_name,
+        row.sub_category_name,
         row.staff?.name,
         row.executed_by?.name,
       ]
@@ -209,6 +210,17 @@ export default function ServiceExecutionListPage({ role = 'admin' }) {
       return hay.includes(q);
     });
   }, [services, statusFilter, serviceSearch]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedCustomerId, statusFilter, serviceSearch, perPage]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredServices.length / perPage));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const paginatedServices = useMemo(() => {
+    const start = (safeCurrentPage - 1) * perPage;
+    return filteredServices.slice(start, start + perPage);
+  }, [filteredServices, safeCurrentPage, perPage]);
 
   const buildSessionQuery = () => {
     const qs = new URLSearchParams();
@@ -534,20 +546,23 @@ export default function ServiceExecutionListPage({ role = 'admin' }) {
               <thead>
                 <tr className="bg-slate-50/80 text-slate-500 border-b border-slate-200/80 uppercase font-semibold text-[10px] tracking-wider">
                   <th className="py-3 px-3 text-center w-12">S.No.</th>
-                  <th className="py-3 px-4">Package &amp; Schedule</th>
-                  <th className="py-3 px-4">Service Details</th>
-                  <th className="py-3 px-4">Execution Staff Commission</th>
-                  <th className="py-3 px-4">Rating, Feedback &amp; Sign</th>
-                  <th className="py-3 px-4 text-center">Status</th>
-                  <th className="py-3 px-4 text-center">Execution</th>
+                  <th className="py-3 px-3">Package &amp; Schedule</th>
+                  <th className="py-3 px-3">Category</th>
+                  <th className="py-3 px-3">Sub-Category</th>
+                  <th className="py-3 px-3">Service</th>
+                  <th className="py-3 px-3 text-right">Fee</th>
+                  <th className="py-3 px-3">Quantity &amp; Slots</th>
+                  <th className="py-3 px-3">Execution Staff Commission</th>
+                  <th className="py-3 px-3 text-center">Status</th>
+                  <th className="py-3 px-3 text-center">Execution</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {isLoadingServices && filteredServices.length === 0 ? (
-                  <TableLoadingRows colSpan={7} message="Loading patient services..." rows={4} accent="emerald" />
+                  <TableLoadingRows colSpan={10} message="Loading patient services..." rows={4} accent="emerald" />
                 ) : filteredServices.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-400">
+                    <td colSpan={10} className="py-12 text-center text-slate-400">
                       <Package className="w-8 h-8 mx-auto text-slate-300 mb-2" />
                       <p className="font-semibold text-slate-600">No services found for this patient</p>
                       <p className="text-[11px] text-slate-400 mt-0.5">
@@ -556,21 +571,22 @@ export default function ServiceExecutionListPage({ role = 'admin' }) {
                     </td>
                   </tr>
                 ) : (
-                  filteredServices.map((row, idx) => {
+                  paginatedServices.map((row, idx) => {
+                    const serialNo = (safeCurrentPage - 1) * perPage + idx + 1;
                     const st = row.status;
-                    const isLocked = st === 'completed' || st === 'cancelled';
                     const execStaff = Array.isArray(row.staff_commissions) ? row.staff_commissions : [];
                     const isPreparing =
                       row.master_appointment_service_id &&
                       Number(preparingId) === Number(row.master_appointment_service_id);
+                    const prog = row.package_progress;
 
                     return (
                       <tr key={row.row_key} className="hover:bg-slate-50/70 transition-colors">
                         <td className="py-3.5 px-3 text-center text-slate-400 font-mono text-[11px]">
-                          {idx + 1}
+                          {serialNo}
                         </td>
 
-                        <td className="py-3.5 px-4 whitespace-nowrap">
+                        <td className="py-3.5 px-3 whitespace-nowrap">
                           <div className="flex items-center gap-1.5">
                             <span className="font-mono font-bold text-indigo-700">
                               {row.appointment_number}
@@ -605,7 +621,27 @@ export default function ServiceExecutionListPage({ role = 'admin' }) {
                           )}
                         </td>
 
-                        <td className="py-3.5 px-4">
+                        <td className="py-3.5 px-3 whitespace-nowrap">
+                          {row.category_name ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-semibold">
+                              {row.category_name}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400 text-[11px]">-</span>
+                          )}
+                        </td>
+
+                        <td className="py-3.5 px-3 whitespace-nowrap">
+                          {row.sub_category_name ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-semibold">
+                              {row.sub_category_name}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400 text-[11px]">-</span>
+                          )}
+                        </td>
+
+                        <td className="py-3.5 px-3">
                           <div className="flex flex-wrap items-center gap-1.5">
                             {row.session_number && (
                               <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono text-[10px] font-bold">
@@ -614,29 +650,39 @@ export default function ServiceExecutionListPage({ role = 'admin' }) {
                             )}
                             <span className="font-bold text-slate-900">{row.service_name}</span>
                           </div>
-                          {row.category_name && (
-                            <p className="text-[10px] text-slate-500 mt-0.5">{row.category_name}</p>
-                          )}
-                          <div className="flex flex-wrap items-center gap-2 mt-1 text-[10px] text-slate-500">
-                            {row.consultation_fee > 0 && (
-                              <span className="font-mono font-semibold text-slate-700">
-                                Fee: {formatCurrency(row.consultation_fee)}
-                              </span>
-                            )}
-                            {row.package_progress && (
-                              <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-mono">
-                                Bal: {row.package_progress.slots_per_unit > 1
-                                  ? `${row.package_progress.balance_slots_pool}/${row.package_progress.total_slots_pool} slots`
-                                  : `${row.package_progress.balance_qty}/${row.package_progress.total_qty} qty`}
-                              </span>
-                            )}
-                            <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono font-bold">
+                          <div className="mt-1">
+                            <span className="inline-block px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono text-[10px] font-bold">
                               {row.executions_count || 0} Execution{(row.executions_count || 0) === 1 ? '' : 's'}
                             </span>
                           </div>
                         </td>
 
-                        <td className="py-3.5 px-4">
+                        <td className="py-3.5 px-3 text-right whitespace-nowrap font-mono font-bold text-slate-800">
+                          {row.consultation_fee > 0 ? formatCurrency(row.consultation_fee) : '-'}
+                        </td>
+
+                        <td className="py-3.5 px-3 whitespace-nowrap">
+                          {prog ? (
+                            <div className="space-y-1 text-[10px] font-mono">
+                              <div className="flex items-center gap-1.5">
+                                <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-bold">
+                                  Qty: {prog.used_qty}/{prog.total_qty}
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
+                                  Bal: {prog.balance_qty}
+                                </span>
+                              </div>
+                              <div className="text-slate-500">
+                                Slots: <strong className="text-slate-700">{prog.used_slots_pool}/{prog.total_slots_pool}</strong>
+                                <span className="ml-1 text-slate-400">({prog.slots_per_unit}/svc)</span>
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400 text-[11px]">-</span>
+                          )}
+                        </td>
+
+                        <td className="py-3.5 px-3">
                           {execStaff.length > 0 ? (
                             <div className="space-y-1">
                               {execStaff.map((sc) => (
@@ -667,36 +713,7 @@ export default function ServiceExecutionListPage({ role = 'admin' }) {
                           )}
                         </td>
 
-                        <td className="py-3.5 px-4 max-w-[220px]">
-                          {row.patient_rating || row.patient_feedback || row.digital_signature_url ? (
-                            <div className="space-y-1">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                {Number(row.patient_rating || 0) > 0 && (
-                                  <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
-                                    <Star className="w-3 h-3 fill-amber-400 text-amber-500" />
-                                    <span>{row.patient_rating}/5</span>
-                                  </span>
-                                )}
-                                {row.digital_signature_url && (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
-                                    <PenTool className="w-2.5 h-2.5" />
-                                    <span>Signed</span>
-                                  </span>
-                                )}
-                              </div>
-                              {row.patient_feedback && (
-                                <p className="text-[11px] text-slate-600 truncate flex items-center gap-1" title={row.patient_feedback}>
-                                  <MessageSquare className="w-3 h-3 text-slate-400 shrink-0" />
-                                  <span className="truncate">{row.patient_feedback}</span>
-                                </p>
-                              )}
-                            </div>
-                          ) : (
-                            <span className="text-slate-400 italic text-[11px]">Pending feedback &amp; sign</span>
-                          )}
-                        </td>
-
-                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                        <td className="py-3.5 px-3 text-center whitespace-nowrap">
                           {st === 'completed' ? (
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                               <CheckCircle2 className="w-3 h-3" />
@@ -764,6 +781,59 @@ export default function ServiceExecutionListPage({ role = 'admin' }) {
               </tbody>
             </table>
           </div>
+
+          {filteredServices.length > 0 && (
+            <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="flex flex-wrap items-center gap-3 text-slate-500">
+                <span>
+                  Showing{' '}
+                  <strong className="text-slate-800">{(safeCurrentPage - 1) * perPage + 1}</strong> to{' '}
+                  <strong className="text-slate-800">
+                    {Math.min(safeCurrentPage * perPage, filteredServices.length)}
+                  </strong>{' '}
+                  of <strong className="text-slate-800">{filteredServices.length}</strong> services
+                </span>
+                <label className="inline-flex items-center gap-1.5 text-[11px]">
+                  <span>Per page:</span>
+                  <select
+                    value={perPage}
+                    onChange={(e) => setPerPage(Number(e.target.value))}
+                    className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-slate-800 font-semibold focus:outline-hidden cursor-pointer"
+                  >
+                    {[10, 20, 50, 100].map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={safeCurrentPage <= 1}
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Prev</span>
+                </button>
+                <span className="px-2.5 py-1 font-mono font-bold text-slate-700 text-[11px]">
+                  Page {safeCurrentPage} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safeCurrentPage >= totalPages}
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <span>Next</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
